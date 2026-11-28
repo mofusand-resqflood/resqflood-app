@@ -1,11 +1,13 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'profile/profile_screen.dart';
 
 import '../../services/offline_queue_service.dart';
+import '../../services/sync_service.dart';
 import 'dashboard/dashboard_screen.dart'; // 👈 MAKE SURE THIS IMPORT IS HERE
-import 'nearby/nearby_screen.dart';       // 👈 MAKE SURE THIS IMPORT IS HERE
+import 'nearby/nearby_screen.dart'; // 👈 MAKE SURE THIS IMPORT IS HERE
 
 class ResidentShell extends StatefulWidget {
   const ResidentShell({super.key});
@@ -23,6 +25,7 @@ class _ResidentShellState extends State<ResidentShell> {
   @override
   void initState() {
     super.initState();
+    SyncService.instance.start();
 
     final queueService = OfflineQueueService.instance;
 
@@ -40,12 +43,13 @@ class _ResidentShellState extends State<ResidentShell> {
   @override
   void dispose() {
     unawaited(_queueCountSubscription.cancel());
+    SyncService.instance.stop();
     super.dispose();
   }
 
   List<Widget> get _pages => [
     const DashboardScreen(), // 👈 REMOVED THE DUPLICATE COMMENT
-    const NearbyScreen(),    // 👈 REMOVED THE DUPLICATE COMMENT
+    const NearbyScreen(), // 👈 REMOVED THE DUPLICATE COMMENT
     const _TabPlaceholder(title: 'Ask', icon: Icons.chat_bubble_outline),
     _SyncTab(queueCount: _queueCount),
     const ProfileScreen(),

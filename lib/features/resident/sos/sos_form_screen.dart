@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/app_routes.dart';
 import '../../../models/sos_request.dart';
 import '../../../services/ai_service.dart';
-import '../../../services/sos_service.dart';
 import 'widgets/ai_summary_card.dart';
+import 'widgets/send_options_bar.dart';
 
 class SosFormScreen extends StatefulWidget {
   const SosFormScreen({super.key});
@@ -31,7 +30,6 @@ class _SosFormScreenState extends State<SosFormScreen> {
 
   String _emergencyType = 'Evacuation';
   bool _medicalEmergency = false;
-  bool _isSubmitting = false;
 
   // AI extraction state
   bool _isAnalyzing = false;
@@ -113,7 +111,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
     });
   }
 
-  Future<void> _submitRequest() async {
+  Future<SosRequest?> _buildReviewedRequest() async {
     if (_aiExtraction != null && !_aiConfirmed && !_showManualFields) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -122,55 +120,23 @@ class _SosFormScreenState extends State<SosFormScreen> {
           ),
         ),
       );
-      return;
+      return null;
     }
 
-    if (!_formKey.currentState!.validate()) return;
+    if (_formKey.currentState?.validate() != true) return null;
 
-    setState(() {
-      _isSubmitting = true;
-    });
+    final finalDescription = (_aiConfirmed && _aiExtraction != null)
+        ? '${_aiExtraction!.summary}\n\nOriginal note: ${_descriptionController.text.trim()}'
+        : _descriptionController.text.trim();
 
-    try {
-      final finalDescription = (_aiConfirmed && _aiExtraction != null)
-          ? '${_aiExtraction!.summary}\n\nOriginal note: ${_descriptionController.text.trim()}'
-          : _descriptionController.text.trim();
-
-      final request = SosRequest(
-        emergencyType: _emergencyType,
-        description: finalDescription,
-        location: _locationController.text.trim(),
-        peopleAffected: int.parse(_peopleController.text.trim()),
-        medicalEmergency: _medicalEmergency,
-        createdAt: DateTime.now(),
-      );
-
-      final requestId = await SosService.instance.submitRequest(request);
-
-      if (!mounted) return;
-
-      Navigator.pushReplacementNamed(
-        context,
-        AppRoutes.sosConfirmation,
-        arguments: requestId,
-      );
-    } catch (error, stackTrace) {
-      debugPrint('SOS SUBMISSION ERROR: $error');
-      debugPrint('SOS SUBMISSION STACK TRACE: $stackTrace');
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Unable to save your SOS request. Please try again.'),
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isSubmitting = false;
-        });
-      }
-    }
+    return SosRequest(
+      emergencyType: _emergencyType,
+      description: finalDescription,
+      location: _locationController.text.trim(),
+      peopleAffected: int.parse(_peopleController.text.trim()),
+      medicalEmergency: _medicalEmergency,
+      createdAt: DateTime.now(),
+    );
   }
 
   @override
@@ -370,28 +336,8 @@ class _SosFormScreenState extends State<SosFormScreen> {
 
                 const SizedBox(height: 24),
 
-                SizedBox(
-                  width: double.infinity,
-                  height: 60,
-                  child: ElevatedButton.icon(
-                    onPressed: _isSubmitting ? null : _submitRequest,
-                    icon: const Icon(Icons.sos),
-                    label: Text(
-                      _isSubmitting ? 'Saving request...' : 'SUBMIT SOS',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.red.shade700,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
+                const SizedBox(height: 8),
+                SendOptionsBar(buildRequest: _buildReviewedRequest),
               ],
             ),
           ),

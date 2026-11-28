@@ -14,8 +14,8 @@ class OfflineQueueService {
 
   Stream<int> get queueCountStream => _queueCountController.stream;
 
-  Future<int> getQueuedCount() async {
-    return await _database.getQueuedCount();
+  Future<int> getQueuedCount() {
+    return _database.getQueuedCount();
   }
 
   Future<void> refreshQueueCount() async {
@@ -35,7 +35,11 @@ class OfflineQueueService {
       payload: payload,
     );
 
-    await refreshQueueCount();
+    try {
+      await refreshQueueCount();
+    } catch (_) {
+      // The request is already durable. Badge failure is not save failure.
+    }
 
     return id;
   }
