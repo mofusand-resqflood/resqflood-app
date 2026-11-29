@@ -89,17 +89,36 @@ class _AnnouncementsCardState extends State<AnnouncementsCard> {
     );
   }
 
-  Future<void> _retry() async {
-    final previousSubscription = _subscription;
-    _subscription = null;
+Future<void> _retry() async {
+  // Block repeated taps before starting asynchronous cancellation.
+  if (_isWaiting) return;
 
+  setState(() {
+    _isWaiting = true;
+    _hasStreamError = false;
+  });
+
+  final previousSubscription = _subscription;
+  _subscription = null;
+
+  try {
     await previousSubscription?.cancel();
 
     if (!mounted) return;
 
     _subscribeToAnnouncements();
-  }
+  } catch (error) {
+    debugPrint('Announcements retry failed: $error');
 
+    if (!mounted) return;
+
+    setState(() {
+      _hasStreamError = true;
+      _isWaiting = false;
+    });
+  }
+}
+  
   @override
   void dispose() {
     _subscription?.cancel();
