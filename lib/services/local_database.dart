@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -20,6 +21,10 @@ class LocalDatabase {
   static const String _webNextIdKey = 'rqf307.offline_queue.next_id';
 
   static Database? _database;
+
+  // Serializes writes in this LocalDatabase instance. This is not a
+  // cross-tab/browser-process transaction or lock.
+  Future<void> _webWriteTail = Future<void>.value();
 
   Future<Database> get database async {
     if (kIsWeb) {
@@ -143,6 +148,20 @@ class LocalDatabase {
     OfflineItemType.fromString(requestType);
   }
 
+  Future<T> _runWebMutation<T>(Future<T> Function() action) async {
+    final previous = _webWriteTail;
+    final released = Completer<void>();
+    _webWriteTail = released.future;
+
+    try {
+      await previous;
+      return await action();
+    } finally {
+      // A failed write must not prevent subsequent operations from running.
+      released.complete();
+    }
+  }
+
   Future<List<OfflineItem>> _getWebItems() async {
     final preferences = await SharedPreferences.getInstance();
     final items = <OfflineItem>[];
@@ -150,8 +169,8 @@ class LocalDatabase {
     for (final key in preferences.getKeys()) {
       if (!key.startsWith(_webQueuePrefix)) continue;
 
-      final raw = preferences.getString(key);
-      if (raw == null) continue;
+      final raw = preferences.get(key);
+      if (raw is! String) continue;
 
       try {
         final decoded = jsonDecode(raw);
@@ -172,12 +191,19 @@ class LocalDatabase {
   }
 
   Future<void> _saveWebItem(OfflineItem item) async {
-    final preferences = await SharedPreferences.getInstance();
+    if (item.id == null) {
+      throw StateError('A web queue item must have a local ID.');
+    }
 
-    await preferences.setString(
+    final preferences = await SharedPreferences.getInstance();
+    final saved = await preferences.setString(
       '$_webQueuePrefix${item.id}',
       jsonEncode(item.toMap()),
     );
+
+    if (!saved) {
+      throw StateError('The web queue item could not be saved.');
+    }
   }
 
   Future<int> getQueuedCount() async {
@@ -206,21 +232,45 @@ class LocalDatabase {
     final now = createdAt ?? DateTime.now();
 
     if (kIsWeb) {
-      final preferences = await SharedPreferences.getInstance();
-      final id = preferences.getInt(_webNextIdKey) ?? 1;
+      return _runWebMutation<int>(() async {
+        final preferences = await SharedPreferences.getInstance();
+        final existingItems = await _getWebItems();
 
-      await preferences.setInt(_webNextIdKey, id + 1);
+        // Match the existing insert-ignore contract used by Android callers.
+        if (existingItems.any((item) => item.clientId == resolvedClientId)) {
+          return 0;
+        }
 
-      final item = OfflineItem(
-        id: id,
-        clientId: resolvedClientId,
-        requestType: requestType,
-        payload: payload,
-        createdAt: now,
-      );
+        var id = preferences.getInt(_webNextIdKey) ?? 1;
+        if (id < 1) id = 1;
 
-      await _saveWebItem(item);
-      return id;
+        // Do not overwrite legacy rows if the counter is missing/outdated.
+        for (final existing in existingItems) {
+          final existingId = existing.id;
+          if (existingId != null && existingId >= id) {
+            id = existingId + 1;
+          }
+        }
+        while (preferences.containsKey('$_webQueuePrefix$id')) {
+          id++;
+        }
+
+        final counterSaved = await preferences.setInt(_webNextIdKey, id + 1);
+        if (!counterSaved) {
+          throw StateError('The web queue counter could not be saved.');
+        }
+
+        final item = OfflineItem(
+          id: id,
+          clientId: resolvedClientId,
+          requestType: requestType,
+          payload: payload,
+          createdAt: now,
+        );
+
+        await _saveWebItem(item);
+        return id;
+      });
     }
 
     final db = await database;
@@ -312,7 +362,20 @@ class LocalDatabase {
   }
 
   Future<void> recoverStuckSyncingItems() async {
-    if (kIsWeb) return;
+    if (kIsWeb) {
+      await _runWebMutation<void>(() async {
+        final items = await _getWebItems();
+
+        for (final item in items) {
+          if (item.id != null && item.status == OfflineItemStatus.syncing) {
+            await _saveWebItem(
+              item.copyWith(status: OfflineItemStatus.pending),
+            );
+          }
+        }
+      });
+      return;
+    }
 
     final db = await database;
     await db.update(
@@ -363,15 +426,16 @@ class LocalDatabase {
     OfflineItem Function(OfflineItem) update,
   ) async {
     if (kIsWeb) {
-      final items = await _getWebItems();
+      await _runWebMutation<void>(() async {
+        final items = await _getWebItems();
 
-      for (final item in items) {
-        if (item.id == id) {
-          await _saveWebItem(update(item));
-          return;
+        for (final item in items) {
+          if (item.id == id) {
+            await _saveWebItem(update(item));
+            return;
+          }
         }
-      }
-
+      });
       return;
     }
 
@@ -397,18 +461,27 @@ class LocalDatabase {
 
   Future<int> deleteOfflineItem(int id) async {
     if (kIsWeb) {
-      final preferences = await SharedPreferences.getInstance();
-      final key = '$_webQueuePrefix$id';
-      final raw = preferences.getString(key);
+      return _runWebMutation<int>(() async {
+        final preferences = await SharedPreferences.getInstance();
+        final key = '$_webQueuePrefix$id';
+        final raw = preferences.get(key);
 
-      if (raw == null) return 0;
+        if (raw == null) return 0;
+        if (raw is! String) {
+          throw StateError('The web queue item is unreadable.');
+        }
 
-      final item = OfflineItem.fromMap(jsonDecode(raw) as Map<String, dynamic>);
+        final item = OfflineItem.fromMap(
+          jsonDecode(raw) as Map<String, dynamic>,
+        );
+        if (item.status == OfflineItemStatus.syncing) return 0;
 
-      if (item.status == OfflineItemStatus.syncing) return 0;
-
-      await preferences.remove(key);
-      return 1;
+        final removed = await preferences.remove(key);
+        if (!removed) {
+          throw StateError('The web queue item could not be removed.');
+        }
+        return 1;
+      });
     }
 
     final db = await database;
@@ -421,17 +494,24 @@ class LocalDatabase {
 
   Future<int> clearAllOfflineItems() async {
     if (kIsWeb) {
-      final preferences = await SharedPreferences.getInstance();
-      var deleted = 0;
+      return _runWebMutation<int>(() async {
+        final preferences = await SharedPreferences.getInstance();
+        var deleted = 0;
 
-      for (final item in await _getWebItems()) {
-        if (item.status != OfflineItemStatus.syncing) {
-          await preferences.remove('$_webQueuePrefix${item.id}');
-          deleted++;
+        for (final item in await _getWebItems()) {
+          if (item.id != null && item.status != OfflineItemStatus.syncing) {
+            final removed = await preferences.remove(
+              '$_webQueuePrefix${item.id}',
+            );
+            if (!removed) {
+              throw StateError('A web queue item could not be removed.');
+            }
+            deleted++;
+          }
         }
-      }
 
-      return deleted;
+        return deleted;
+      });
     }
 
     final db = await database;
