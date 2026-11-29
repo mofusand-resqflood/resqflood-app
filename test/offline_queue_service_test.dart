@@ -103,6 +103,36 @@ void main() {
       expect(roadsOnly.first.decodedPayload['note'], 'Road blocked');
     });
 
+    test(
+      'includes legacy blocked_road items in road report filtering',
+      () async {
+        expect(
+          OfflineItemType.fromString('blocked_road'),
+          OfflineItemType.roadReport,
+        );
+
+        await queueService.queueRoadReport({'road_name': 'Canonical road'});
+
+        await queueService.addToQueue(
+          requestType: 'blocked_road',
+          payload: '{"road_name":"Legacy road"}',
+        );
+
+        final roadItems = await queueService.list(
+          type: OfflineItemType.roadReport,
+        );
+
+        expect(roadItems.length, 2);
+        expect(
+          roadItems.map((item) => item.requestType),
+          containsAll(['road_report', 'blocked_road']),
+        );
+        expect(
+          roadItems.every((item) => item.type == OfflineItemType.roadReport),
+          isTrue,
+        );
+      },
+    );
     test('removes an item by ID and updates queue count stream', () async {
       final emittedCounts = <int>[];
       final sub = queueService.queueCountStream.listen(emittedCounts.add);

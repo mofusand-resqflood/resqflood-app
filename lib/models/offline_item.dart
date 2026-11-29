@@ -16,11 +16,12 @@ enum OfflineItemType {
       case 'update':
         return OfflineItemType.update;
       case 'road_report':
+      case 'blocked_road':
         return OfflineItemType.roadReport;
       default:
         throw ArgumentError(
           'Unsupported OfflineItemType "$raw". '
-          'Expected one of: sos, update, road_report.',
+          'Expected one of: sos, update, road_report, blocked_road.',
         );
     }
   }

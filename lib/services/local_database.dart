@@ -298,7 +298,14 @@ class LocalDatabase {
     final items = await getAllItems();
 
     return items.where((item) {
-      if (type != null && item.requestType != type.value) return false;
+      if (type != null) {
+        final matchesType = type == OfflineItemType.roadReport
+            ? item.requestType == 'road_report' ||
+                  item.requestType == 'blocked_road'
+            : item.requestType == type.value;
+
+        if (!matchesType) return false;
+      }
       if (status != null && item.status.name != status) return false;
       return true;
     }).toList();
