@@ -1,5 +1,32 @@
 import 'dart:convert';
 
+enum OfflineItemType {
+  sos('sos'),
+  update('update'),
+  roadReport('road_report');
+
+  final String value;
+
+  const OfflineItemType(this.value);
+
+  static OfflineItemType fromString(String raw) {
+    switch (raw.trim().toLowerCase()) {
+      case 'sos':
+        return OfflineItemType.sos;
+      case 'update':
+        return OfflineItemType.update;
+      case 'road_report':
+      case 'blocked_road':
+        return OfflineItemType.roadReport;
+      default:
+        throw ArgumentError(
+          'Unsupported OfflineItemType "$raw". '
+          'Expected one of: sos, update, road_report, blocked_road.',
+        );
+    }
+  }
+}
+
 enum OfflineItemStatus {
   pending,
   syncing,
@@ -8,7 +35,7 @@ enum OfflineItemStatus {
 
   static OfflineItemStatus fromString(String value) {
     return OfflineItemStatus.values.firstWhere(
-          (e) => e.name == value,
+      (status) => status.name == value,
       orElse: () => OfflineItemStatus.pending,
     );
   }
@@ -25,23 +52,35 @@ class OfflineItem {
   final DateTime? nextRetryAt;
   final String? lastError;
 
-  const OfflineItem({
+  OfflineItem({
     this.id,
-    required this.clientId,
-    required this.requestType,
-    required this.payload,
-    this.status = OfflineItemStatus.pending,
+    String? clientId,
+    String? requestType,
+    OfflineItemType? type,
+    required Object payload,
+    Object? status,
     required this.createdAt,
     this.retryCount = 0,
     this.nextRetryAt,
     this.lastError,
-  });
+  }) : clientId = clientId ?? '',
+       requestType = requestType ?? type!.value,
+       payload = payload is String ? payload : jsonEncode(payload),
+       status = status is OfflineItemStatus
+           ? status
+           : OfflineItemStatus.fromString(status?.toString() ?? 'pending');
+
+  OfflineItemType get type => OfflineItemType.fromString(requestType);
+
+  String get encodedPayload => payload;
 
   Map<String, dynamic> get decodedPayload {
     try {
       final decoded = jsonDecode(payload);
       if (decoded is Map<String, dynamic>) return decoded;
-    } catch (_) {}
+    } catch (_) {
+      // Return an empty map for malformed or non-object payloads.
+    }
     return <String, dynamic>{};
   }
 
@@ -50,6 +89,7 @@ class OfflineItem {
         status == OfflineItemStatus.syncing) {
       return false;
     }
+
     if (nextRetryAt == null) return true;
     return !now.isBefore(nextRetryAt!);
   }
@@ -58,8 +98,9 @@ class OfflineItem {
     int? id,
     String? clientId,
     String? requestType,
-    String? payload,
-    OfflineItemStatus? status,
+    OfflineItemType? type,
+    Object? payload,
+    Object? status,
     DateTime? createdAt,
     int? retryCount,
     DateTime? nextRetryAt,
@@ -70,13 +111,12 @@ class OfflineItem {
     return OfflineItem(
       id: id ?? this.id,
       clientId: clientId ?? this.clientId,
-      requestType: requestType ?? this.requestType,
+      requestType: requestType ?? type?.value ?? this.requestType,
       payload: payload ?? this.payload,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
       retryCount: retryCount ?? this.retryCount,
-      nextRetryAt:
-      clearNextRetryAt ? null : (nextRetryAt ?? this.nextRetryAt),
+      nextRetryAt: clearNextRetryAt ? null : (nextRetryAt ?? this.nextRetryAt),
       lastError: clearLastError ? null : (lastError ?? this.lastError),
     );
   }
@@ -96,12 +136,19 @@ class OfflineItem {
   }
 
   factory OfflineItem.fromMap(Map<String, dynamic> map) {
+    final rawPayload = map['payload'];
+    final encodedPayload = rawPayload is String
+        ? rawPayload
+        : jsonEncode(rawPayload ?? {});
+
     return OfflineItem(
       id: map['id'] as int?,
       clientId: (map['client_id'] as String?) ?? 'legacy-${map['id']}',
       requestType: map['request_type'] as String,
-      payload: map['payload'] as String,
-      status: OfflineItemStatus.fromString(map['status'] as String),
+      payload: encodedPayload,
+      status: OfflineItemStatus.fromString(
+        (map['status'] as String?) ?? 'pending',
+      ),
       createdAt: DateTime.parse(map['created_at'] as String),
       retryCount: (map['retry_count'] as int?) ?? 0,
       nextRetryAt: map['next_retry_at'] != null

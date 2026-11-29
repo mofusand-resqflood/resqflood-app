@@ -1,22 +1,25 @@
-import 'dart:math';
-
-import '../models/offline_item.dart';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../models/offline_item.dart';
+
 class LocalDatabase {
   LocalDatabase._();
 
   static final LocalDatabase instance = LocalDatabase._();
 
-  static Database? _database;
+  static const String tableOfflineQueue = 'offline_queue';
+  static const int schemaVersion = 2;
 
   static const String _webQueuePrefix = 'rqf307.offline_queue.item.';
   static const String _webNextIdKey = 'rqf307.offline_queue.next_id';
+
+  static Database? _database;
 
   Future<Database> get database async {
     if (kIsWeb) {
@@ -32,52 +35,52 @@ class LocalDatabase {
     return _database!;
   }
 
+  @visibleForTesting
+  Future<void> setTestDatabase(Database db) async {
+    _database = db;
+    await createTables(db);
+  }
+
+  @visibleForTesting
+  Future<void> closeForTesting() async {
+    if (_database != null) {
+      await _database!.close();
+      _database = null;
+    }
+  }
+
   Future<Database> _initDatabase() async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, 'resqflood.db');
 
     return openDatabase(
       path,
-      version: 2,
+      version: schemaVersion,
       onCreate: (db, version) async {
-        await db.execute('''
-          CREATE TABLE offline_queue (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            client_id TEXT NOT NULL UNIQUE,
-            request_type TEXT NOT NULL,
-            payload TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'pending',
-            created_at TEXT NOT NULL,
-            retry_count INTEGER NOT NULL DEFAULT 0,
-            next_retry_at TEXT,
-            last_error TEXT
-          )
-        ''');
-        await db.execute(
-          'CREATE INDEX idx_offline_queue_status_created '
-              'ON offline_queue (status, created_at ASC, id ASC)',
-        );
+        await createTables(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           await db.execute(
-            'ALTER TABLE offline_queue ADD COLUMN client_id TEXT',
+            'ALTER TABLE $tableOfflineQueue ADD COLUMN client_id TEXT',
           );
           await db.execute(
-            'ALTER TABLE offline_queue ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0',
+            'ALTER TABLE $tableOfflineQueue '
+            'ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0',
           );
           await db.execute(
-            'ALTER TABLE offline_queue ADD COLUMN next_retry_at TEXT',
+            'ALTER TABLE $tableOfflineQueue ADD COLUMN next_retry_at TEXT',
           );
           await db.execute(
-            'ALTER TABLE offline_queue ADD COLUMN last_error TEXT',
+            'ALTER TABLE $tableOfflineQueue ADD COLUMN last_error TEXT',
           );
 
-          final existing = await db.query('offline_queue');
+          final existing = await db.query(tableOfflineQueue);
+
           for (final row in existing) {
             final rowId = row['id'] as int;
             await db.update(
-              'offline_queue',
+              tableOfflineQueue,
               {'client_id': generateFixedId()},
               where: 'id = ?',
               whereArgs: [rowId],
@@ -86,136 +89,234 @@ class LocalDatabase {
 
           await db.execute(
             'CREATE UNIQUE INDEX IF NOT EXISTS idx_offline_queue_client_id '
-                'ON offline_queue (client_id)',
+            'ON $tableOfflineQueue (client_id)',
           );
+
           await db.execute(
             'CREATE INDEX IF NOT EXISTS idx_offline_queue_status_created '
-                'ON offline_queue (status, created_at ASC, id ASC)',
+            'ON $tableOfflineQueue (status, created_at ASC, id ASC)',
           );
         }
       },
     );
   }
 
-  /// Generates a fixed RFC-4122 v4 UUID used as an idempotency key across retries.
+  Future<void> createTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $tableOfflineQueue (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        client_id TEXT NOT NULL UNIQUE,
+        request_type TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TEXT NOT NULL,
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        next_retry_at TEXT,
+        last_error TEXT
+      )
+    ''');
+
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_offline_queue_status_created '
+      'ON $tableOfflineQueue (status, created_at ASC, id ASC)',
+    );
+  }
+
   static String generateFixedId() {
     final random = Random.secure();
     final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
 
     String hex(int b) => b.toRadixString(16).padLeft(2, '0');
+
     return '${hex(bytes[0])}${hex(bytes[1])}${hex(bytes[2])}${hex(bytes[3])}-'
         '${hex(bytes[4])}${hex(bytes[5])}-'
         '${hex(bytes[6])}${hex(bytes[7])}-'
         '${hex(bytes[8])}${hex(bytes[9])}-'
-        '${hex(bytes[10])}${hex(bytes[11])}${hex(bytes[12])}${hex(bytes[13])}${hex(bytes[14])}${hex(bytes[15])}';
+        '${hex(bytes[10])}${hex(bytes[11])}${hex(bytes[12])}'
+        '${hex(bytes[13])}${hex(bytes[14])}${hex(bytes[15])}';
   }
 
-  /// Counts items still waiting to sync (pending or failed).
-  Future<int> getQueuedCount() async {
-    if (kIsWeb) {
-      final preferences = await SharedPreferences.getInstance();
+  void _validateRequestType(String requestType) {
+    OfflineItemType.fromString(requestType);
+  }
 
-      return preferences.getKeys().where((key) {
-        if (!key.startsWith(_webQueuePrefix)) return false;
+  Future<List<OfflineItem>> _getWebItems() async {
+    final preferences = await SharedPreferences.getInstance();
+    final items = <OfflineItem>[];
 
-        final raw = preferences.getString(key);
-        if (raw == null) return false;
+    for (final key in preferences.getKeys()) {
+      if (!key.startsWith(_webQueuePrefix)) continue;
 
-        try {
-          final item = jsonDecode(raw) as Map<String, dynamic>;
-          return item['status'] == 'pending';
-        } catch (_) {
-          return false;
+      final raw = preferences.getString(key);
+      if (raw == null) continue;
+
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          items.add(OfflineItem.fromMap(decoded));
         }
-      }).length;
+      } catch (_) {
+        // Ignore malformed cached entries.
+      }
     }
 
-    final db = await database;
+    items.sort((a, b) {
+      final comparison = a.createdAt.compareTo(b.createdAt);
+      return comparison != 0 ? comparison : (a.id ?? 0).compareTo(b.id ?? 0);
+    });
 
-    final result = await db.rawQuery(
-      'SELECT COUNT(*) AS total FROM offline_queue '
-          'WHERE status IN (?, ?)',
-      [OfflineItemStatus.pending.name, OfflineItemStatus.failed.name],
-    );
-
-    return Sqflite.firstIntValue(result) ?? 0;
+    return items;
   }
 
-  /// Inserts a new item with a fixed client_id so retries never create duplicates.
+  Future<void> _saveWebItem(OfflineItem item) async {
+    final preferences = await SharedPreferences.getInstance();
+
+    await preferences.setString(
+      '$_webQueuePrefix${item.id}',
+      jsonEncode(item.toMap()),
+    );
+  }
+
+  Future<int> getQueuedCount() async {
+    final items = kIsWeb
+        ? await _getWebItems()
+        : await getPendingItemsInOrder();
+
+    return items
+        .where(
+          (item) =>
+              item.status == OfflineItemStatus.pending ||
+              item.status == OfflineItemStatus.failed,
+        )
+        .length;
+  }
+
   Future<int> addToQueue({
     required String requestType,
     required String payload,
     String? clientId,
     DateTime? createdAt,
   }) async {
+    _validateRequestType(requestType);
+
+    final resolvedClientId = clientId ?? generateFixedId();
+    final now = createdAt ?? DateTime.now();
+
     if (kIsWeb) {
       final preferences = await SharedPreferences.getInstance();
       final id = preferences.getInt(_webNextIdKey) ?? 1;
 
       await preferences.setInt(_webNextIdKey, id + 1);
 
-      await preferences.setString(
-        '$_webQueuePrefix$id',
-        jsonEncode({
-          'id': id,
-          'request_type': requestType,
-          'payload': payload,
-          'status': 'pending',
-          'created_at': DateTime.now().toIso8601String(),
-        }),
+      final item = OfflineItem(
+        id: id,
+        clientId: resolvedClientId,
+        requestType: requestType,
+        payload: payload,
+        createdAt: now,
       );
 
+      await _saveWebItem(item);
       return id;
     }
 
     final db = await database;
-    final resolvedClientId = clientId ?? generateFixedId();
 
-    return await db.insert(
-      'offline_queue',
-      {
-        'client_id': resolvedClientId,
-        'request_type': requestType,
-        'payload': payload,
-        'status': OfflineItemStatus.pending.name,
-        'created_at': (createdAt ?? DateTime.now()).toIso8601String(),
-        'retry_count': 0,
-        'next_retry_at': null,
-        'last_error': null,
-      },
-      conflictAlgorithm: ConflictAlgorithm.ignore,
-    );
+    return db.insert(tableOfflineQueue, {
+      'client_id': resolvedClientId,
+      'request_type': requestType,
+      'payload': payload,
+      'status': OfflineItemStatus.pending.name,
+      'created_at': now.toIso8601String(),
+      'retry_count': 0,
+      'next_retry_at': null,
+      'last_error': null,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
   }
 
-  /// Returns all unsynced items strictly ordered by creation time (FIFO).
+  Future<OfflineItem> insertOfflineItem(OfflineItem item) async {
+    final id = await addToQueue(
+      requestType: item.requestType,
+      payload: item.payload,
+      clientId: item.clientId.isEmpty ? null : item.clientId,
+      createdAt: item.createdAt,
+    );
+
+    if (id == 0) {
+      throw StateError('Offline item could not be inserted.');
+    }
+
+    final items = await getAllItems();
+    return items.firstWhere((entry) => entry.id == id);
+  }
+
   Future<List<OfflineItem>> getPendingItemsInOrder() async {
+    if (kIsWeb) {
+      final items = await _getWebItems();
+      return items
+          .where(
+            (item) =>
+                item.status == OfflineItemStatus.pending ||
+                item.status == OfflineItemStatus.failed,
+          )
+          .toList();
+    }
+
     final db = await database;
     final rows = await db.query(
-      'offline_queue',
+      tableOfflineQueue,
       where: 'status IN (?, ?)',
-      whereArgs: [OfflineItemStatus.pending.name, OfflineItemStatus.failed.name],
+      whereArgs: [
+        OfflineItemStatus.pending.name,
+        OfflineItemStatus.failed.name,
+      ],
       orderBy: 'created_at ASC, id ASC',
     );
+
     return rows.map(OfflineItem.fromMap).toList();
   }
 
-  /// Returns all queue items ordered chronologically (useful for sync status UI).
   Future<List<OfflineItem>> getAllItems() async {
+    if (kIsWeb) return _getWebItems();
+
     final db = await database;
     final rows = await db.query(
-      'offline_queue',
+      tableOfflineQueue,
       orderBy: 'created_at ASC, id ASC',
     );
+
     return rows.map(OfflineItem.fromMap).toList();
   }
 
-  /// Resets any items left in 'syncing' if the app closed mid-request.
+  Future<List<OfflineItem>> getOfflineItems({
+    OfflineItemType? type,
+    String? status = 'pending',
+  }) async {
+    final items = await getAllItems();
+
+    return items.where((item) {
+      if (type != null) {
+        final matchesType = type == OfflineItemType.roadReport
+            ? item.requestType == 'road_report' ||
+                  item.requestType == 'blocked_road'
+            : item.requestType == type.value;
+
+        if (!matchesType) return false;
+      }
+      if (status != null && item.status.name != status) return false;
+      return true;
+    }).toList();
+  }
+
   Future<void> recoverStuckSyncingItems() async {
+    if (kIsWeb) return;
+
     final db = await database;
     await db.update(
-      'offline_queue',
+      tableOfflineQueue,
       {'status': OfflineItemStatus.pending.name},
       where: 'status = ?',
       whereArgs: [OfflineItemStatus.syncing.name],
@@ -223,26 +324,20 @@ class LocalDatabase {
   }
 
   Future<void> markSyncing(int id) async {
-    final db = await database;
-    await db.update(
-      'offline_queue',
-      {'status': OfflineItemStatus.syncing.name},
-      where: 'id = ?',
-      whereArgs: [id],
+    await _updateItem(
+      id,
+      (item) => item.copyWith(status: OfflineItemStatus.syncing),
     );
   }
 
   Future<void> markSynced(int id) async {
-    final db = await database;
-    await db.update(
-      'offline_queue',
-      {
-        'status': OfflineItemStatus.synced.name,
-        'next_retry_at': null,
-        'last_error': null,
-      },
-      where: 'id = ?',
-      whereArgs: [id],
+    await _updateItem(
+      id,
+      (item) => item.copyWith(
+        status: OfflineItemStatus.synced,
+        clearNextRetryAt: true,
+        clearLastError: true,
+      ),
     );
   }
 
@@ -252,17 +347,98 @@ class LocalDatabase {
     required DateTime nextRetryAt,
     required String errorMessage,
   }) async {
+    await _updateItem(
+      id,
+      (item) => item.copyWith(
+        status: OfflineItemStatus.failed,
+        retryCount: retryCount,
+        nextRetryAt: nextRetryAt,
+        lastError: errorMessage,
+      ),
+    );
+  }
+
+  Future<void> _updateItem(
+    int id,
+    OfflineItem Function(OfflineItem) update,
+  ) async {
+    if (kIsWeb) {
+      final items = await _getWebItems();
+
+      for (final item in items) {
+        if (item.id == id) {
+          await _saveWebItem(update(item));
+          return;
+        }
+      }
+
+      return;
+    }
+
     final db = await database;
-    await db.update(
-      'offline_queue',
-      {
-        'status': OfflineItemStatus.failed.name,
-        'retry_count': retryCount,
-        'next_retry_at': nextRetryAt.toIso8601String(),
-        'last_error': errorMessage,
-      },
+    final rows = await db.query(
+      tableOfflineQueue,
       where: 'id = ?',
       whereArgs: [id],
+      limit: 1,
+    );
+
+    if (rows.isEmpty) return;
+
+    final updated = update(OfflineItem.fromMap(rows.first));
+
+    await db.update(
+      tableOfflineQueue,
+      updated.toMap()..remove('id'),
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> deleteOfflineItem(int id) async {
+    if (kIsWeb) {
+      final preferences = await SharedPreferences.getInstance();
+      final key = '$_webQueuePrefix$id';
+      final raw = preferences.getString(key);
+
+      if (raw == null) return 0;
+
+      final item = OfflineItem.fromMap(jsonDecode(raw) as Map<String, dynamic>);
+
+      if (item.status == OfflineItemStatus.syncing) return 0;
+
+      await preferences.remove(key);
+      return 1;
+    }
+
+    final db = await database;
+    return db.delete(
+      tableOfflineQueue,
+      where: 'id = ? AND status != ?',
+      whereArgs: [id, OfflineItemStatus.syncing.name],
+    );
+  }
+
+  Future<int> clearAllOfflineItems() async {
+    if (kIsWeb) {
+      final preferences = await SharedPreferences.getInstance();
+      var deleted = 0;
+
+      for (final item in await _getWebItems()) {
+        if (item.status != OfflineItemStatus.syncing) {
+          await preferences.remove('$_webQueuePrefix${item.id}');
+          deleted++;
+        }
+      }
+
+      return deleted;
+    }
+
+    final db = await database;
+    return db.delete(
+      tableOfflineQueue,
+      where: 'status != ?',
+      whereArgs: [OfflineItemStatus.syncing.name],
     );
   }
 }

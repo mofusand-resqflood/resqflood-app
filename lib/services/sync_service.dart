@@ -218,6 +218,7 @@ class SyncService with WidgetsBindingObserver {
         });
         break;
 
+      case 'road_report':
       case 'blocked_road':
         final existingRoad = await client
             .from('blocked_roads')

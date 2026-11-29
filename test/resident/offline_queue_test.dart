@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resqflood_app/models/offline_item.dart';
@@ -34,9 +35,9 @@ class InMemoryOfflineQueueService implements OfflineQueueService {
   int _nextId = 1;
 
   final StreamController<int> _countController =
-  StreamController<int>.broadcast();
+      StreamController<int>.broadcast();
   final StreamController<List<OfflineItem>> _itemsController =
-  StreamController<List<OfflineItem>>.broadcast();
+      StreamController<List<OfflineItem>>.broadcast();
 
   @override
   QueueItemAddedCallback? onItemQueued;
@@ -46,6 +47,65 @@ class InMemoryOfflineQueueService implements OfflineQueueService {
 
   @override
   Stream<List<OfflineItem>> get itemsStream => _itemsController.stream;
+
+  @override
+  Future<OfflineItem> add({
+    required OfflineItemType type,
+    required Map<String, dynamic> payload,
+    DateTime? createdAt,
+  }) async {
+    final id = await addToQueue(
+      requestType: type.value,
+      payload: jsonEncode(payload),
+      createdAt: createdAt,
+    );
+
+    if (id <= 0) {
+      throw StateError('Offline item could not be added to the queue.');
+    }
+
+    return _items.firstWhere((item) => item.id == id);
+  }
+
+  @override
+  Future<OfflineItem> queueSos(Map<String, dynamic> payload) {
+    return add(type: OfflineItemType.sos, payload: payload);
+  }
+
+  @override
+  Future<OfflineItem> queueQuickUpdate(Map<String, dynamic> payload) {
+    return add(type: OfflineItemType.update, payload: payload);
+  }
+
+  @override
+  Future<OfflineItem> queueRoadReport(Map<String, dynamic> payload) {
+    return add(type: OfflineItemType.roadReport, payload: payload);
+  }
+
+  @override
+  Future<List<OfflineItem>> list({
+    OfflineItemType? type,
+    String? status = 'pending',
+  }) async {
+    return _items.where((item) {
+      final matchesType = type == null || item.type == type;
+      final matchesStatus = status == null || item.status.name == status;
+      return matchesType && matchesStatus;
+    }).toList();
+  }
+
+  @override
+  Future<bool> remove(int id) async {
+    final index = _items.indexWhere((item) => item.id == id);
+
+    if (index == -1 || _items[index].status == OfflineItemStatus.syncing) {
+      return false;
+    }
+
+    _items.removeAt(index);
+    await refreshQueueCount();
+    return true;
+  }
 
   @override
   Future<int> addToQueue({
@@ -81,24 +141,25 @@ class InMemoryOfflineQueueService implements OfflineQueueService {
   Future<int> getQueuedCount() async => _items
       .where(
         (e) =>
-    e.status == OfflineItemStatus.pending ||
-        e.status == OfflineItemStatus.failed,
-  )
+            e.status == OfflineItemStatus.pending ||
+            e.status == OfflineItemStatus.failed,
+      )
       .length;
 
   @override
   Future<List<OfflineItem>> getPendingItemsInOrder() async {
-    final pending = _items
-        .where(
-          (e) =>
-      e.status == OfflineItemStatus.pending ||
-          e.status == OfflineItemStatus.failed,
-    )
-        .toList()
-      ..sort((a, b) {
-        final cmp = a.createdAt.compareTo(b.createdAt);
-        return cmp != 0 ? cmp : (a.id ?? 0).compareTo(b.id ?? 0);
-      });
+    final pending =
+        _items
+            .where(
+              (e) =>
+                  e.status == OfflineItemStatus.pending ||
+                  e.status == OfflineItemStatus.failed,
+            )
+            .toList()
+          ..sort((a, b) {
+            final cmp = a.createdAt.compareTo(b.createdAt);
+            return cmp != 0 ? cmp : (a.id ?? 0).compareTo(b.id ?? 0);
+          });
     return pending;
   }
 
@@ -175,104 +236,109 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('RQF-329 Offline Queue & Automatic Sync', () {
-    test('sends queued items strictly in chronological (FIFO) order once only',
-            () async {
-          final connectivity = FakeConnectivityService(connected: false);
-          final queue = InMemoryOfflineQueueService();
-          final sentClientIds = <String>[];
+    test(
+      'sends queued items strictly in chronological (FIFO) order once only',
+      () async {
+        final connectivity = FakeConnectivityService(connected: false);
+        final queue = InMemoryOfflineQueueService();
+        final sentClientIds = <String>[];
 
-          final syncService = SyncService.forTesting(
-            connectivityService: connectivity,
-            queueService: queue,
-            itemHandler: (item) async {
-              sentClientIds.add(item.clientId);
-            },
-          );
+        final syncService = SyncService.forTesting(
+          connectivityService: connectivity,
+          queueService: queue,
+          itemHandler: (item) async {
+            sentClientIds.add(item.clientId);
+          },
+        );
 
-          final t1 = DateTime(2026, 11, 28, 8, 0, 0);
-          final t2 = DateTime(2026, 11, 28, 8, 1, 0);
+        final t1 = DateTime(2026, 11, 28, 8, 0, 0);
+        final t2 = DateTime(2026, 11, 28, 8, 1, 0);
 
-          // Queue second item first with an earlier timestamp to verify time ordering
-          await queue.addToQueue(
-            requestType: 'sos',
-            payload: '{"description":"Second submitted"}',
-            clientId: 'uuid-second',
-            createdAt: t2,
-          );
-          await queue.addToQueue(
-            requestType: 'sos',
-            payload: '{"description":"First submitted"}',
-            clientId: 'uuid-first',
-            createdAt: t1,
-          );
+        // Queue second item first with an earlier timestamp to verify time ordering
+        await queue.addToQueue(
+          requestType: 'sos',
+          payload: '{"description":"Second submitted"}',
+          clientId: 'uuid-second',
+          createdAt: t2,
+        );
+        await queue.addToQueue(
+          requestType: 'sos',
+          payload: '{"description":"First submitted"}',
+          clientId: 'uuid-first',
+          createdAt: t1,
+        );
 
-          await syncService.start();
-          expect(sentClientIds, isEmpty);
+        await syncService.start();
+        expect(sentClientIds, isEmpty);
 
-          // Restore connection -> triggers automatic sync
-          connectivity.setConnected(true);
-          await Future<void>.delayed(const Duration(milliseconds: 50));
+        // Restore connection -> triggers automatic sync
+        connectivity.setConnected(true);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
 
-          expect(sentClientIds, ['uuid-first', 'uuid-second']);
-          expect(await queue.getQueuedCount(), 0);
+        expect(sentClientIds, ['uuid-first', 'uuid-second']);
+        expect(await queue.getQueuedCount(), 0);
 
-          // Subsequent sync pass does not resend already-synced items
-          await syncService.syncPendingItems();
-          expect(sentClientIds, ['uuid-first', 'uuid-second']);
+        // Subsequent sync pass does not resend already-synced items
+        await syncService.syncPendingItems();
+        expect(sentClientIds, ['uuid-first', 'uuid-second']);
 
-          await syncService.dispose();
-          await queue.dispose();
-          await connectivity.dispose();
-        });
+        await syncService.dispose();
+        await queue.dispose();
+        await connectivity.dispose();
+      },
+    );
 
-    test('retries failed items with delay and reuses fixed client ID', () async {
-      final connectivity = FakeConnectivityService(connected: true);
-      final queue = InMemoryOfflineQueueService();
-      final attemptedIds = <String>[];
-      var shouldFail = true;
+    test(
+      'retries failed items with delay and reuses fixed client ID',
+      () async {
+        final connectivity = FakeConnectivityService(connected: true);
+        final queue = InMemoryOfflineQueueService();
+        final attemptedIds = <String>[];
+        var shouldFail = true;
 
-      final syncService = SyncService.forTesting(
-        connectivityService: connectivity,
-        queueService: queue,
-        itemHandler: (item) async {
-          attemptedIds.add(item.clientId);
-          if (shouldFail) {
-            throw Exception('Simulated network timeout');
-          }
-        },
-      );
+        final syncService = SyncService.forTesting(
+          connectivityService: connectivity,
+          queueService: queue,
+          itemHandler: (item) async {
+            attemptedIds.add(item.clientId);
+            if (shouldFail) {
+              throw Exception('Simulated network timeout');
+            }
+          },
+        );
 
-      await queue.addToQueue(
-        requestType: 'sos',
-        payload: '{"description":"Retry test"}',
-        clientId: 'fixed-id-123',
-      );
+        await queue.addToQueue(
+          requestType: 'sos',
+          payload: '{"description":"Retry test"}',
+          clientId: 'fixed-id-123',
+        );
 
-      // First attempt fails and schedules a future nextRetryAt
-      await syncService.syncPendingItems();
-      expect(attemptedIds, ['fixed-id-123']);
+        // First attempt fails and schedules a future nextRetryAt
+        await syncService.syncPendingItems();
+        expect(attemptedIds, ['fixed-id-123']);
 
-      final itemsAfterFail = await queue.getAllItems();
-      expect(itemsAfterFail.first.status, OfflineItemStatus.failed);
-      expect(itemsAfterFail.first.retryCount, 1);
-      expect(itemsAfterFail.first.nextRetryAt, isNotNull);
+        final itemsAfterFail = await queue.getAllItems();
+        expect(itemsAfterFail.first.status, OfflineItemStatus.failed);
+        expect(itemsAfterFail.first.retryCount, 1);
+        expect(itemsAfterFail.first.nextRetryAt, isNotNull);
 
-      // Calling sync before nextRetryAt passes must NOT retry yet
-      await syncService.syncPendingItems();
-      expect(attemptedIds, ['fixed-id-123']);
+        // Calling sync before nextRetryAt passes must NOT retry yet
+        await syncService.syncPendingItems();
+        expect(attemptedIds, ['fixed-id-123']);
 
-      // Once retry delay has elapsed, the same fixed clientId is retried and succeeds
-      shouldFail = false;
-      final futureTime = DateTime.now().add(const Duration(seconds: 10));
-      await syncService.syncPendingItems(nowOverride: futureTime);
+        // Once retry delay has elapsed, the same fixed clientId is retried and succeeds
+        shouldFail = false;
+        final futureTime = DateTime.now().add(const Duration(seconds: 10));
+        await syncService.syncPendingItems(nowOverride: futureTime);
 
-      expect(attemptedIds, ['fixed-id-123', 'fixed-id-123']);
-      expect(await queue.getQueuedCount(), 0);
+        expect(attemptedIds, ['fixed-id-123', 'fixed-id-123']);
+        expect(await queue.getQueuedCount(), 0);
 
-      await syncService.dispose();
-      await queue.dispose();
-      await connectivity.dispose();
-    });
+        await syncService.dispose();
+        await queue.dispose();
+        await connectivity.dispose();
+      },
+    );
 
     test('computeRetryDelay applies exponential backoff capped at 30s', () {
       expect(SyncService.computeRetryDelay(1), const Duration(seconds: 2));
