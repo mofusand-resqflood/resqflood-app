@@ -5,17 +5,19 @@ class PhoneAuthService {
 
   /// Normalizes Malaysian mobile numbers into E.164 format (+60...)
   String formatMalaysianPhone(String rawInput) {
-    final digits = rawInput.replaceAll(RegExp(r'[\s\-()]'), '');
+    var number = rawInput.replaceAll(RegExp(r'[\s\-()]'), '');
 
-    if (digits.startsWith('+60')) {
-      return digits;
-    } else if (digits.startsWith('60')) {
-      return '+$digits';
-    } else if (digits.startsWith('0')) {
-      return '+60${digits.substring(1)}';
+    if (number.startsWith('+60')) {
+      number = number.substring(3);
+    } else if (number.startsWith('60')) {
+      number = number.substring(2);
     }
 
-    return '+60$digits';
+    if (number.startsWith('0')) {
+      number = number.substring(1);
+    }
+
+    return '+60$number';
   }
 
   /// Validates Malaysian +60 mobile numbers.
