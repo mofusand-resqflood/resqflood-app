@@ -213,7 +213,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
 ),
 
 const SizedBox(height: 12),
-                
+
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
