@@ -28,57 +28,64 @@ void main() {
         final item = OfflineItem(
           id: 1,
           type: type,
-          payload: {'lat': 3.139, 'lng': 101.6869, 'note': 'Test ${type.value}'},
+          payload: {
+            'lat': 3.139,
+            'lng': 101.6869,
+            'note': 'Test ${type.value}',
+          },
           createdAt: now,
         );
 
         final restored = OfflineItem.fromMap(item.toMap());
         expect(restored.id, 1);
         expect(restored.type, type);
-        expect(restored.payload['lat'], 3.139);
-        expect(restored.status, 'pending');
+        expect(restored.decodedPayload['lat'], 3.139);
+        expect(restored.status, OfflineItemStatus.pending);
         expect(restored.createdAt, now);
       }
     });
 
     test('throws ArgumentError for unsupported item types', () {
       expect(
-            () => OfflineItemType.fromString('invalid_type'),
+        () => OfflineItemType.fromString('invalid_type'),
         throwsArgumentError,
       );
     });
   });
 
   group('OfflineQueueService', () {
-    test('adds and lists SOS, quick updates, and road reports in FIFO order', () async {
-      final sos = await queueService.queueSos({
-        'urgency': 'critical',
-        'victims': 4,
-        'description': 'Water rising to second floor',
-      });
+    test(
+      'adds and lists SOS, quick updates, and road reports in FIFO order',
+      () async {
+        final sos = await queueService.queueSos({
+          'urgency': 'critical',
+          'victims': 4,
+          'description': 'Water rising to second floor',
+        });
 
-      final update = await queueService.queueQuickUpdate({
-        'status': 'safe_at_shelter',
-        'shelter_name': 'SK Taman Sri Muda',
-      });
+        final update = await queueService.queueQuickUpdate({
+          'status': 'safe_at_shelter',
+          'shelter_name': 'SK Taman Sri Muda',
+        });
 
-      final roadReport = await queueService.queueRoadReport({
-        'road_name': 'Persiaran Budiman',
-        'severity': 'impassable',
-      });
+        final roadReport = await queueService.queueRoadReport({
+          'road_name': 'Persiaran Budiman',
+          'severity': 'impassable',
+        });
 
-      expect(sos.id, isNotNull);
-      expect(update.id, isNotNull);
-      expect(roadReport.id, isNotNull);
+        expect(sos.id, isNotNull);
+        expect(update.id, isNotNull);
+        expect(roadReport.id, isNotNull);
 
-      final allItems = await queueService.list();
-      expect(allItems.length, 3);
-      expect(allItems[0].type, OfflineItemType.sos);
-      expect(allItems[0].payload['victims'], 4);
-      expect(allItems[1].type, OfflineItemType.update);
-      expect(allItems[2].type, OfflineItemType.roadReport);
-      expect(await queueService.getQueuedCount(), 3);
-    });
+        final allItems = await queueService.list();
+        expect(allItems.length, 3);
+        expect(allItems[0].type, OfflineItemType.sos);
+        expect(allItems[0].decodedPayload['victims'], 4);
+        expect(allItems[1].type, OfflineItemType.update);
+        expect(allItems[2].type, OfflineItemType.roadReport);
+        expect(await queueService.getQueuedCount(), 3);
+      },
+    );
 
     test('filters listed items by OfflineItemType', () async {
       await queueService.queueSos({'note': 'SOS 1'});
@@ -89,9 +96,11 @@ void main() {
       expect(sosOnly.length, 2);
       expect(sosOnly.every((item) => item.type == OfflineItemType.sos), isTrue);
 
-      final roadsOnly = await queueService.list(type: OfflineItemType.roadReport);
+      final roadsOnly = await queueService.list(
+        type: OfflineItemType.roadReport,
+      );
       expect(roadsOnly.length, 1);
-      expect(roadsOnly.first.payload['note'], 'Road blocked');
+      expect(roadsOnly.first.decodedPayload['note'], 'Road blocked');
     });
 
     test('removes an item by ID and updates queue count stream', () async {
