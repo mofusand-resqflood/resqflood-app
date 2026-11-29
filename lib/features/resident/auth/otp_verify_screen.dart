@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/app_routes.dart';
-
 import '../../../services/phone_auth_service.dart';
 
 class OtpVerifyArgs {
@@ -83,7 +82,6 @@ class _OtpVerifyScreenState extends State<OtpVerifyScreen> {
       } else {
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
-
     } on ProfileSaveException {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -179,7 +177,6 @@ class _OtpVerifyScreenState extends State<OtpVerifyScreen> {
                   ),
                   decoration: const InputDecoration(
                     hintText: '\u2022\u2022\u2022\u2022\u2022\u2022',
-
                     counterText: '',
                     border: OutlineInputBorder(),
                   ),
