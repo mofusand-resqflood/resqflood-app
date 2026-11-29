@@ -1,74 +1,155 @@
+
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../../../../models/announcement.dart';
 import '../../../../services/announcement_service.dart';
 
-class AnnouncementsCard extends StatelessWidget {
+class AnnouncementsCard extends StatefulWidget {
+  const AnnouncementsCard({super.key});
+
+  @override
+  State<AnnouncementsCard> createState() => _AnnouncementsCardState();
+}
+
+class _AnnouncementsCardState extends State<AnnouncementsCard> {
   final AnnouncementService _service = AnnouncementService();
 
-  AnnouncementsCard({super.key});
+  StreamSubscription<List<Announcement>>? _subscription;
+
+  List<Announcement> _announcements = [];
+  Announcement? _cachedAnnouncement;
+
+  bool _cacheLoaded = false;
+  bool _hasLiveData = false;
+  bool _hasStreamError = false;
+  bool _isWaiting = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCachedAnnouncement();
+    _subscribeToAnnouncements();
+  }
+
+  Future<void> _loadCachedAnnouncement() async {
+    final cached = await _service.getCachedAnnouncement();
+
+    if (!mounted) return;
+
+    setState(() {
+      _cachedAnnouncement = cached;
+      _cacheLoaded = true;
+    });
+  }
+
+  void _subscribeToAnnouncements() {
+    _subscription?.cancel();
+
+    setState(() {
+      _isWaiting = true;
+      _hasStreamError = false;
+    });
+
+    _subscription = _service.getLatestAnnouncements().listen(
+      (announcements) {
+        if (!mounted) return;
+
+        setState(() {
+          _announcements = announcements;
+          _hasLiveData = true;
+          _hasStreamError = false;
+          _isWaiting = false;
+        });
+
+        if (announcements.isNotEmpty) {
+          _cachedAnnouncement = announcements.first;
+        }
+      },
+      onError: (Object error) {
+        if (!mounted) return;
+
+        setState(() {
+          _hasStreamError = true;
+          _isWaiting = false;
+        });
+
+        debugPrint('Announcements stream error: $error');
+      },
+      onDone: () {
+        if (!mounted) return;
+
+        setState(() {
+          _isWaiting = false;
+        });
+      },
+    );
+  }
+
+  void _retry() {
+    _subscription?.cancel();
+    _subscribeToAnnouncements();
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<List<Announcement>>(
-      stream: _service.getLatestAnnouncements(),
-      builder: (context, snapshot) {
-        // 1. If waiting for network, try to show cached data
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return _buildOfflineFallback(context);
-        }
+    final hasLiveAnnouncements =
+        _hasLiveData && _announcements.isNotEmpty;
 
-        // 2. If there is an error (offline), show cached data
-        if (snapshot.hasError) {
-          return Text('Database Error: ${snapshot.error}', style: const TextStyle(color: Colors.red));
-        }
+    if (hasLiveAnnouncements) {
+      return _buildAnnouncementsList(
+        context,
+        _announcements.take(3).toList(),
+        isOffline: false,
+      );
+    }
 
-        if (!snapshot.hasData || snapshot.data!.isEmpty) {
-          return const Text('No announcements found in database.', style: TextStyle(color: Colors.grey));
-        }
+    if (_cacheLoaded && _cachedAnnouncement != null) {
+      return _buildAnnouncementsList(
+        context,
+        [_cachedAnnouncement!],
+        isOffline: true,
+      );
+    }
 
-        // 3. If we have live data, show the latest one
-        final latest = snapshot.data!.first;
-        return _buildCard(
-          context,
-          title: latest.title,
-          message: latest.message,
-          author: latest.authorName,
-          isOffline: false,
-        );
-      },
+    if (_isWaiting || !_cacheLoaded) {
+      return const SizedBox.shrink();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'From Coordinators',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _hasStreamError
+              ? 'Unable to load announcements.'
+              : 'No announcements available yet.',
+          style: const TextStyle(color: Colors.grey),
+        ),
+        if (_hasStreamError)
+          TextButton.icon(
+            onPressed: _retry,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Retry'),
+          ),
+      ],
     );
   }
 
-  // Widget to load from SharedPreferences if network fails
-  Widget _buildOfflineFallback(BuildContext context) {
-    return FutureBuilder<Announcement?>(
-      future: _service.getCachedAnnouncement(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const SizedBox.shrink(); // Or a small loading skeleton
-        }
-
-        if (snapshot.hasData) {
-          final cached = snapshot.data!;
-          return _buildCard(
-            context,
-            title: cached.title,
-            message: cached.message,
-            author: cached.authorName,
-            isOffline: true, // Show an offline badge
-          );
-        }
-
-        // Nothing in cache, nothing from network
-        return const SizedBox.shrink();
-      },
-    );
-  }
-
-  Widget _buildCard(BuildContext context, {
-    required String title,
-    required String message,
-    required String author,
+  Widget _buildAnnouncementsList(
+    BuildContext context,
+    List<Announcement> announcements, {
     required bool isOffline,
   }) {
     return Column(
@@ -83,37 +164,91 @@ class AnnouncementsCard extends StatelessWidget {
             if (isOffline) ...[
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(color: Colors.orange, borderRadius: BorderRadius.circular(4)),
-                child: const Text('Offline', style: TextStyle(color: Colors.white, fontSize: 10)),
-              )
-            ]
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.orange,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: const Text(
+                  'Offline',
+                  style: TextStyle(color: Colors.white, fontSize: 10),
+                ),
+              ),
+            ],
           ],
         ),
         const SizedBox(height: 8),
-        Card(
-          elevation: 2,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                const SizedBox(height: 8),
-                Text(message, style: const TextStyle(fontSize: 14, color: Colors.black87)),
-                const SizedBox(height: 12),
-                Row(
+        ...announcements.map(
+          (announcement) => Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Card(
+              elevation: 2,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.campaign, size: 16, color: Colors.blue),
-                    const SizedBox(width: 4),
-                    Text(author, style: const TextStyle(fontSize: 12, color: Colors.blue, fontWeight: FontWeight.w500)),
+                    Text(
+                      announcement.title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      announcement.message,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: Colors.black87,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.campaign,
+                          size: 16,
+                          color: Colors.blue,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          announcement.authorName,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Colors.blue,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
-                )
-              ],
+                ),
+              ),
             ),
           ),
         ),
+        if (isOffline)
+          const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text(
+              'Showing the last saved announcement. '
+              'Connect to the internet to receive updates.',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+          ),
+        if (_hasStreamError && !isOffline)
+          TextButton.icon(
+            onPressed: _retry,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Retry'),
+          ),
       ],
     );
   }
