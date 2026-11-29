@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -45,11 +44,11 @@ class _AnnouncementsCardState extends State<AnnouncementsCard> {
   }
 
   void _subscribeToAnnouncements() {
-    _subscription?.cancel();
-
     setState(() {
       _isWaiting = true;
       _hasStreamError = false;
+      _hasLiveData = false;
+      _announcements = [];
     });
 
     _subscription = _service.getLatestAnnouncements().listen(
@@ -81,14 +80,23 @@ class _AnnouncementsCardState extends State<AnnouncementsCard> {
         if (!mounted) return;
 
         setState(() {
+          _hasStreamError = true;
           _isWaiting = false;
         });
+
+        debugPrint('Announcements stream closed.');
       },
     );
   }
 
-  void _retry() {
-    _subscription?.cancel();
+  Future<void> _retry() async {
+    final previousSubscription = _subscription;
+    _subscription = null;
+
+    await previousSubscription?.cancel();
+
+    if (!mounted) return;
+
     _subscribeToAnnouncements();
   }
 
@@ -100,10 +108,15 @@ class _AnnouncementsCardState extends State<AnnouncementsCard> {
 
   @override
   Widget build(BuildContext context) {
-    final hasLiveAnnouncements =
-        _hasLiveData && _announcements.isNotEmpty;
+    // A successful live response always takes priority over cached data.
+    if (_hasLiveData) {
+      if (_announcements.isEmpty) {
+        return _buildStatusMessage(
+          'No announcements available yet.',
+          showRetry: _hasStreamError,
+        );
+      }
 
-    if (hasLiveAnnouncements) {
       return _buildAnnouncementsList(
         context,
         _announcements.take(3).toList(),
@@ -111,18 +124,44 @@ class _AnnouncementsCardState extends State<AnnouncementsCard> {
       );
     }
 
-    if (_cacheLoaded && _cachedAnnouncement != null) {
-      return _buildAnnouncementsList(
-        context,
-        [_cachedAnnouncement!],
-        isOffline: true,
+    if (_hasStreamError) {
+      if (!_cacheLoaded) {
+        return const SizedBox.shrink();
+      }
+
+      if (_cachedAnnouncement != null) {
+        return _buildAnnouncementsList(context, [
+          _cachedAnnouncement!,
+        ], isOffline: true);
+      }
+
+      return _buildStatusMessage(
+        'Unable to load announcements.',
+        showRetry: true,
       );
     }
 
-    if (_isWaiting || !_cacheLoaded) {
+    if (!_cacheLoaded) {
       return const SizedBox.shrink();
     }
 
+    if (_cachedAnnouncement != null) {
+      return _buildAnnouncementsList(context, [
+        _cachedAnnouncement!,
+      ], isOffline: true);
+    }
+
+    if (_isWaiting) {
+      return const SizedBox.shrink();
+    }
+
+    return _buildStatusMessage(
+      'No announcements available yet.',
+      showRetry: false,
+    );
+  }
+
+  Widget _buildStatusMessage(String message, {required bool showRetry}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -131,13 +170,8 @@ class _AnnouncementsCardState extends State<AnnouncementsCard> {
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 8),
-        Text(
-          _hasStreamError
-              ? 'Unable to load announcements.'
-              : 'No announcements available yet.',
-          style: const TextStyle(color: Colors.grey),
-        ),
-        if (_hasStreamError)
+        Text(message, style: const TextStyle(color: Colors.grey)),
+        if (showRetry)
           TextButton.icon(
             onPressed: _retry,
             icon: const Icon(Icons.refresh),
@@ -164,10 +198,7 @@ class _AnnouncementsCardState extends State<AnnouncementsCard> {
             if (isOffline) ...[
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 6,
-                  vertical: 2,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
                   color: Colors.orange,
                   borderRadius: BorderRadius.circular(4),
@@ -243,7 +274,7 @@ class _AnnouncementsCardState extends State<AnnouncementsCard> {
               style: TextStyle(fontSize: 12, color: Colors.grey),
             ),
           ),
-        if (_hasStreamError && !isOffline)
+        if (_hasStreamError)
           TextButton.icon(
             onPressed: _retry,
             icon: const Icon(Icons.refresh),
