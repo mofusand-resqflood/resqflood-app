@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../../../models/blocked_road.dart';
 import '../../../../services/blocked_road_service.dart';
@@ -6,17 +7,19 @@ import '../../../../services/blocked_road_service.dart';
 class BlockedRoadsList extends StatelessWidget {
   const BlockedRoadsList({super.key});
 
-  String _getTimeAgo(DateTime? date) {
-    if (date == null) return 'Recently';
-
-    final diff = DateTime.now().difference(date);
-
-    if (diff.isNegative) return 'Recently';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-
-    return '${diff.inDays}d ago';
+  String _verificationTimeLabel(DateTime? verifiedAt) {
+  if (verifiedAt == null) {
+    return 'Verification time unavailable';
   }
+
+  final localTime = verifiedAt.toLocal();
+  final formatted = DateFormat(
+    'dd/MM/yyyy HH:mm',
+    'en_US',
+  ).format(localTime);
+
+  return 'Verified: $formatted (local time)';
+}
 
   @override
   Widget build(BuildContext context) {
@@ -88,13 +91,13 @@ class BlockedRoadsList extends StatelessWidget {
                         Text(road.note),
                         const SizedBox(height: 4),
                         Text(
-                          'Verified ${_getTimeAgo(road.verifiedAt)}',
+                          _verificationTimeLabel(road.verifiedAt),
                           style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.red.shade700,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          fontSize: 11,
+                          color: Colors.red.shade700,
+                          fontWeight: FontWeight.w600,
                         ),
+                      ),
                       ],
                     ),
                   ),
