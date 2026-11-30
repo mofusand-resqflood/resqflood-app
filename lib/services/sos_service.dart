@@ -1,13 +1,24 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/offline_item.dart';
 import '../models/sos_request.dart';
-import 'connectivity_service.dart';
-import 'local_database.dart';
 import 'offline_queue_service.dart';
+import 'sync_service.dart';
+
+typedef SosCurrentUserId = String? Function();
+
+typedef SosQueueAdd = Future<int> Function({
+  required String requestType,
+  required String payload,
+  String? clientId,
+});
+
+typedef SosQueueRead = Future<List<OfflineItem>> Function();
+typedef SosSyncPending = Future<void> Function();
 
 String newSosCaseId() {
   final random = Random.secure();
@@ -63,29 +74,59 @@ class PreparedSos {
 class SosSubmissionResult {
   const SosSubmissionResult({required this.id, required this.isQueued});
 
-  /// Always the same case UUID, online and offline.
+  /// The same case UUID is retained for online and offline retries.
   final String id;
   final bool isQueued;
 }
 
 class SosService {
-  SosService._();
+  SosService._()
+    : _currentUserId = _defaultCurrentUserId,
+      _addToQueue = _defaultAddToQueue,
+      _getAllItems = _defaultGetAllItems,
+      _syncPendingItems = _defaultSyncPendingItems;
+
+  SosService.forTesting({
+    required this._currentUserId,
+    required this._addToQueue,
+    required this._getAllItems,
+    required this._syncPendingItems,
+  });
 
   static final SosService instance = SosService._();
 
-  final _database = LocalDatabase.instance;
-  final _queue = OfflineQueueService.instance;
-  final _connectivity = ConnectivityService();
+  static String? _defaultCurrentUserId() =>
+      Supabase.instance.client.auth.currentUser?.id;
 
-  SupabaseClient get _client => Supabase.instance.client;
+  static Future<int> _defaultAddToQueue({
+    required String requestType,
+    required String payload,
+    String? clientId,
+  }) {
+    return OfflineQueueService.instance.addToQueue(
+      requestType: requestType,
+      payload: payload,
+      clientId: clientId,
+    );
+  }
 
+  static Future<List<OfflineItem>> _defaultGetAllItems() =>
+      OfflineQueueService.instance.getAllItems();
+
+  static Future<void> _defaultSyncPendingItems() =>
+      SyncService.instance.syncPendingItems();
+
+  final SosCurrentUserId _currentUserId;
+  final SosQueueAdd _addToQueue;
+  final SosQueueRead _getAllItems;
+  final SosSyncPending _syncPendingItems;
   PreparedSos prepare(
     SosRequest request, {
     double? latitude,
     double? longitude,
     Uint8List? jpegPhoto,
   }) {
-    final actor = _client.auth.currentUser?.id;
+    final actor = _currentUserId();
 
     if (actor == null) {
       throw StateError('Sign in before preparing a rescue request.');
@@ -95,8 +136,9 @@ class SosService {
       throw ArgumentError('People count must be between 1 and 10,000.');
     }
 
-    if (request.emergencyType.trim().isEmpty ||
-        request.emergencyType.trim().length > 160) {
+    final emergencyType = request.emergencyType.trim();
+
+    if (emergencyType.isEmpty || emergencyType.length > 160) {
       throw ArgumentError('Enter a valid emergency type.');
     }
 
@@ -139,7 +181,7 @@ class SosService {
       longitude: longitude,
       photo: jpegPhoto,
       payload: Map<String, dynamic>.unmodifiable({
-        'help_type': request.emergencyType.trim(),
+        'help_type': emergencyType,
         'description': description,
         'people_count': request.peopleAffected,
         'latitude': latitude,
@@ -149,17 +191,100 @@ class SosService {
     );
   }
 
-  Future<void> _ensureQueued(PreparedSos prepared) async {
-    if (_client.auth.currentUser?.id != prepared.actorId) {
+  Future<OfflineItem?> _ensureQueued(PreparedSos prepared) async {
+    if (_currentUserId() != prepared.actorId) {
       throw StateError('Sign in with the account that prepared this request.');
     }
 
-    if (prepared.localQueueId != null) return;
+    final encodedPayload = jsonEncode(prepared.toQueueJson());
 
-    prepared.localQueueId = await _queue.addToQueue(
-      requestType: 'sos_v2',
-      payload: jsonEncode(prepared.toQueueJson()),
+    if (prepared.localQueueId != null) {
+      List<OfflineItem>? items;
+
+      try {
+        items = await _getAllItems();
+      } catch (_) {
+        // A database read failure does not prove the original write failed.
+      }
+
+      if (items != null) {
+        for (final item in items) {
+          if (item.id == prepared.localQueueId) {
+            if (item.clientId != prepared.id ||
+                item.requestType != 'sos' ||
+                item.payload != encodedPayload) {
+              throw StateError(
+                'The saved SOS queue item does not match this case.',
+              );
+            }
+
+            return item;
+          }
+        }
+      }
+    }
+
+    final insertedId = await _addToQueue(
+      requestType: 'sos',
+      payload: encodedPayload,
+      clientId: prepared.id,
     );
+
+    if (insertedId > 0) {
+      prepared.localQueueId = insertedId;
+
+      try {
+        final items = await _getAllItems();
+
+        for (final item in items) {
+          if (item.id == insertedId) return item;
+        }
+      } catch (_) {
+        // The queue write succeeded. A failed read must not undo that fact.
+      }
+
+      return null;
+    }
+
+    // A zero ID means the database rejected a duplicate client ID.
+    final items = await _getAllItems();
+
+    OfflineItem? existing;
+
+    for (final item in items) {
+      if (item.clientId == prepared.id) {
+        existing = item;
+        break;
+      }
+    }
+
+    if (existing == null) {
+      throw StateError(
+        'The SOS queue did not confirm a saved item for this case ID.',
+      );
+    }
+
+    if (existing.requestType != 'sos' || existing.payload != encodedPayload) {
+      throw StateError(
+        'This case ID already exists with different request contents.',
+      );
+    }
+
+    prepared.localQueueId = existing.id;
+    return existing;
+  }
+  Future<OfflineItem?> _readQueuedItem(PreparedSos prepared) async {
+    try {
+      final items = await _getAllItems();
+
+      for (final item in items) {
+        if (item.clientId == prepared.id) return item;
+      }
+    } catch (_) {
+      // The queue state cannot be confirmed by a failed UI read.
+    }
+
+    return null;
   }
 
   Future<SosSubmissionResult> submit(
@@ -170,131 +295,39 @@ class SosService {
       return SosSubmissionResult(id: prepared.id, isQueued: false);
     }
 
-    // If local persistence fails, let the caller report it honestly.
-    await _ensureQueued(prepared);
+    final existing = await _ensureQueued(prepared);
+
+    if (existing?.status == OfflineItemStatus.synced) {
+      prepared.serverConfirmed = true;
+
+      return SosSubmissionResult(id: prepared.id, isQueued: false);
+    }
 
     if (queueOnly) {
       return SosSubmissionResult(id: prepared.id, isQueued: true);
     }
 
-    try {
-      if (!await _connectivity.checkConnection()) {
-        return SosSubmissionResult(id: prepared.id, isQueued: true);
-      }
+    // This invokes the existing FIFO worker. It does not transmit SOS
+    // directly or bypass older pending queue entries.
+    await _syncPendingItems();
 
-      await transmit(prepared.toQueueJson());
+    final latest = await _readQueuedItem(prepared);
 
+    if (latest?.status == OfflineItemStatus.synced) {
       prepared.serverConfirmed = true;
 
-      try {
-        await _database.removeQueued(prepared.localQueueId!);
-      } catch (_) {
-        // A later replay is safe because the server receipt is idempotent.
-      }
-
-      await _refreshBadge();
-
       return SosSubmissionResult(id: prepared.id, isQueued: false);
-    } catch (_) {
-      // The persisted item remains available for replay.
-      //
-      // This does not mean the server definitely did not receive it:
-      // a response can be lost after commit.
-      return SosSubmissionResult(id: prepared.id, isQueued: true);
     }
+
+    // Pending, syncing, failed, or an unreadable queue status must not
+    // be represented as a confirmed server receipt.
+    return SosSubmissionResult(id: prepared.id, isQueued: true);
   }
 
   /// Compatibility for existing callers.
   ///
-  /// New UI should retain a PreparedSos and call submit() so retries reuse
-  /// the same case ID.
+  /// New UI should retain a PreparedSos and reuse it for retries.
   Future<SosSubmissionResult> submitRequest(SosRequest request) {
     return submit(prepare(request));
-  }
-
-  /// Replays a durable, account-owned payload.
-  Future<void> transmit(Map<String, dynamic> envelope) async {
-    final actor = envelope['actor_id'] as String;
-    final id = envelope['case_id'] as String;
-
-    void checkActor() {
-      if (_client.auth.currentUser?.id != actor) {
-        throw StateError('The original signed-in account is required.');
-      }
-    }
-
-    checkActor();
-
-    final payload = Map<String, dynamic>.from(envelope['payload'] as Map);
-
-    final encodedPhoto = envelope['photo_base64'] as String?;
-
-    if (encodedPhoto != null) {
-      final bytes = base64Decode(encodedPhoto);
-      final path = '$actor/$id/photo.jpg';
-      final bucket = _client.storage.from('incident-photos');
-
-      if (bytes.isEmpty || bytes.length > 5242880) {
-        throw StateError('Invalid queued photo.');
-      }
-
-      try {
-        await bucket.uploadBinary(
-          path,
-          bytes,
-          fileOptions: const FileOptions(
-            contentType: 'image/jpeg',
-            upsert: false,
-          ),
-        );
-      } on StorageException {
-        // Only an actual duplicate-object conflict is accepted as a retry.
-        // Other failures remain queued.
-        checkActor();
-
-        // Downloading also checks that the immutable retry object matches.
-        // Never treat an unrelated upload error as proof of success.
-        final existing = await bucket.download(path);
-
-        if (!_sameBytes(existing, bytes)) {
-          throw StateError('Stored photo differs from this case.');
-        }
-      }
-    }
-
-    checkActor();
-
-    final result = await _client.rpc(
-      'submit_resident_sos',
-      params: {
-        'p_id': id,
-        'p_expected_resident_id': actor,
-        'p_payload': payload,
-      },
-    );
-
-    if (result is! Map ||
-        result['id'] != id ||
-        !['applied', 'already_applied'].contains(result['result'])) {
-      throw StateError('The server did not return a valid case receipt.');
-    }
-  }
-
-  bool _sameBytes(Uint8List a, Uint8List b) {
-    if (a.length != b.length) return false;
-
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-
-    return true;
-  }
-
-  Future<void> _refreshBadge() async {
-    try {
-      await _queue.refreshQueueCount();
-    } catch (_) {
-      // Badge refresh is not a submission receipt.
-    }
   }
 }
