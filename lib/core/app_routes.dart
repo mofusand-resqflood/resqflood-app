@@ -11,6 +11,8 @@ import '../features/resident/tracking/active_request_screen.dart';
 import '../features/resident/dashboard/dashboard_screen.dart';
 import '../features/resident/resident_shell.dart';
 import '../features/resident/nearby/report_blocked_road_screen.dart';
+import '../features/shelter/auth/phone_login_screen.dart';
+import '../features/shelter/shelter_shell.dart';
 
 class AppRoutes {
   AppRoutes._();
@@ -21,6 +23,8 @@ class AppRoutes {
   static const String signIn = '/sign-in';
   static const String otp = '/otp';
   static const String householdProfile = '/household-profile';
+  static const String shelterLogin = '/shelter/login';
+  static const String shelter = '/shelter';
 
   // Main resident navigation
   static const String shell = '/shell';
@@ -66,6 +70,8 @@ class AppRoutes {
     welcome: (_) => const WelcomeScreen(),
     signUp: (_) => const SignUpScreen(),
     signIn: (_) => const SignInScreen(),
+    shelterLogin: (_) => const PhoneLoginScreen(),
+    shelter: (_) => const ShelterShell(),
     shell: (_) => const ResidentShell(),
     resident: (_) => const ResidentShell(),
 
@@ -111,7 +117,7 @@ class _RoutePlaceholderScreen extends StatelessWidget {
           padding: EdgeInsets.all(24),
           child: Text(
             'This screen is a placeholder. Its feature will be implemented '
-            'in its assigned Jira story.',
+                'in its assigned Jira story.',
             textAlign: TextAlign.center,
           ),
         ),
