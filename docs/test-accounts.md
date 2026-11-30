@@ -12,11 +12,13 @@ All test numbers use the fixed OTP: **`123456`** (configured in `supabase/config
 | Resident | +60123450002 | Lim Wei Jie |
 
 ## Responder Accounts (RQF-353)
-| Role | Phone Number | Name | Station |
-|------|-------------|------|---------|
-| Dispatcher | +601111111111 | Disp Sarah | Station Alpha |
-| Dispatcher | +601111111112 | Disp Ahmad | Station Beta |
-| Team Lead | +601111111113 | Lead Ravi | Station Alpha |
-| Team Lead | +601111111114 | Lead Mei | Station Beta |
-| Field Responder | +601111111115 | Field John | Station Alpha |
-| Field Responder | +601111111116 | Field Ali | Station Beta |
+*Login Method: Station ID, Member ID, PIN (Use PIN: `1234` for all test accounts)*
+
+| Role | Station ID | Member ID | Name |
+|------|------------|-----------|------|
+| Dispatcher | STN-ALPHA | DISP-001 | Disp Sarah |
+| Dispatcher | STN-BETA | DISP-002 | Disp Ahmad |
+| Team Lead | STN-ALPHA | LEAD-001 | Lead Ravi |
+| Team Lead | STN-BETA | LEAD-002 | Lead Mei |
+| Field Responder | STN-ALPHA | FLD-001 | Field John |
+| Field Responder | STN-BETA | FLD-002 | Field Ali |

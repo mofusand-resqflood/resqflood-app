@@ -4,15 +4,16 @@
 
 begin;
 
--- 1. ADD 2 STATIONS
-INSERT INTO public.stations (id, name, latitude, longitude, status)
+ALTER TABLE public.stations ADD COLUMN IF NOT EXISTS code TEXT UNIQUE;
+
+-- Update the station insert
+INSERT INTO public.stations (id, code, name, latitude, longitude, status)
 VALUES
-('55000000-0000-4000-8000-000000000001', 'Station Alpha (Shah Alam)', 3.0738, 101.5183, 'active'),
-('55000000-0000-4000-8000-000000000002', 'Station Beta (Klang)', 3.0449, 101.4456, 'active')
-ON CONFLICT (id) DO NOTHING;
+('55000000-0000-4000-8000-000000000001', 'STN-ALPHA', 'Station Alpha (Shah Alam)', 3.0738, 101.5183, 'active'),
+('55000000-0000-4000-8000-000000000002', 'STN-BETA', 'Station Beta (Klang)', 3.0449, 101.4456, 'active')
+ON CONFLICT (id) DO UPDATE SET code = excluded.code;
 
 -- 2. ADD 6 MEMBERS (Auth + Profiles)
--- We need to insert into auth.users first, then public.profiles
 INSERT INTO auth.users (id, instance_id, aud, role, phone, phone_confirmed_at, created_at, updated_at)
 VALUES
 ('66000000-0000-4000-8000-000000000001','00000000-0000-0000-0000-000000000000','authenticated','authenticated','+601111111111', now(), now(), now()), -- Dispatcher 1
@@ -23,16 +24,20 @@ VALUES
 ('66000000-0000-4000-8000-000000000006','00000000-0000-0000-0000-000000000000','authenticated','authenticated','+601111111116', now(), now(), now())  -- Field 2
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO public.profiles (id, role, full_name, phone, station_id)
+INSERT INTO public.profiles (id, role, full_name, member_id, pin, station_id)
 VALUES
-('66000000-0000-4000-8000-000000000001', 'dispatcher', 'Disp Sarah', '+601111111111', '55000000-0000-4000-8000-000000000001'),
-('66000000-0000-4000-8000-000000000002', 'dispatcher', 'Disp Ahmad', '+601111111112', '55000000-0000-4000-8000-000000000002'),
-('66000000-0000-4000-8000-000000000003', 'team_lead', 'Lead Ravi', '+601111111113', '55000000-0000-4000-8000-000000000001'),
-('66000000-0000-4000-8000-000000000004', 'team_lead', 'Lead Mei', '+601111111114', '55000000-0000-4000-8000-000000000002'),
-('66000000-0000-4000-8000-000000000005', 'field_responder', 'Field John', '+601111111115', '55000000-0000-4000-8000-000000000001'),
-('66000000-0000-4000-8000-000000000006', 'field_responder', 'Field Ali', '+601111111116', '55000000-0000-4000-8000-000000000002')
+('66000000-0000-4000-8000-000000000001', 'dispatcher', 'Disp Sarah', 'DISP-001', '1234', '55000000-0000-4000-8000-000000000001'),
+('66000000-0000-4000-8000-000000000002', 'dispatcher', 'Disp Ahmad', 'DISP-002', '1234', '55000000-0000-4000-8000-000000000002'),
+('66000000-0000-4000-8000-000000000003', 'team_lead', 'Lead Ravi', 'LEAD-001', '1234', '55000000-0000-4000-8000-000000000001'),
+('66000000-0000-4000-8000-000000000004', 'team_lead', 'Lead Mei', 'LEAD-002', '1234', '55000000-0000-4000-8000-000000000002'),
+('66000000-0000-4000-8000-000000000005', 'field_responder', 'Field John', 'FLD-001', '1234', '55000000-0000-4000-8000-000000000001'),
+('66000000-0000-4000-8000-000000000006', 'field_responder', 'Field Ali', 'FLD-002', '1234', '55000000-0000-4000-8000-000000000002')
 ON CONFLICT (id) DO UPDATE SET
-role = excluded.role, full_name = excluded.full_name, station_id = excluded.station_id;
+role = excluded.role,
+full_name = excluded.full_name,
+member_id = excluded.member_id,
+pin = excluded.pin,
+station_id = excluded.station_id;
 
 -- 3. ADD 3 TEAMS WITH ZONES
 INSERT INTO public.teams (id, name, station_id, team_lead_id, zone_name, status)
