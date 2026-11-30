@@ -4,10 +4,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../services/auth_role_cache.dart';
 import '../../../services/biometric_service.dart';
+import '../../../services/location_broadcast_service.dart';
 
 class ProfileSheet extends StatefulWidget {
   const ProfileSheet({
     super.key,
+    this.broadcastService,
     this.biometricService,
     this.stationId,
     this.memberId,
@@ -15,6 +17,7 @@ class ProfileSheet extends StatefulWidget {
     this.onSignedOut,
   });
 
+  final LocationBroadcastService? broadcastService;
   final BiometricService? biometricService;
   final String? stationId;
   final String? memberId;
@@ -32,12 +35,13 @@ class _ProfileSheetState extends State<ProfileSheet> {
   bool _isSupported = false;
   bool _biometricEnabled = false;
   bool _isUpdatingBiometric = false;
-  bool _onDuty = true;
+  late bool _onDuty;
 
   @override
   void initState() {
     super.initState();
     _biometricService = widget.biometricService ?? BiometricService();
+    _onDuty = widget.broadcastService?.isOnDuty ?? true;
     _loadBiometricState();
   }
 
@@ -53,6 +57,11 @@ class _ProfileSheetState extends State<ProfileSheet> {
       _biometricEnabled = enabled;
       _isLoading = false;
     });
+  }
+
+  Future<void> _toggleDuty(bool value) async {
+    setState(() => _onDuty = value);
+    await widget.broadcastService?.setOnDuty(value);
   }
 
   Future<void> _toggleBiometric(bool nextValue) async {
@@ -87,6 +96,7 @@ class _ProfileSheetState extends State<ProfileSheet> {
   }
 
   Future<void> _handleSignOut() async {
+    widget.broadcastService?.stopBroadcasting();
     await _biometricService.clearBiometricData();
 
     try {
@@ -114,6 +124,7 @@ class _ProfileSheetState extends State<ProfileSheet> {
         : 'First Responder';
     final station = widget.stationId ?? 'RESQ-STATION';
     final member = widget.memberId ?? 'RESPONDER';
+    final isOnDuty = widget.broadcastService?.isOnDuty ?? _onDuty;
 
     return SafeArea(
       child: Padding(
@@ -169,19 +180,20 @@ class _ProfileSheetState extends State<ProfileSheet> {
             const SizedBox(height: 16),
             const Divider(),
             SwitchListTile.adaptive(
+              key: const Key('responder_duty_switch'),
               contentPadding: EdgeInsets.zero,
               secondary: Icon(
-                _onDuty ? Icons.radio_button_checked : Icons.bedtime_outlined,
-                color: _onDuty ? colors.primary : colors.onSurfaceVariant,
+                isOnDuty ? Icons.radio_button_checked : Icons.bedtime_outlined,
+                color: isOnDuty ? colors.primary : colors.onSurfaceVariant,
               ),
               title: const Text('On Active Duty'),
               subtitle: Text(
-                _onDuty
-                    ? 'Receiving live emergency dispatch alerts'
-                    : 'Off shift — dispatch notifications paused',
+                isOnDuty
+                    ? 'Receiving alerts & broadcasting live GPS on missions'
+                    : 'Off shift — alerts & live GPS broadcasting paused',
               ),
-              value: _onDuty,
-              onChanged: (value) => setState(() => _onDuty = value),
+              value: isOnDuty,
+              onChanged: _toggleDuty,
             ),
             SwitchListTile.adaptive(
               key: const Key('biometric_unlock_switch'),
