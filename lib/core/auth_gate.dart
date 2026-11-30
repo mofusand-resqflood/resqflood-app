@@ -6,6 +6,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../features/resident/auth/sign_up_screen.dart';
 import '../features/resident/auth/welcome_screen.dart';
 import '../features/resident/resident_shell.dart';
+import '../features/responder/auth/biometric_unlock_screen.dart';
+import '../features/responder/responder_shell.dart';
+import '../services/biometric_service.dart';
 import '../services/auth_role_cache.dart';
 import '../services/auth_profile_creation_gate.dart';
 
@@ -182,7 +185,18 @@ class _AuthGateState extends State<AuthGate> {
         final session = snapshot.data?.session ?? auth.currentSession;
 
         if (session == null) {
-          return const WelcomeScreen();
+          return FutureBuilder<bool>(
+            future: BiometricService().canUnlockWithBiometrics(),
+            builder: (context, bioSnapshot) {
+              if (bioSnapshot.connectionState == ConnectionState.waiting) {
+                return const _SplashScreen();
+              }
+              if (bioSnapshot.data == true) {
+                return const BiometricUnlockScreen();
+              }
+              return const WelcomeScreen();
+            },
+          );
         }
 
         return FutureBuilder<Map<String, dynamic>?>(
@@ -214,6 +228,7 @@ class _AuthGateState extends State<AuthGate> {
 
             switch (role) {
               case 'first_responder':
+                return const ResponderShell();
               case 'shelter_manager':
                 return _RolePlaceholder(role: role, onSignOut: _signOut);
               default:
