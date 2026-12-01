@@ -340,6 +340,89 @@ void main() {
       },
     );
 
+    test(
+      'skips another account SOS in backoff and syncs current account FIFO',
+      () async {
+        final connectivity = FakeConnectivityService(connected: true);
+        final queue = InMemoryOfflineQueueService();
+        final handledClientIds = <String>[];
+        final handledActors = <String?>[];
+
+        final syncService = SyncService.forTesting(
+          connectivityService: connectivity,
+          queueService: queue,
+          currentUserId: () => 'user-b',
+          itemHandler: (item) async {
+            handledClientIds.add(item.clientId);
+            handledActors.add(item.decodedPayload['actor_id'] as String?);
+          },
+        );
+
+        Map<String, dynamic> sosEnvelope(String actor, String caseId) => {
+          'version': 2,
+          'actor_id': actor,
+          'case_id': caseId,
+        };
+
+        final foreignId = await queue.addToQueue(
+          requestType: 'sos',
+          payload: jsonEncode(sosEnvelope('user-a', 'case-a')),
+          clientId: 'case-a',
+          createdAt: DateTime(2026, 11, 28, 8, 0),
+        );
+
+        final foreignRetryAt = DateTime.now().add(const Duration(hours: 1));
+
+        await queue.markFailed(
+          id: foreignId,
+          retryCount: 2,
+          nextRetryAt: foreignRetryAt,
+          errorMessage: 'Waiting for original account',
+        );
+
+        await queue.addToQueue(
+          requestType: 'sos',
+          payload: jsonEncode(sosEnvelope('user-b', 'case-b1')),
+          clientId: 'case-b1',
+          createdAt: DateTime(2026, 11, 28, 8, 1),
+        );
+
+        await queue.addToQueue(
+          requestType: 'sos',
+          payload: jsonEncode(sosEnvelope('user-b', 'case-b2')),
+          clientId: 'case-b2',
+          createdAt: DateTime(2026, 11, 28, 8, 2),
+        );
+
+        await syncService.syncPendingItems();
+
+        expect(handledClientIds, ['case-b1', 'case-b2']);
+        expect(handledActors, ['user-b', 'user-b']);
+
+        final allItems = await queue.getAllItems();
+        final foreignItem = allItems.firstWhere(
+          (item) => item.clientId == 'case-a',
+        );
+
+        expect(foreignItem.status, OfflineItemStatus.failed);
+        expect(foreignItem.retryCount, 2);
+        expect(foreignItem.nextRetryAt, foreignRetryAt);
+
+        expect(
+          allItems
+              .where(
+                (item) =>
+                    item.clientId == 'case-b1' || item.clientId == 'case-b2',
+              )
+              .every((item) => item.status == OfflineItemStatus.synced),
+          isTrue,
+        );
+
+        await syncService.dispose();
+        await queue.dispose();
+        await connectivity.dispose();
+      },
+    );
     test('coalesces concurrent sync calls and processes newly queued items in FIFO order', () async {
       final connectivity = FakeConnectivityService(connected: true);
       final queue = InMemoryOfflineQueueService();

@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'profile/profile_screen.dart';
 
 import '../../services/offline_queue_service.dart';
-import '../../services/sync_service.dart';
+
 import 'dashboard/dashboard_screen.dart'; // 👈 MAKE SURE THIS IMPORT IS HERE
 import 'nearby/nearby_screen.dart'; // 👈 MAKE SURE THIS IMPORT IS HERE
 
@@ -25,7 +25,7 @@ class _ResidentShellState extends State<ResidentShell> {
   @override
   void initState() {
     super.initState();
-    SyncService.instance.start();
+
 
     final queueService = OfflineQueueService.instance;
 
@@ -43,7 +43,7 @@ class _ResidentShellState extends State<ResidentShell> {
   @override
   void dispose() {
     unawaited(_queueCountSubscription.cancel());
-    SyncService.instance.stop();
+
     super.dispose();
   }
 

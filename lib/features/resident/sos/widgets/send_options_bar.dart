@@ -193,26 +193,86 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
     }
   }
 
+  Future<bool> _confirmOfflineForSms() async {
+    try {
+      final online = await ConnectivityService().checkConnection();
+      if (!mounted) return false;
+
+      if (online) {
+        setState(() {
+          _message =
+              'A network connection is now available. Use Send Rescue '
+              'Request instead. No SMS application was opened.';
+        });
+        return false;
+      }
+
+      return true;
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _message =
+              'Could not check connectivity. Retry after the connection '
+              'status is known. No SMS application was opened.';
+        });
+      }
+      return false;
+    }
+  }
+
   Future<void> _sendSms() async {
+    if (_busy) return;
+
     setState(() {
       _busy = true;
       _message = null;
     });
 
     try {
-      final prepared = await _prepare();
-      if (prepared == null) return;
+      if (!await _confirmOfflineForSms()) return;
 
-      // Persist the internet fallback before leaving for another app.
-      await SosService.instance.submit(prepared, queueOnly: true);
+      final prepared = await _prepare();
+      if (prepared == null || !mounted) return;
+
+      SosSubmissionResult? savedResult;
+
+      try {
+        savedResult = await SosService.instance.submit(
+          prepared,
+          queueOnly: true,
+        );
+      } catch (_) {
+        // A local-save failure must not disable the independent SMS path.
+        // The confirmation dialog must explicitly disclose this uncertainty.
+      }
 
       if (!mounted) return;
+
+      if (savedResult != null && !savedResult.isQueued) {
+        Navigator.pushReplacementNamed(
+          context,
+          AppRoutes.sosConfirmation,
+          arguments: savedResult,
+        );
+        return;
+      }
+
+      final savedLocally = savedResult != null;
+      final localStatus = savedLocally
+          ? 'Case ${prepared.id} was saved locally for internet sync.'
+          : 'Could not confirm a local save for case ${prepared.id}. '
+                'No automatic internet retry is confirmed. Keep this '
+                'screen open and retain the case ID.';
+
+      setState(() {
+        _message = '$localStatus No SMS has been sent by this app.';
+      });
 
       if (!_sms.isConfigured) {
         setState(() {
           _message =
-              'Case ${prepared.id} is saved locally. No approved rescue '
-              'SMS number is configured, so no SMS composer was opened.';
+              '$localStatus No approved rescue SMS number is configured, '
+              'so no SMS application was opened.';
         });
         return;
       }
@@ -221,10 +281,11 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('Open SMS application?'),
-          content: const Text(
+          content: Text(
+            '$localStatus\n\n'
             'You must press Send in your SMS app. SMS charges may apply. '
-            'The app cannot confirm SMS delivery. Your internet request '
-            'will remain queued with the same case ID.',
+            'Cellular service is required. This app cannot confirm SMS '
+            'sending or delivery. The SMS will use the same case ID.',
           ),
           actions: [
             TextButton(
@@ -241,6 +302,9 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
 
       if (confirmed != true || !mounted) return;
 
+      // Connectivity may have changed while the dialog was open.
+      if (!await _confirmOfflineForSms()) return;
+
       await _sms.openComposer(
         caseId: prepared.id,
         people: prepared.request.peopleAffected,
@@ -253,17 +317,19 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
         setState(() {
           _smsOpened = true;
           _message =
-              'SMS application opened. Sending and delivery are not '
-              'confirmed. The internet copy remains queued under '
-              'case ${prepared.id}.';
+              'SMS application opened for case ${prepared.id}. Sending '
+              'and delivery are not confirmed. $localStatus';
         });
       }
     } catch (_) {
       if (mounted) {
         setState(() {
+          final caseId = _prepared?.id;
           _message =
-              'Could not complete the SMS handoff. Check the case ID '
-              'and local save status; do not assume an SMS was sent.';
+              'Could not complete the SMS handoff. '
+              '${caseId == null ? '' : 'Case ID: $caseId. '}'
+              'Keep this screen open and verify the local save status. '
+              'Do not assume an SMS was sent.';
         });
       }
     } finally {

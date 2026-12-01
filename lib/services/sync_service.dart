@@ -15,32 +15,39 @@ class SyncService with WidgetsBindingObserver {
     ConnectivityService? connectivityService,
     OfflineQueueService? queueService,
     SyncItemHandler? itemHandler,
+    String? Function()? currentUserId,
     this._listenToAuthChanges = true,
   }) : _connectivityService = connectivityService ?? ConnectivityService(),
-       _queueService = queueService ?? OfflineQueueService.instance {
+       _queueService = queueService ?? OfflineQueueService.instance,
+       _currentUserId = currentUserId ?? _defaultCurrentUserId {
     _itemHandler = itemHandler ?? _defaultSyncItemHandler;
   }
 
   static final SyncService instance = SyncService._();
 
+  static String? _defaultCurrentUserId() =>
+      Supabase.instance.client.auth.currentUser?.id;
+
   factory SyncService.forTesting({
     required ConnectivityService connectivityService,
     required OfflineQueueService queueService,
     required SyncItemHandler itemHandler,
+    String? Function()? currentUserId,
   }) {
     return SyncService._(
       connectivityService: connectivityService,
       queueService: queueService,
       itemHandler: itemHandler,
+      currentUserId: currentUserId,
       listenToAuthChanges: false,
     );
   }
 
   final ConnectivityService _connectivityService;
   final OfflineQueueService _queueService;
+  final String? Function() _currentUserId;
   final bool _listenToAuthChanges;
   late final SyncItemHandler _itemHandler;
-
   StreamSubscription<bool>? _connectionSub;
   StreamSubscription<AuthState>? _authSub;
   Timer? _retryTimer;
@@ -168,6 +175,20 @@ class SyncService with WidgetsBindingObserver {
     }
   }
 
+  bool _isForeignAccountSos(OfflineItem item) {
+    if (item.requestType != 'sos') return false;
+
+    final data = item.decodedPayload;
+    if (data['version'] != 2) return false;
+
+    final actor = data['actor_id'];
+
+    // Malformed identities must still reach the handler's validation.
+    if (actor is! String || actor.isEmpty) return false;
+
+    return actor != _currentUserId();
+  }
+
   Future<void> _syncPendingItemsOnce({DateTime? nowOverride}) async {
     final connected = await _connectivityService.checkConnection();
     _isOnline = connected;
@@ -180,12 +201,16 @@ class SyncService with WidgetsBindingObserver {
       final itemId = item.id;
       if (itemId == null) continue;
 
+      // Park other accounts' SOS entries without changing their state.
+      // Do this BEFORE backoff, so their retry times cannot block this user.
+      if (_isForeignAccountSos(item)) continue;
+
       if (!item.isReadyToSync(now)) {
         final retryAt = item.nextRetryAt;
         if (retryAt != null) {
           _scheduleRetryTimer(retryAt);
         }
-        // Do not skip an earlier item; preserve FIFO.
+        // Preserve FIFO among entries eligible for the current account.
         break;
       }
 
@@ -193,6 +218,9 @@ class SyncService with WidgetsBindingObserver {
         _isOnline = false;
         break;
       }
+
+      // An account switch may have happened during the connectivity check.
+      if (_isForeignAccountSos(item)) continue;
 
       await _queueService.markSyncing(itemId);
 
@@ -211,7 +239,6 @@ class SyncService with WidgetsBindingObserver {
         );
 
         _scheduleRetryTimer(nextRetryAt);
-        // Stop after failure so later items cannot overtake this item.
         break;
       }
     }
