@@ -12,14 +12,12 @@ class _FakeBiometricService extends BiometricService {
     this.enabled = false,
     this.savedSession,
     this.unlockResult,
-    this.toggleResult,
   });
 
   bool supported;
   bool enabled;
   SavedResponderSession? savedSession;
   Session? unlockResult;
-  bool? toggleResult;
 
   int unlockCalls = 0;
   bool cleared = false;
@@ -39,18 +37,18 @@ class _FakeBiometricService extends BiometricService {
 
   @override
   Future<bool> setBiometricEnabled(
-      bool nextValue, {
-        String? stationId,
-        String? memberId,
-        String? fullName,
-      }) async {
+    bool nextValue, {
+    String? stationId,
+    String? memberId,
+    String? fullName,
+  }) async {
     if (!nextValue) {
       enabled = false;
       cleared = true;
       return false;
     }
     if (!supported) return false;
-    enabled = toggleResult ?? true;
+    enabled = true;
     return enabled;
   }
 
@@ -72,7 +70,7 @@ void main() {
   group('RQF-356 Biometric Unlock & Profile Toggle', () {
     testWidgets(
       'BiometricUnlockScreen displays saved responder details and triggers PIN fallback',
-          (tester) async {
+      (tester) async {
         var fellBackToPin = false;
         final fakeService = _FakeBiometricService(
           savedSession: const SavedResponderSession(
@@ -118,7 +116,7 @@ void main() {
 
     testWidgets(
       'ProfileSheet toggles Biometric Unlock switch on and off when supported',
-          (tester) async {
+      (tester) async {
         final fakeService = _FakeBiometricService(
           supported: true,
           enabled: false,
@@ -156,7 +154,7 @@ void main() {
 
     testWidgets(
       'ProfileSheet disables Biometric Unlock switch when hardware is unsupported',
-          (tester) async {
+      (tester) async {
         final fakeService = _FakeBiometricService(
           supported: false,
           enabled: false,
@@ -164,9 +162,7 @@ void main() {
 
         await tester.pumpWidget(
           MaterialApp(
-            home: Scaffold(
-              body: ProfileSheet(biometricService: fakeService),
-            ),
+            home: Scaffold(body: ProfileSheet(biometricService: fakeService)),
           ),
         );
         await tester.pumpAndSettle();
