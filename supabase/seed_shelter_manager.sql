@@ -1,0 +1,5 @@
+-- ResQFlood | Shelter Manager | Foundation: Sample data
+-- PLACEHOLDER ONLY: this file intentionally executes no SQL.
+-- TODO: Add repeatable, non-production sample data in the seed-data story.
+-- Use the canonical shelter migrations; do not recreate old migration names.
+-- Never include real personal data, passwords, or privileged keys here.
