@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:io';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -6,12 +6,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth_profile_creation_gate.dart';
 
 class PhoneAuthService {
-  PhoneAuthService({SupabaseClient? client}) : _clientOverride = client;
+  PhoneAuthService({SupabaseClient? client})
+      : _clientOverride = client;
 
   final SupabaseClient? _clientOverride;
-  SupabaseClient get _supabase => _clientOverride ?? Supabase.instance.client;
 
-  /// Normalizes Malaysian mobile numbers into E.164 format (+60...)
+  SupabaseClient get _supabase =>
+      _clientOverride ?? Supabase.instance.client;
+
   String formatMalaysianPhone(String rawInput) {
     var number = rawInput.replaceAll(RegExp(r'[\s\-()]'), '');
 
@@ -28,7 +30,6 @@ class PhoneAuthService {
     return '+60$number';
   }
 
-  /// Validates Malaysian +60 mobile numbers.
   String? validateMalaysianPhone(String? value) {
     if (value == null || value.trim().isEmpty) {
       return 'Phone number is required';
@@ -37,14 +38,22 @@ class PhoneAuthService {
     final cleaned = value.replaceAll(RegExp(r'[\s\-()]'), '');
     final normalized = cleaned.replaceFirst(RegExp(r'^\+?60'), '');
 
-    if (!RegExp(r'^(?:0?1[02-9][0-9]{7}|0?11[0-9]{8})$').hasMatch(normalized)) {
+    if (!RegExp(r'^(?:0?1[02-9][0-9]{7}|0?11[0-9]{8})$')
+        .hasMatch(normalized)) {
       return 'Enter a valid +60 mobile number (e.g. 12-345 6789)';
     }
 
     return null;
   }
 
-  /// Sends a 6-digit SMS OTP via Supabase Phone Auth.
+  void _validateRole(String role) {
+    if (role != 'resident' && role != 'shelter_manager') {
+      throw const PhoneAuthFailure(
+        'Responder accounts must be registered by an administrator.',
+      );
+    }
+  }
+
   Future<void> sendOtp({
     required String phone,
     String? fullName,
@@ -52,17 +61,16 @@ class PhoneAuthService {
     bool shouldCreateUser = true,
     String role = 'resident',
   }) async {
-    final formattedPhone = formatMalaysianPhone(phone);
+    _validateRole(role);
 
     final metadata = <String, dynamic>{
-      if (role != 'resident') 'role': role,
       if (fullName != null) 'full_name': fullName.trim(),
       if (homeAddress != null) 'address': homeAddress.trim(),
     };
 
     try {
       await _supabase.auth.signInWithOtp(
-        phone: formattedPhone,
+        phone: formatMalaysianPhone(phone),
         shouldCreateUser: shouldCreateUser,
         data: metadata.isEmpty ? null : metadata,
       );
@@ -74,24 +82,17 @@ class PhoneAuthService {
       throw const PhoneAuthFailure(
         'Network request timed out. Check your connection and try again.',
       );
-    } on AuthException catch (e) {
-      if (_looksLikeNetworkError(e.message)) {
+    } catch (error) {
+      if (_looksLikeNetworkError(error.toString())) {
         throw const PhoneAuthFailure(
           'No internet connection. Check your network and try again.',
         );
       }
-      rethrow;
-    } catch (e) {
-      if (_looksLikeNetworkError(e.toString())) {
-        throw const PhoneAuthFailure(
-          'No internet connection. Check your network and try again.',
-        );
-      }
+
       rethrow;
     }
   }
 
-  /// Verifies the OTP and ensures the appropriate profile/role is persisted.
   Future<AuthResponse> verifyOtp({
     required String phone,
     required String token,
@@ -99,69 +100,52 @@ class PhoneAuthService {
     String? homeAddress,
     String role = 'resident',
   }) async {
-    final formattedPhone = formatMalaysianPhone(phone);
-    final isSignUp = fullName != null && homeAddress != null;
-    final isShelterManager = role == 'shelter_manager';
+    _validateRole(role);
 
-    // Prevent AuthGate from querying before profile creation finishes.
-    if (isSignUp || isShelterManager) {
+    final isSignUp = fullName != null && homeAddress != null;
+    final manager = role == 'shelter_manager';
+    final createsProfile = isSignUp || manager;
+
+    if (createsProfile) {
       AuthProfileCreationGate.begin();
     }
 
     try {
       final response = await _supabase.auth.verifyOTP(
         type: OtpType.sms,
-        phone: formattedPhone,
+        phone: formatMalaysianPhone(phone),
         token: token.trim(),
       );
 
       final user = response.user;
 
-      if (user != null && isSignUp) {
+      if (user != null && createsProfile) {
         try {
-          await _supabase.from('profiles').insert({
-            'id': user.id,
-            'full_name': fullName.trim(),
-            'phone': formattedPhone,
-            'address': homeAddress.trim(),
-            'role': role,
-          });
-
-          AuthProfileCreationGate.notifyProfileCreated();
-        } catch (error) {
-          try {
-            await _supabase.auth.signOut();
-          } catch (_) {
-            // Preserve the original profile insertion error.
-          }
-
-          throw ProfileSaveException();
-        }
-      } else if (user != null && isShelterManager) {
-        try {
-          final existing = await _supabase
-              .from('profiles')
-              .select('id, role')
-              .eq('id', user.id)
-              .maybeSingle();
-
-          if (existing == null) {
+          if (manager) {
+            // Creates only a pending application.
+            // Cannot approve, select a tenant or convert a responder.
+            await _supabase.rpc('apply_shelter_manager');
+          } else {
+            // Do not send role: clients cannot insert that column.
             await _supabase.from('profiles').insert({
               'id': user.id,
-              'phone': formattedPhone,
-              'role': 'shelter_manager',
+              'full_name': fullName!.trim(),
+              'phone': formatMalaysianPhone(phone),
+              'address': homeAddress!.trim(),
             });
-          } else if (existing['role'] != 'shelter_manager') {
-            await _supabase
-                .from('profiles')
-                .update({'role': 'shelter_manager'})
-                .eq('id', user.id);
           }
 
           AuthProfileCreationGate.notifyProfileCreated();
         } catch (_) {
-          // If profiles table is protected by RLS for pre-seeded accounts,
-          // AuthGate will still read the existing shelter_manager profile.
+          try {
+            await _supabase.auth.signOut(
+              scope: SignOutScope.local,
+            );
+          } catch (_) {
+            // Keep the original profile-save failure.
+          }
+
+          throw ProfileSaveException();
         }
       }
 
@@ -176,52 +160,56 @@ class PhoneAuthService {
       throw const PhoneAuthFailure(
         'Network request timed out. Check your connection and try again.',
       );
-    } on AuthException catch (e) {
-      throw PhoneAuthFailure(mapVerifyErrorMessage(e));
-    } catch (e) {
-      if (_looksLikeNetworkError(e.toString())) {
+    } on AuthException catch (error) {
+      throw PhoneAuthFailure(mapVerifyErrorMessage(error));
+    } catch (error) {
+      if (_looksLikeNetworkError(error.toString())) {
         throw const PhoneAuthFailure(
           'No internet connection. Check your network and try again.',
         );
       }
+
       rethrow;
     } finally {
-      if (isSignUp || isShelterManager) {
+      if (createsProfile) {
         AuthProfileCreationGate.complete();
       }
     }
   }
 
-  /// Maps Supabase OTP verification errors to clear user-facing copy.
   String mapVerifyErrorMessage(AuthException error) {
-    final msg = error.message.toLowerCase();
+    final message = error.message.toLowerCase();
     final code = (error.code ?? '').toLowerCase();
 
-    if (_looksLikeNetworkError(msg)) {
+    if (_looksLikeNetworkError(message)) {
       return 'No internet connection. Check your network and try again.';
     }
-    if (code == 'otp_expired' || msg.contains('expired')) {
+
+    if (code == 'otp_expired' || message.contains('expired')) {
       return 'This verification code has expired. Tap Resend OTP for a new 6-digit code.';
     }
+
     if (code == 'otp_disabled' ||
-        msg.contains('invalid') ||
-        msg.contains('token') ||
-        msg.contains('incorrect') ||
-        msg.contains('wrong')) {
+        message.contains('invalid') ||
+        message.contains('token') ||
+        message.contains('incorrect') ||
+        message.contains('wrong')) {
       return 'Invalid 6-digit code. Please check the SMS and try again.';
     }
+
     return error.message;
   }
 
   bool _looksLikeNetworkError(String message) {
-    final lower = message.toLowerCase();
-    return lower.contains('socketexception') ||
-        lower.contains('failed host lookup') ||
-        lower.contains('network is unreachable') ||
-        lower.contains('connection refused') ||
-        lower.contains('connection reset') ||
-        lower.contains('clientexception') ||
-        lower.contains('timed out');
+    final text = message.toLowerCase();
+
+    return text.contains('socketexception') ||
+        text.contains('failed host lookup') ||
+        text.contains('network is unreachable') ||
+        text.contains('connection refused') ||
+        text.contains('connection reset') ||
+        text.contains('clientexception') ||
+        text.contains('timed out');
   }
 
   Future<void> signOut() async {
