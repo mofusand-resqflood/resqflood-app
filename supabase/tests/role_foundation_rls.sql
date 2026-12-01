@@ -1,4 +1,4 @@
-﻿BEGIN;
+BEGIN;
 
 CREATE TEMP TABLE rqf_checks(label text NOT NULL);
 GRANT INSERT, SELECT ON rqf_checks TO authenticated;

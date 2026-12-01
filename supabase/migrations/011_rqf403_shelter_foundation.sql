@@ -1,4 +1,4 @@
-﻿-- RQF-403. Forward migration after 010.
+-- RQF-403. Forward migration after 010.
 BEGIN;
 
 CREATE TABLE public.organisations (
