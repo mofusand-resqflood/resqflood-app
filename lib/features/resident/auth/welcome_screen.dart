@@ -36,6 +36,14 @@ class WelcomeScreen extends StatelessWidget {
                 onPressed: () => Navigator.pushNamed(context, AppRoutes.signIn),
                 child: Text(t.signIn),
               ),
+              const SizedBox(height: 16),
+              TextButton.icon(
+                key: const Key('shelter_manager_login_button'),
+                onPressed: () =>
+                    Navigator.pushNamed(context, AppRoutes.shelterLogin),
+                icon: const Icon(Icons.night_shelter_outlined),
+                label: const Text('Shelter Manager Login'),
+              ),
             ],
           ),
         ),
