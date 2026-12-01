@@ -51,6 +51,15 @@ class OfflineQueueService {
     }
   }
 
+  /// UI streams are secondary; a refresh failure must not undo a DB mutation.
+  Future<void> _refreshQueueCountSafely() async {
+    try {
+      await refreshQueueCount();
+    } catch (_) {
+      // Persisted queue state remains authoritative.
+    }
+  }
+
   /// String-based API used by SyncService and existing app services.
   Future<int> addToQueue({
     required String requestType,
@@ -65,13 +74,32 @@ class OfflineQueueService {
       createdAt: createdAt,
     );
 
-    await refreshQueueCount();
+    // The database write is already durable. A badge/stream refresh failure
+    // must not make the caller believe that saving the request failed.
+    try {
+      await _refreshQueueCountSafely();
+    } catch (_) {
+      // Queue persistence succeeded; UI refresh can be retried separately.
+    }
 
-    if (id > 0 && onItemQueued != null) {
-      unawaited(onItemQueued!());
+    // Do not let an automatic sync callback turn a successful local save
+    // into a failed submission.
+    if (id > 0) {
+      final callback = onItemQueued;
+      if (callback != null) {
+        unawaited(_notifyItemQueued(callback));
+      }
     }
 
     return id;
+  }
+
+  Future<void> _notifyItemQueued(QueueItemAddedCallback callback) async {
+    try {
+      await callback();
+    } catch (_) {
+      // The item remains persisted and can be synced on the next sync pass.
+    }
   }
 
   /// Adds a structured SOS, update, or road report to the local queue.
@@ -117,23 +145,23 @@ class OfflineQueueService {
   /// Removes an item from the local queue, unless it is currently syncing.
   Future<bool> remove(int id) async {
     final deletedRows = await _database.deleteOfflineItem(id);
-    await refreshQueueCount();
+    await _refreshQueueCountSafely();
     return deletedRows > 0;
   }
 
   Future<void> recoverStuckItems() async {
     await _database.recoverStuckSyncingItems();
-    await refreshQueueCount();
+    await _refreshQueueCountSafely();
   }
 
   Future<void> markSyncing(int id) async {
     await _database.markSyncing(id);
-    await refreshQueueCount();
+    await _refreshQueueCountSafely();
   }
 
   Future<void> markSynced(int id) async {
     await _database.markSynced(id);
-    await refreshQueueCount();
+    await _refreshQueueCountSafely();
   }
 
   Future<void> markFailed({
@@ -149,7 +177,7 @@ class OfflineQueueService {
       errorMessage: errorMessage,
     );
 
-    await refreshQueueCount();
+    await _refreshQueueCountSafely();
   }
 
   Future<void> dispose() async {

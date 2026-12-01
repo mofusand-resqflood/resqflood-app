@@ -21,6 +21,7 @@ class LocalDatabase {
   static const String _webNextIdKey = 'rqf307.offline_queue.next_id';
 
   static Database? _database;
+  static Future<Database>? _opening;
 
   // Serializes writes in this LocalDatabase instance. This is not a
   // cross-tab/browser-process transaction or lock.
@@ -36,8 +37,18 @@ class LocalDatabase {
 
     if (_database != null) return _database!;
 
-    _database = await _initDatabase();
-    return _database!;
+    final opening = _opening ??= _initDatabase();
+
+    try {
+      final db = await opening;
+      _database ??= db;
+      return _database!;
+    } catch (_) {
+      if (identical(_opening, opening)) {
+        _opening = null;
+      }
+      rethrow;
+    }
   }
 
   @visibleForTesting

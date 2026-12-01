@@ -340,6 +340,147 @@ void main() {
       },
     );
 
+    test(
+      'skips another account SOS in backoff and syncs current account FIFO',
+      () async {
+        final connectivity = FakeConnectivityService(connected: true);
+        final queue = InMemoryOfflineQueueService();
+        final handledClientIds = <String>[];
+        final handledActors = <String?>[];
+
+        final syncService = SyncService.forTesting(
+          connectivityService: connectivity,
+          queueService: queue,
+          currentUserId: () => 'user-b',
+          itemHandler: (item) async {
+            handledClientIds.add(item.clientId);
+            handledActors.add(item.decodedPayload['actor_id'] as String?);
+          },
+        );
+
+        Map<String, dynamic> sosEnvelope(String actor, String caseId) => {
+          'version': 2,
+          'actor_id': actor,
+          'case_id': caseId,
+        };
+
+        final foreignId = await queue.addToQueue(
+          requestType: 'sos',
+          payload: jsonEncode(sosEnvelope('user-a', 'case-a')),
+          clientId: 'case-a',
+          createdAt: DateTime(2026, 11, 28, 8, 0),
+        );
+
+        final foreignRetryAt = DateTime.now().add(const Duration(hours: 1));
+
+        await queue.markFailed(
+          id: foreignId,
+          retryCount: 2,
+          nextRetryAt: foreignRetryAt,
+          errorMessage: 'Waiting for original account',
+        );
+
+        await queue.addToQueue(
+          requestType: 'sos',
+          payload: jsonEncode(sosEnvelope('user-b', 'case-b1')),
+          clientId: 'case-b1',
+          createdAt: DateTime(2026, 11, 28, 8, 1),
+        );
+
+        await queue.addToQueue(
+          requestType: 'sos',
+          payload: jsonEncode(sosEnvelope('user-b', 'case-b2')),
+          clientId: 'case-b2',
+          createdAt: DateTime(2026, 11, 28, 8, 2),
+        );
+
+        await syncService.syncPendingItems();
+
+        expect(handledClientIds, ['case-b1', 'case-b2']);
+        expect(handledActors, ['user-b', 'user-b']);
+
+        final allItems = await queue.getAllItems();
+        final foreignItem = allItems.firstWhere(
+          (item) => item.clientId == 'case-a',
+        );
+
+        expect(foreignItem.status, OfflineItemStatus.failed);
+        expect(foreignItem.retryCount, 2);
+        expect(foreignItem.nextRetryAt, foreignRetryAt);
+
+        expect(
+          allItems
+              .where(
+                (item) =>
+                    item.clientId == 'case-b1' || item.clientId == 'case-b2',
+              )
+              .every((item) => item.status == OfflineItemStatus.synced),
+          isTrue,
+        );
+
+        await syncService.dispose();
+        await queue.dispose();
+        await connectivity.dispose();
+      },
+    );
+    test('coalesces concurrent sync calls and processes newly queued items in FIFO order', () async {
+      final connectivity = FakeConnectivityService(connected: true);
+      final queue = InMemoryOfflineQueueService();
+      final firstItemStarted = Completer<void>();
+      final releaseFirstItem = Completer<void>();
+      final sentClientIds = <String>[];
+
+      final syncService = SyncService.forTesting(
+        connectivityService: connectivity,
+        queueService: queue,
+        itemHandler: (item) async {
+          sentClientIds.add(item.clientId);
+
+          if (item.clientId == 'uuid-first') {
+            firstItemStarted.complete();
+            await releaseFirstItem.future;
+          }
+        },
+      );
+
+      await queue.addToQueue(
+        requestType: 'sos',
+        payload: '{"description":"First request"}',
+        clientId: 'uuid-first',
+        createdAt: DateTime(2026, 11, 28, 8, 0),
+      );
+
+      final firstSync = syncService.syncPendingItems();
+
+      // Wait until the first worker has taken its queue snapshot and begun
+      // transmitting the first item.
+      await firstItemStarted.future;
+
+      // This item is added after that snapshot. A concurrent sync request
+      // must arrange a follow-up pass rather than returning immediately.
+      await queue.addToQueue(
+        requestType: 'sos',
+        payload: '{"description":"Second request"}',
+        clientId: 'uuid-second',
+        createdAt: DateTime(2026, 11, 28, 8, 1),
+      );
+
+      final concurrentSync = syncService.syncPendingItems();
+
+      expect(syncService.isSyncing, isTrue);
+
+      releaseFirstItem.complete();
+
+      await Future.wait([firstSync, concurrentSync]);
+
+      expect(sentClientIds, ['uuid-first', 'uuid-second']);
+      expect(await queue.getQueuedCount(), 0);
+      expect(syncService.isSyncing, isFalse);
+
+      await syncService.dispose();
+      await queue.dispose();
+      await connectivity.dispose();
+    });
     test('computeRetryDelay applies exponential backoff capped at 30s', () {
       expect(SyncService.computeRetryDelay(1), const Duration(seconds: 2));
       expect(SyncService.computeRetryDelay(2), const Duration(seconds: 4));
