@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -8,12 +8,26 @@ import '../features/resident/auth/welcome_screen.dart';
 import '../features/resident/resident_shell.dart';
 import '../features/responder/auth/biometric_unlock_screen.dart';
 import '../features/responder/responder_shell.dart';
+import '../features/shelter/auth/manager_pending_approval_screen.dart';
+import '../features/shelter/shelter_shell.dart';
 import '../services/biometric_service.dart';
 import '../services/auth_role_cache.dart';
 import '../services/auth_profile_creation_gate.dart';
 
+typedef ProfileData = Map<String, dynamic>;
+typedef AuthProfileLoader = Future<ProfileData?> Function(String userId);
+
 class AuthGate extends StatefulWidget {
-  const AuthGate({super.key});
+  const AuthGate({
+    super.key,
+    this.profileLoader,
+    this.sessionOverride,
+    this.onSignOutOverride,
+  });
+
+  final AuthProfileLoader? profileLoader;
+  final Session? sessionOverride;
+  final Future<void> Function()? onSignOutOverride;
 
   @override
   State<AuthGate> createState() => _AuthGateState();
@@ -21,10 +35,10 @@ class AuthGate extends StatefulWidget {
 
 class _AuthGateState extends State<AuthGate> {
   String? _cachedUserId;
-  Future<Map<String, dynamic>?>? _cachedProfile;
+  Future<ProfileData?>? _cachedProfile;
 
-  late final StreamSubscription<AuthState> _authSubscription;
-  late final StreamSubscription<void> _profileCreatedSubscription;
+  StreamSubscription<AuthState>? _authSubscription;
+  StreamSubscription<void>? _profileCreatedSubscription;
   String? _observedUserId;
   int _profileGeneration = 0;
 
@@ -32,14 +46,21 @@ class _AuthGateState extends State<AuthGate> {
   void initState() {
     super.initState();
 
-    final auth = Supabase.instance.client.auth;
-    _observedUserId = auth.currentUser?.id;
+    if (widget.sessionOverride == null) {
+      final auth = Supabase.instance.client.auth;
+      _observedUserId = auth.currentUser?.id;
 
-    _authSubscription = auth.onAuthStateChange.listen(_handleAuthStateChange);
+      _authSubscription = auth.onAuthStateChange.listen(_handleAuthStateChange);
+    } else {
+      _observedUserId = widget.sessionOverride!.user.id;
+    }
 
     _profileCreatedSubscription = AuthProfileCreationGate.profileCreated.listen(
       (_) {
-        if (!mounted || Supabase.instance.client.auth.currentUser == null) {
+        final activeUserId =
+            widget.sessionOverride?.user.id ??
+            Supabase.instance.client.auth.currentUser?.id;
+        if (!mounted || activeUserId == null) {
           return;
         }
 
@@ -75,21 +96,25 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   bool _isCurrentRequest(String userId, int generation) {
-    return generation == _profileGeneration &&
-        Supabase.instance.client.auth.currentUser?.id == userId;
+    final activeUserId =
+        widget.sessionOverride?.user.id ??
+        Supabase.instance.client.auth.currentUser?.id;
+    return generation == _profileGeneration && activeUserId == userId;
   }
 
-  Future<Map<String, dynamic>?> _profileFor(String userId) {
+  Future<ProfileData?> _profileFor(String userId) {
     if (_cachedUserId != userId || _cachedProfile == null) {
       _cachedUserId = userId;
       final generation = _profileGeneration;
-      _cachedProfile = _loadProfile(userId, generation);
+      _cachedProfile = widget.profileLoader != null
+          ? widget.profileLoader!(userId)
+          : _loadProfile(userId, generation);
     }
 
     return _cachedProfile!;
   }
 
-  Future<Map<String, dynamic>?> _loadProfile(
+  Future<ProfileData?> _loadProfile(
     String userId,
     int generation,
   ) async {
@@ -103,7 +128,7 @@ class _AuthGateState extends State<AuthGate> {
       for (var attempt = 0; attempt < 3; attempt++) {
         final profile = await Supabase.instance.client
             .from('profiles')
-            .select('role')
+            .select('role, phone')
             .eq('id', userId)
             .maybeSingle();
 
@@ -120,6 +145,33 @@ class _AuthGateState extends State<AuthGate> {
             await AuthRoleCache.clear(userId);
             return null;
           }
+
+          if (role == 'shelter_manager') {
+            final managerRecord = await Supabase.instance.client
+                .from('shelter_managers')
+                .select(
+                  'approval_status, organisation, authorised_zones, rejection_reason',
+                )
+                .eq('id', userId)
+                .maybeSingle();
+
+            if (!_isCurrentRequest(userId, generation)) {
+              return null;
+            }
+
+            return ProfileData.of({
+              ...profile,
+              'approval_status':
+                  managerRecord?['approval_status'] as String? ?? 'pending',
+              'organisation': managerRecord?['organisation'] as String?,
+              'authorised_zones':
+                  managerRecord?['authorised_zones'] as List<dynamic>? ??
+                  const <String>[],
+              'rejection_reason':
+                  managerRecord?['rejection_reason'] as String?,
+            });
+          }
+
           return profile;
         }
 
@@ -136,6 +188,7 @@ class _AuthGateState extends State<AuthGate> {
       }
 
       // Use the cached role only when the profile query fails.
+      // Never assume shelter_manager approval from offline cache.
       final cachedRole = await AuthRoleCache.read(userId);
 
       if (!_isCurrentRequest(userId, generation)) {
@@ -143,7 +196,10 @@ class _AuthGateState extends State<AuthGate> {
       }
 
       if (cachedRole != null) {
-        return <String, dynamic>{'role': cachedRole};
+        return ProfileData.of({
+          'role': cachedRole,
+          if (cachedRole == 'shelter_manager') 'approval_status': 'pending',
+        });
       }
 
       rethrow;
@@ -155,6 +211,11 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<void> _signOut() async {
+    if (widget.onSignOutOverride != null) {
+      await widget.onSignOutOverride!();
+      return;
+    }
+
     final userId = Supabase.instance.client.auth.currentUser?.id;
 
     if (userId != null) {
@@ -166,13 +227,72 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   void dispose() {
-    _authSubscription.cancel();
-    _profileCreatedSubscription.cancel();
+    _authSubscription?.cancel();
+    _profileCreatedSubscription?.cancel();
     super.dispose();
+  }
+
+  Widget _buildRoleDestination(
+    Session session,
+    ProfileData profile,
+  ) {
+    final role = profile['role'] as String? ?? 'resident';
+
+    switch (role) {
+      case 'first_responder':
+        return const ResponderShell();
+      case 'shelter_manager':
+        final approvalStatus =
+            profile['approval_status'] as String? ?? 'pending';
+        if (approvalStatus == 'approved') {
+          return const ShelterShell();
+        }
+        return ManagerPendingApprovalScreen(
+          approvalStatus: approvalStatus,
+          phone: (profile['phone'] as String?) ?? session.user.phone,
+          organisation: profile['organisation'] as String?,
+          rejectionReason: profile['rejection_reason'] as String?,
+          onCheckStatus: _retryProfile,
+          onSignOut: _signOut,
+        );
+      default:
+        return const ResidentShell();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (widget.sessionOverride != null) {
+      final session = widget.sessionOverride!;
+      return FutureBuilder<ProfileData?>(
+        key: ValueKey('${session.user.id}-$_profileGeneration'),
+        future: _profileFor(session.user.id),
+        builder: (context, profileSnapshot) {
+          if (profileSnapshot.connectionState == ConnectionState.waiting) {
+            return const _SplashScreen();
+          }
+
+          if (profileSnapshot.hasError) {
+            return _AuthErrorScreen(
+              onRetry: _retryProfile,
+              onSignOut: _signOut,
+            );
+          }
+
+          final profile = profileSnapshot.data;
+          if (profile == null) {
+            return NoProfileScreen(
+              phone: session.user.phone ?? '',
+              onRetry: _retryProfile,
+              onUseAnotherNumber: _signOut,
+            );
+          }
+
+          return _buildRoleDestination(session, profile);
+        },
+      );
+    }
+
     final auth = Supabase.instance.client.auth;
 
     return StreamBuilder<AuthState>(
@@ -199,7 +319,7 @@ class _AuthGateState extends State<AuthGate> {
           );
         }
 
-        return FutureBuilder<Map<String, dynamic>?>(
+        return FutureBuilder<ProfileData?>(
           key: ValueKey('${session.user.id}-$_profileGeneration'),
           future: _profileFor(session.user.id),
           builder: (context, profileSnapshot) {
@@ -224,16 +344,7 @@ class _AuthGateState extends State<AuthGate> {
               );
             }
 
-            final role = profile['role'] as String? ?? 'resident';
-
-            switch (role) {
-              case 'first_responder':
-                return const ResponderShell();
-              case 'shelter_manager':
-                return _RolePlaceholder(role: role, onSignOut: _signOut);
-              default:
-                return const ResidentShell();
-            }
+            return _buildRoleDestination(session, profile);
           },
         );
       },
@@ -332,37 +443,6 @@ class NoProfileScreen extends StatelessWidget {
               child: const Text('Use a different number'),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _RolePlaceholder extends StatelessWidget {
-  const _RolePlaceholder({required this.role, required this.onSignOut});
-
-  final String role;
-  final Future<void> Function() onSignOut;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          role == 'shelter_manager' ? 'Shelter Manager' : 'Responder',
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Sign out',
-            onPressed: onSignOut,
-            icon: const Icon(Icons.logout),
-          ),
-        ],
-      ),
-      body: Center(
-        child: Text(
-          '${role.replaceAll('_', ' ')} home is coming soon.',
-          textAlign: TextAlign.center,
         ),
       ),
     );
