@@ -1,13 +1,14 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:io';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth_profile_creation_gate.dart';
+import 'session_service.dart';
+import 'session_work.dart';
 
 class PhoneAuthService {
-  PhoneAuthService({SupabaseClient? client})
-      : _clientOverride = client;
+  PhoneAuthService({SupabaseClient? client}) : _clientOverride = client;
 
   final SupabaseClient? _clientOverride;
 
@@ -23,10 +24,7 @@ class PhoneAuthService {
       number = number.substring(2);
     }
 
-    if (number.startsWith('0')) {
-      number = number.substring(1);
-    }
-
+    if (number.startsWith('0')) number = number.substring(1);
     return '+60$number';
   }
 
@@ -88,7 +86,6 @@ class PhoneAuthService {
           'No internet connection. Check your network and try again.',
         );
       }
-
       rethrow;
     }
   }
@@ -101,14 +98,13 @@ class PhoneAuthService {
     String role = 'resident',
   }) async {
     _validateRole(role);
+    final logoutGeneration = SessionWork.logoutGeneration;
 
     final isSignUp = fullName != null && homeAddress != null;
     final manager = role == 'shelter_manager';
     final createsProfile = isSignUp || manager;
 
-    if (createsProfile) {
-      AuthProfileCreationGate.begin();
-    }
+    if (createsProfile) AuthProfileCreationGate.begin();
 
     try {
       final response = await _supabase.auth.verifyOTP(
@@ -117,16 +113,21 @@ class PhoneAuthService {
         token: token.trim(),
       );
 
+      if (SessionWork.frozen ||
+          logoutGeneration != SessionWork.logoutGeneration) {
+        await signOut();
+        throw const PhoneAuthFailure(
+          'Sign-in was cancelled. Please start again.',
+        );
+      }
+
       final user = response.user;
 
       if (user != null && createsProfile) {
         try {
           if (manager) {
-            // Creates only a pending application.
-            // Cannot approve, select a tenant or convert a responder.
             await _supabase.rpc('apply_shelter_manager');
           } else {
-            // Do not send role: clients cannot insert that column.
             await _supabase.from('profiles').insert({
               'id': user.id,
               'full_name': fullName!.trim(),
@@ -138,12 +139,8 @@ class PhoneAuthService {
           AuthProfileCreationGate.notifyProfileCreated();
         } catch (_) {
           try {
-            await _supabase.auth.signOut(
-              scope: SignOutScope.local,
-            );
-          } catch (_) {
-            // Keep the original profile-save failure.
-          }
+            await signOut();
+          } catch (_) {}
 
           throw ProfileSaveException();
         }
@@ -168,12 +165,9 @@ class PhoneAuthService {
           'No internet connection. Check your network and try again.',
         );
       }
-
       rethrow;
     } finally {
-      if (createsProfile) {
-        AuthProfileCreationGate.complete();
-      }
+      if (createsProfile) AuthProfileCreationGate.complete();
     }
   }
 
@@ -186,7 +180,8 @@ class PhoneAuthService {
     }
 
     if (code == 'otp_expired' || message.contains('expired')) {
-      return 'This verification code has expired. Tap Resend OTP for a new 6-digit code.';
+      return 'This verification code has expired. '
+          'Tap Resend OTP for a new 6-digit code.';
     }
 
     if (code == 'otp_disabled' ||
@@ -213,7 +208,12 @@ class PhoneAuthService {
   }
 
   Future<void> signOut() async {
-    await _supabase.auth.signOut();
+    if (SessionService.instance.isConfigured) {
+      await SessionService.instance.signOut();
+    } else {
+      // Standalone injected-client tests.
+      await _supabase.auth.signOut(scope: SignOutScope.local);
+    }
   }
 }
 

@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../services/auth_role_cache.dart';
+import '../../../services/session_service.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -12,7 +12,8 @@ class ProfileScreen extends StatelessWidget {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Sign out?'),
         content: const Text(
-          'You will need your phone number and an OTP to sign in again.',
+          'You will need your phone number and an OTP to sign in again. '
+          'Unsent SOS requests stay saved for the original resident account.',
         ),
         actions: [
           TextButton(
@@ -29,14 +30,17 @@ class ProfileScreen extends StatelessWidget {
 
     if (confirmed != true) return;
 
-    final auth = Supabase.instance.client.auth;
-    final userId = auth.currentUser?.id;
-
-    if (userId != null) {
-      await AuthRoleCache.clear(userId);
+    try {
+      await SessionService.instance.signOut();
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Sign out could not finish. Please retry.'),
+          ),
+        );
+      }
     }
-
-    await auth.signOut(scope: SignOutScope.local);
   }
 
   @override
