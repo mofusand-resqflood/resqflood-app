@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../models/rescue_case.dart';
 import '../../../services/case_service.dart';
 import 'widgets/priority_filter_bar.dart';
+import 'widgets/assign_team_sheet.dart';
 
 class RequestsScreen extends StatefulWidget {
   const RequestsScreen({super.key});
@@ -18,32 +19,22 @@ class _RequestsScreenState extends State<RequestsScreen> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        // Filter Bar
         PriorityFilterBar(
           selectedFilter: _currentFilter,
           onFilterChanged: (filter) {
             setState(() => _currentFilter = filter);
           },
         ),
-
-        // List
         Expanded(
           child: StreamBuilder<List<RescueCase>>(
             stream: _service.getCases(),
             builder: (context, snapshot) {
-              // 1. Loading state
               if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
                 return const Center(child: CircularProgressIndicator());
               }
-
-              // 2. Error or Offline state
               if (snapshot.hasError || !snapshot.hasData) {
-                // If you want to see the exact error in the console:
-                print("STREAM ERROR: ${snapshot.error}");
                 return _buildOfflineList();
               }
-
-              // 3. Data state
               return _buildList(snapshot.data!);
             },
           ),
@@ -68,18 +59,11 @@ class _RequestsScreenState extends State<RequestsScreen> {
   }
 
   Widget _buildList(List<RescueCase> allCases, {bool isOffline = false}) {
-    // Apply Filters
     final filteredCases = allCases.where((c) {
-      if (_currentFilter == 'Unassigned') {
-        return c.assignedTeamId == null && c.status != 'resolved';
-      }
-      if (_currentFilter == 'Active') {
-        return c.assignedTeamId != null && c.status != 'resolved';
-      }
-      if (_currentFilter == 'Resolved') {
-        return c.status == 'resolved';
-      }
-      return true; // 'All'
+      if (_currentFilter == 'Unassigned') return c.assignedTeamId == null && c.status != 'resolved';
+      if (_currentFilter == 'Active') return c.assignedTeamId != null && c.status != 'resolved';
+      if (_currentFilter == 'Resolved') return c.status == 'resolved';
+      return true;
     }).toList();
 
     if (filteredCases.isEmpty) {
@@ -93,11 +77,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
             width: double.infinity,
             color: Colors.orange,
             padding: const EdgeInsets.all(4),
-            child: const Text(
-              'Offline Mode - Showing Cached Cases',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white, fontSize: 12),
-            ),
+            child: const Text('Offline Mode - Showing Cached Cases', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 12)),
           ),
         Expanded(
           child: ListView.builder(
@@ -118,21 +98,10 @@ class _RequestsScreenState extends State<RequestsScreen> {
     String priorityLabel;
 
     switch (rescueCase.priority) {
-      case 'P1':
-        priorityColor = Colors.red;
-        priorityLabel = 'CRITICAL';
-        break;
-      case 'P2':
-        priorityColor = Colors.orange;
-        priorityLabel = 'HIGH';
-        break;
-      case 'P3':
-        priorityColor = Colors.blue;
-        priorityLabel = 'MEDIUM';
-        break;
-      default:
-        priorityColor = Colors.grey;
-        priorityLabel = 'LOW';
+      case 'P1': priorityColor = Colors.red; priorityLabel = 'CRITICAL'; break;
+      case 'P2': priorityColor = Colors.orange; priorityLabel = 'HIGH'; break;
+      case 'P3': priorityColor = Colors.blue; priorityLabel = 'MEDIUM'; break;
+      default: priorityColor = Colors.grey; priorityLabel = 'LOW';
     }
 
     return Card(
@@ -141,54 +110,68 @@ class _RequestsScreenState extends State<RequestsScreen> {
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(color: priorityColor.withOpacity(0.3), width: 1),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: priorityColor.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    priorityLabel,
-                    style: TextStyle(color: priorityColor, fontWeight: FontWeight.bold, fontSize: 12),
-                  ),
-                ),
-                Text(rescueCase.caseRef, style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
-              ],
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () {
+          // --- RQF-365: Trigger Assign Sheet ---
+          if (rescueCase.assignedTeamId != null) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Case is already assigned.')));
+            return;
+          }
+          showModalBottomSheet(
+            context: context,
+            isScrollControlled: true,
+            builder: (context) => AssignTeamSheet(
+              caseId: rescueCase.id,
+              caseRef: rescueCase.caseRef,
             ),
-            const SizedBox(height: 8),
-            Text(rescueCase.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Icon(
-                  rescueCase.assignedTeamId == null ? Icons.warning_amber_rounded : Icons.directions_run,
-                  size: 16,
-                  color: Colors.grey,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  rescueCase.assignedTeamId == null ? 'Unassigned' : 'Active (${rescueCase.status})',
-                  style: const TextStyle(color: Colors.grey, fontSize: 13),
-                ),
-                const Spacer(),
-                if (rescueCase.isOfflineSync)
-                  const Icon(Icons.cloud_off, size: 16, color: Colors.orange),
-                if (rescueCase.isDuplicate)
-                  const Padding(
-                    padding: EdgeInsets.only(left: 8.0),
-                    child: Icon(Icons.copy, size: 16, color: Colors.purple),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(color: priorityColor.withOpacity(0.1), borderRadius: BorderRadius.circular(4)),
+                    child: Text(priorityLabel, style: TextStyle(color: priorityColor, fontWeight: FontWeight.bold, fontSize: 12)),
                   ),
-              ],
-            ),
-          ],
+                  Text(rescueCase.caseRef, style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(rescueCase.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Icon(rescueCase.assignedTeamId == null ? Icons.warning_amber_rounded : Icons.directions_run, size: 16, color: Colors.grey),
+                  const SizedBox(width: 4),
+                  Text(
+                    rescueCase.assignedTeamId == null ? 'Unassigned' : 'Active (${rescueCase.status})',
+                    style: const TextStyle(color: Colors.grey, fontSize: 13),
+                  ),
+                  const Spacer(),
+                  if (rescueCase.isOfflineSync) const Icon(Icons.cloud_off, size: 16, color: Colors.orange),
+                  if (rescueCase.isDuplicate) const Padding(padding: EdgeInsets.only(left: 8.0), child: Icon(Icons.copy, size: 16, color: Colors.purple)),
+                ],
+              ),
+              // Add a visual cue for RQF-365
+              if (rescueCase.assignedTeamId == null) ...[
+                const SizedBox(height: 12),
+                const Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Text('Tap to assign team', style: TextStyle(color: Colors.blue, fontWeight: FontWeight.bold, fontSize: 12)),
+                    Icon(Icons.arrow_forward_ios, size: 10, color: Colors.blue),
+                  ],
+                )
+              ]
+            ],
+          ),
         ),
       ),
     );
