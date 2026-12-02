@@ -384,7 +384,7 @@ void main() {
 
     test('first live stream error reconnects and subscribes again', () async {
       final secondReady = Completer<void>();
-      final secondController = StreamController<List<Map<String, dynamic>>>(
+      final secondController = StreamController<List<Map<String, dynamic>>>.broadcast(
         onListen: () {
           if (!secondReady.isCompleted) secondReady.complete();
         },
@@ -431,7 +431,7 @@ void main() {
       final streamReady = Completer<void>();
       final liveReceived = Completer<SosRequest>();
       final cachedReceived = Completer<SosRequest>();
-      final controller = StreamController<List<Map<String, dynamic>>>(
+      final controller = StreamController<List<Map<String, dynamic>>>.broadcast(
         onListen: () {
           if (!streamReady.isCompleted) streamReady.complete();
         },
@@ -488,7 +488,7 @@ void main() {
       final clearedOnServer = Completer<void>();
       var nullEvents = 0;
 
-      final controller = StreamController<List<Map<String, dynamic>>>(
+      final controller = StreamController<List<Map<String, dynamic>>>.broadcast(
         onListen: () {
           if (!streamReady.isCompleted) streamReady.complete();
         },

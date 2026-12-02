@@ -11,6 +11,10 @@ class SosRequest {
   final String status;
   final int? lastKnownEtaMinutes;
   final DateTime? updatedAt;
+  final double? latitude;
+  final double? longitude;
+  final String? assignedTeamId;
+  final String? assignedResponderId;
 
   final bool isCached;
   final DateTime? lastConfirmedAt;
@@ -27,6 +31,10 @@ class SosRequest {
     this.status = 'pending',
     this.lastKnownEtaMinutes,
     this.updatedAt,
+    this.latitude,
+    this.longitude,
+    this.assignedTeamId,
+    this.assignedResponderId,
     this.isCached = false,
     this.lastConfirmedAt,
   });
@@ -45,6 +53,20 @@ class SosRequest {
     'closed',
     'cancelled',
   };
+
+  bool get hasAssignment =>
+      (assignedTeamId?.isNotEmpty ?? false) ||
+      (assignedResponderId?.isNotEmpty ?? false);
+
+  bool get hasCoordinates =>
+      latitude != null &&
+      longitude != null &&
+      latitude!.isFinite &&
+      longitude!.isFinite &&
+      latitude! >= -90 &&
+      latitude! <= 90 &&
+      longitude! >= -180 &&
+      longitude! <= 180;
 
   bool get isActive => id != null && activeStatuses.contains(status);
 
@@ -95,6 +117,10 @@ class SosRequest {
       status: status,
       lastKnownEtaMinutes: lastKnownEtaMinutes,
       updatedAt: updatedAt,
+      latitude: latitude,
+      longitude: longitude,
+      assignedTeamId: assignedTeamId,
+      assignedResponderId: assignedResponderId,
       isCached: false,
       lastConfirmedAt: confirmedAt ?? DateTime.now(),
     );
@@ -114,6 +140,10 @@ class SosRequest {
       status: status,
       lastKnownEtaMinutes: lastKnownEtaMinutes,
       updatedAt: updatedAt,
+      latitude: latitude,
+      longitude: longitude,
+      assignedTeamId: assignedTeamId,
+      assignedResponderId: assignedResponderId,
       isCached: true,
       lastConfirmedAt: lastConfirmedAt,
     );
@@ -134,10 +164,22 @@ class SosRequest {
       return int.tryParse(value.toString());
     }
 
+    double? number(dynamic value) =>
+        value is num ? value.toDouble() : double.tryParse('$value');
+
+    String? identity(dynamic value) {
+      final text = value?.toString().trim();
+      return text == null || text.isEmpty ? null : text;
+    }
+
     final now = DateTime.now();
     final created = parseDate(json['created_at'], now);
 
     return SosRequest(
+      latitude: number(json['latitude']),
+      longitude: number(json['longitude']),
+      assignedTeamId: identity(json['assigned_team']),
+      assignedResponderId: identity(json['assigned_responder_id']),
       id: json['id']?.toString(),
       residentId: json['resident_id']?.toString(),
       emergencyType:
@@ -168,6 +210,8 @@ class SosRequest {
       'id': id,
       'resident_id': residentId,
       'status': status,
+      'assigned_team': assignedTeamId,
+      'assigned_responder_id': assignedResponderId,
       'last_known_eta_minutes': lastKnownEtaMinutes,
       'created_at': createdAt.toIso8601String(),
       'updated_at': updatedAt?.toIso8601String(),
