@@ -1,3 +1,4 @@
+
 import 'dart:convert';
 
 import '../models/sos_request.dart';
@@ -17,9 +18,13 @@ class SosService {
       'location': request.location,
       'people_affected': request.peopleAffected,
       'medical_emergency': request.medicalEmergency,
+      'victim_categories': request.victimCategories,
       'created_at': request.createdAt.toIso8601String(),
     });
 
-    return await _queueService.addToQueue(requestType: 'sos', payload: payload);
+    return await _queueService.addToQueue(
+      requestType: 'sos',
+      payload: payload,
+    );
   }
 }

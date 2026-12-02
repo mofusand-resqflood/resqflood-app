@@ -1,9 +1,11 @@
+
 class SosRequest {
   final String emergencyType;
   final String description;
   final String location;
   final int peopleAffected;
   final bool medicalEmergency;
+  final List<String> victimCategories;
   final DateTime createdAt;
 
   const SosRequest({
@@ -12,6 +14,7 @@ class SosRequest {
     required this.location,
     required this.peopleAffected,
     required this.medicalEmergency,
+    this.victimCategories = const [],
     required this.createdAt,
   });
 }

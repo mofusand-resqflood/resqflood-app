@@ -1,10 +1,13 @@
+
 import 'package:flutter/material.dart';
 
 import '../../../core/app_routes.dart';
 import '../../../models/sos_request.dart';
 import '../../../services/ai_service.dart';
+import '../../../services/profile_service.dart';
 import '../../../services/sos_service.dart';
 import 'widgets/ai_summary_card.dart';
+import 'widgets/victim_category_chips.dart';
 
 class SosFormScreen extends StatefulWidget {
   const SosFormScreen({super.key});
@@ -33,6 +36,11 @@ class _SosFormScreenState extends State<SosFormScreen> {
   bool _medicalEmergency = false;
   bool _isSubmitting = false;
 
+  // Victim category state
+  List<String> _selectedCategories = [];
+  bool _isLoadingProfile = true;
+  bool _hasEditedCategories = false;
+
   // AI extraction state
   bool _isAnalyzing = false;
   SosAiExtraction? _aiExtraction;
@@ -40,8 +48,70 @@ class _SosFormScreenState extends State<SosFormScreen> {
   String? _aiFallbackMessage;
   bool _showManualFields = true;
 
+  @override
+  void initState() {
+    super.initState();
+    _loadHouseholdProfile();
+  }
+
+  Future<void> _loadHouseholdProfile() async {
+    try {
+      final profile =
+      await ProfileService().loadResidentProfile();
+
+      if (!mounted) return;
+
+      if (profile != null && !_hasEditedCategories) {
+        final household = profile.householdProfile;
+        final categories = <String>[];
+
+        if (household.elderly > 0) {
+          categories.add('Elderly');
+        }
+
+        if (household.children > 0) {
+          categories.add('Child');
+        }
+
+        if (household.disabled > 0) {
+          categories.add('Disabled');
+        }
+
+        setState(() {
+          _selectedCategories = categories;
+        });
+      }
+    } catch (error) {
+      // Profile loading failure should not prevent manual SOS submission.
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not load household profile. '
+                'You can select the categories manually.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoadingProfile = false;
+        });
+      }
+    }
+  }
+
+  void _onCategoriesChanged(List<String> categories) {
+    setState(() {
+      _selectedCategories = categories;
+      _hasEditedCategories = true;
+    });
+  }
+
   Future<void> _analyzeWithAi() async {
     final description = _descriptionController.text.trim();
+
     if (description.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -60,7 +130,8 @@ class _SosFormScreenState extends State<SosFormScreen> {
     });
 
     try {
-      final result = await AiService.instance.extractSosInfo(description);
+      final result =
+      await AiService.instance.extractSosInfo(description);
 
       if (!mounted) return;
 
@@ -94,6 +165,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
       _aiConfirmed = true;
       _emergencyType = confirmed.helpType;
       _peopleController.text = confirmed.peopleCount.toString();
+
       if (confirmed.helpType == 'Walking Support') {
         _medicalEmergency = true;
       }
@@ -101,7 +173,9 @@ class _SosFormScreenState extends State<SosFormScreen> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('AI details confirmed and applied to your SOS request.'),
+        content: Text(
+          'AI details confirmed and applied to your SOS request.',
+        ),
       ),
     );
   }
@@ -114,11 +188,14 @@ class _SosFormScreenState extends State<SosFormScreen> {
   }
 
   Future<void> _submitRequest() async {
-    if (_aiExtraction != null && !_aiConfirmed && !_showManualFields) {
+    if (_aiExtraction != null &&
+        !_aiConfirmed &&
+        !_showManualFields) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Please confirm the AI summary details or switch to manual form before submitting.',
+            'Please confirm the AI summary details or '
+                'switch to manual form before submitting.',
           ),
         ),
       );
@@ -132,8 +209,10 @@ class _SosFormScreenState extends State<SosFormScreen> {
     });
 
     try {
-      final finalDescription = (_aiConfirmed && _aiExtraction != null)
-          ? '${_aiExtraction!.summary}\n\nOriginal note: ${_descriptionController.text.trim()}'
+      final finalDescription =
+      (_aiConfirmed && _aiExtraction != null)
+          ? '${_aiExtraction!.summary}\n\n'
+          'Original note: ${_descriptionController.text.trim()}'
           : _descriptionController.text.trim();
 
       final request = SosRequest(
@@ -142,10 +221,12 @@ class _SosFormScreenState extends State<SosFormScreen> {
         location: _locationController.text.trim(),
         peopleAffected: int.parse(_peopleController.text.trim()),
         medicalEmergency: _medicalEmergency,
+        victimCategories: List<String>.from(_selectedCategories),
         createdAt: DateTime.now(),
       );
 
-      final requestId = await SosService.instance.submitRequest(request);
+      final requestId =
+      await SosService.instance.submitRequest(request);
 
       if (!mounted) return;
 
@@ -159,7 +240,9 @@ class _SosFormScreenState extends State<SosFormScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Unable to save your SOS request. Please try again.'),
+          content: Text(
+            'Unable to save your SOS request. Please try again.',
+          ),
         ),
       );
     } finally {
@@ -182,7 +265,9 @@ class _SosFormScreenState extends State<SosFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Request Emergency Help')),
+      appBar: AppBar(
+        title: const Text('Request Emergency Help'),
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -193,7 +278,10 @@ class _SosFormScreenState extends State<SosFormScreen> {
               children: [
                 const Text(
                   'Tell us what is happening',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 const Text(
@@ -207,26 +295,38 @@ class _SosFormScreenState extends State<SosFormScreen> {
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
+
                 TextFormField(
                   controller: _descriptionController,
                   maxLines: 3,
                   decoration: const InputDecoration(
                     hintText:
-                    'e.g. Air naik paras pinggang, ada 4 orang termasuk warga emas perlukan bantuan pindah',
+                    'e.g. Air naik paras pinggang, ada 4 orang '
+                        'termasuk warga emas perlukan bantuan pindah',
                     border: OutlineInputBorder(),
                   ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Please describe your emergency.';
+                    }
+                    return null;
+                  },
                 ),
+
                 const SizedBox(height: 12),
 
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
-                    onPressed: _isAnalyzing ? null : _analyzeWithAi,
+                    onPressed:
+                    _isAnalyzing ? null : _analyzeWithAi,
                     icon: _isAnalyzing
                         ? const SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                      ),
                     )
                         : const Icon(Icons.auto_awesome),
                     label: Text(
@@ -235,7 +335,9 @@ class _SosFormScreenState extends State<SosFormScreen> {
                           : 'Auto-Fill Details with AI',
                     ),
                     style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 14,
+                      ),
                     ),
                   ),
                 ),
@@ -247,11 +349,16 @@ class _SosFormScreenState extends State<SosFormScreen> {
                     decoration: BoxDecoration(
                       color: Colors.orange.shade50,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.orange.shade400),
+                      border: Border.all(
+                        color: Colors.orange.shade400,
+                      ),
                     ),
                     child: Row(
                       children: [
-                        Icon(Icons.info_outline, color: Colors.orange.shade800),
+                        Icon(
+                          Icons.info_outline,
+                          color: Colors.orange.shade800,
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -277,13 +384,39 @@ class _SosFormScreenState extends State<SosFormScreen> {
                   ),
                 ],
 
-                const SizedBox(height: 20),
+                const SizedBox(height: 24),
+
+                const Text(
+                  'Who needs help?',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Select everyone who needs assistance. '
+                      'Some categories may be selected automatically '
+                      'from your household profile.',
+                ),
+                const SizedBox(height: 12),
+
+                if (_isLoadingProfile)
+                  const LinearProgressIndicator(),
+
+                VictimCategoryChips(
+                  selectedCategories: _selectedCategories,
+                  onChanged: _onCategoriesChanged,
+                ),
+
+                const SizedBox(height: 24),
 
                 const Text(
                   'Your location',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
+
                 TextFormField(
                   controller: _locationController,
                   decoration: const InputDecoration(
@@ -302,11 +435,13 @@ class _SosFormScreenState extends State<SosFormScreen> {
 
                 if (_showManualFields) ...[
                   const SizedBox(height: 20),
+
                   const Text(
                     'Help / Emergency type',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
+
                   DropdownButtonFormField<String>(
                     initialValue: _emergencyType,
                     decoration: const InputDecoration(
@@ -328,12 +463,15 @@ class _SosFormScreenState extends State<SosFormScreen> {
                       }
                     },
                   ),
+
                   const SizedBox(height: 20),
+
                   const Text(
                     'Number of people affected',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
+
                   TextFormField(
                     controller: _peopleController,
                     keyboardType: TextInputType.number,
@@ -344,9 +482,11 @@ class _SosFormScreenState extends State<SosFormScreen> {
                     ),
                     validator: (value) {
                       final count = int.tryParse(value ?? '');
+
                       if (count == null || count < 1) {
                         return 'Enter a number of at least 1.';
                       }
+
                       return null;
                     },
                   ),
@@ -375,10 +515,13 @@ class _SosFormScreenState extends State<SosFormScreen> {
                   width: double.infinity,
                   height: 60,
                   child: ElevatedButton.icon(
-                    onPressed: _isSubmitting ? null : _submitRequest,
+                    onPressed:
+                    _isSubmitting ? null : _submitRequest,
                     icon: const Icon(Icons.sos),
                     label: Text(
-                      _isSubmitting ? 'Saving request...' : 'SUBMIT SOS',
+                      _isSubmitting
+                          ? 'Saving request...'
+                          : 'SUBMIT SOS',
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
