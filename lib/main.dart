@@ -1,47 +1,79 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'services/sync_service.dart';
 
 import 'core/app_routes.dart';
 import 'core/auth_gate.dart';
 import 'core/theme.dart';
 import 'l10n/app_localizations.dart';
+import 'services/secure_session_storage.dart';
+import 'services/session_service.dart';
+import 'services/sync_service.dart';
 
-// Keys come from --dart-define, never typed into the code.
 const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const _supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
-/// Current app language. The Profile story will load and save it
-/// through settings_service.dart. For now it starts in English.
 final ValueNotifier<Locale> appLocale = ValueNotifier(const Locale('en'));
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  assert(
-    _supabaseUrl.isNotEmpty && _supabaseAnonKey.isNotEmpty,
-    'Run with --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...',
-  );
+  try {
+    final uri = Uri.tryParse(_supabaseUrl);
+    if (uri == null || uri.host.isEmpty || _supabaseAnonKey.isEmpty) {
+      throw StateError('Missing Supabase configuration.');
+    }
 
-  await Supabase.initialize(
-    url: _supabaseUrl,
-    publishableKey: _supabaseAnonKey,
-  );
+    final storage = SecureSessionStorage(
+      legacySessionKey: 'sb-${uri.host.split('.').first}-auth-token',
+    );
 
-  await SyncService.instance.start();
+    await SessionService.prepareStartup(storage);
 
-  runApp(const ResQFloodApp());
+    await Supabase.initialize(
+      url: _supabaseUrl,
+      publishableKey: _supabaseAnonKey,
+      authOptions: FlutterAuthClientOptions(
+        autoRefreshToken: true,
+        persistSession: true,
+        localStorage: storage,
+        detectSessionInUri: false,
+      ),
+    );
+
+    SessionService.instance.configure(Supabase.instance.client, storage);
+    await SyncService.instance.start();
+
+    runApp(const ResQFloodApp());
+  } catch (_) {
+    runApp(const MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'Secure startup could not finish. Check the app configuration and '
+              'device storage, then close and reopen ResQFlood. '
+              'Do not clear app data if you have unsent SOS requests.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      ),
+    ));
+  }
 }
 
 class ResQFloodApp extends StatelessWidget {
   const ResQFloodApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<Locale>(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: SessionService.instance,
+    builder: (context, _) => ValueListenableBuilder<Locale>(
       valueListenable: appLocale,
       builder: (context, locale, _) => MaterialApp(
+        key: ValueKey(SessionService.instance.navigationEpoch),
         title: 'ResQFlood',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
@@ -55,7 +87,46 @@ class ResQFloodApp extends StatelessWidget {
         ],
         home: const AuthGate(),
         routes: AppRoutes.routes,
+        builder: (context, child) {
+          final service = SessionService.instance;
+          if (!service.blocking) return child!;
+
+          return Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: service.error == null
+                    ? const Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircularProgressIndicator(),
+                          SizedBox(height: 16),
+                          Text('Signing out and clearing local account data…'),
+                        ],
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            service.error!,
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton(
+                            onPressed: () async {
+                              try {
+                                await service.signOut();
+                              } catch (_) {}
+                            },
+                            child: const Text('Retry cleanup'),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          );
+        },
       ),
-    );
-  }
+    ),
+  );
 }

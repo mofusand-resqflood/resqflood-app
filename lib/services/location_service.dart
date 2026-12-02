@@ -1,7 +1,9 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'session_work.dart';
 
 enum LocationIssue {
   locationServicesDisabled,
@@ -25,21 +27,21 @@ class ResidentLocation {
   final DateTime capturedAt;
   final bool isLastKnown;
 
-  ResidentLocation asLastKnown() {
-    return ResidentLocation(
-      latitude: latitude,
-      longitude: longitude,
-      accuracyMeters: accuracyMeters,
-      capturedAt: capturedAt,
-      isLastKnown: true,
-    );
-  }
+  ResidentLocation asLastKnown() => ResidentLocation(
+    latitude: latitude,
+    longitude: longitude,
+    accuracyMeters: accuracyMeters,
+    capturedAt: capturedAt,
+    isLastKnown: true,
+  );
 }
 
 class LocationResult {
-  const LocationResult({required this.location, this.issue});
+  const LocationResult({
+    required this.location,
+    this.issue,
+  });
 
-  /// May contain a cached location even when [issue] is non-null.
   final ResidentLocation? location;
   final LocationIssue? issue;
 
@@ -54,21 +56,20 @@ class LocationService {
   static const String _accuracyKey = 'resident_last_accuracy';
   static const String _capturedAtKey = 'resident_last_captured_at';
 
-  /// Requests permission if needed, then attempts to get a fresh GPS position.
-  ///
-  /// If the fresh position cannot be obtained, returns the most recent cached
-  /// app or device location, if available. [LocationResult.issue] explains
-  /// why the fresh location could not be obtained.
   Future<LocationResult> getCurrentLocation({
     bool requestPermission = true,
   }) async {
+    final generation = SessionWork.generation;
+
     try {
-      final servicesEnabled = await Geolocator.isLocationServiceEnabled();
+      final servicesEnabled =
+          await Geolocator.isLocationServiceEnabled();
 
       if (!servicesEnabled) {
         final permission = await Geolocator.checkPermission();
 
         return await _withLastKnownLocation(
+          generation,
           LocationIssue.locationServicesDisabled,
           canReadDeviceLocation: _hasLocationPermission(permission),
         );
@@ -76,12 +77,14 @@ class LocationService {
 
       var permission = await Geolocator.checkPermission();
 
-      if (permission == LocationPermission.denied && requestPermission) {
+      if (permission == LocationPermission.denied &&
+          requestPermission) {
         permission = await Geolocator.requestPermission();
       }
 
       if (permission == LocationPermission.deniedForever) {
         return await _withLastKnownLocation(
+          generation,
           LocationIssue.permissionDeniedForever,
           canReadDeviceLocation: false,
         );
@@ -89,6 +92,7 @@ class LocationService {
 
       if (permission == LocationPermission.denied) {
         return await _withLastKnownLocation(
+          generation,
           LocationIssue.permissionDenied,
           canReadDeviceLocation: false,
         );
@@ -96,6 +100,7 @@ class LocationService {
 
       if (!_hasLocationPermission(permission)) {
         return await _withLastKnownLocation(
+          generation,
           LocationIssue.permissionDenied,
           canReadDeviceLocation: false,
         );
@@ -116,23 +121,31 @@ class LocationService {
         isLastKnown: false,
       );
 
-      await _saveLocation(location);
+      await _saveLocation(location, generation);
+
+      if (!SessionWork.allows(generation)) {
+        return const LocationResult(
+          location: null,
+          issue: LocationIssue.currentLocationUnavailable,
+        );
+      }
 
       return LocationResult(location: location);
     } on TimeoutException {
       return _withLastKnownLocation(
+        generation,
         LocationIssue.currentLocationUnavailable,
         canReadDeviceLocation: true,
       );
     } catch (_) {
       return _withLastKnownLocation(
+        generation,
         LocationIssue.currentLocationUnavailable,
         canReadDeviceLocation: true,
       );
     }
   }
 
-  /// Opens the relevant device setting from the GPS tile.
   Future<bool> openSettingsFor(LocationIssue issue) async {
     try {
       if (issue == LocationIssue.locationServicesDisabled) {
@@ -146,10 +159,16 @@ class LocationService {
   }
 
   Future<LocationResult> _withLastKnownLocation(
+    int generation,
     LocationIssue issue, {
     required bool canReadDeviceLocation,
   }) async {
     final storedLocation = await _readStoredLocation();
+
+    if (!SessionWork.allows(generation)) {
+      return LocationResult(location: null, issue: issue);
+    }
+
     ResidentLocation? deviceLocation;
 
     if (canReadDeviceLocation) {
@@ -166,18 +185,26 @@ class LocationService {
           );
         }
       } catch (_) {
-        // The saved app location can still be used if the platform lookup
-        // is unavailable.
+        // Saved app location can still be used.
       }
     }
 
-    final candidates = <ResidentLocation>[?storedLocation, ?deviceLocation];
+    if (!SessionWork.allows(generation)) {
+      return LocationResult(location: null, issue: issue);
+    }
+
+    final candidates = <ResidentLocation>[
+      ?storedLocation,
+      ?deviceLocation,
+    ];
 
     if (candidates.isEmpty) {
       return LocationResult(location: null, issue: issue);
     }
 
-    candidates.sort((a, b) => b.capturedAt.compareTo(a.capturedAt));
+    candidates.sort(
+      (a, b) => b.capturedAt.compareTo(a.capturedAt),
+    );
 
     return LocationResult(
       location: candidates.first.asLastKnown(),
@@ -192,7 +219,8 @@ class LocationService {
       final latitude = preferences.getDouble(_latitudeKey);
       final longitude = preferences.getDouble(_longitudeKey);
       final accuracy = preferences.getDouble(_accuracyKey);
-      final capturedAtMilliseconds = preferences.getInt(_capturedAtKey);
+      final capturedAtMilliseconds =
+          preferences.getInt(_capturedAtKey);
 
       if (latitude == null ||
           longitude == null ||
@@ -204,7 +232,9 @@ class LocationService {
         latitude: latitude,
         longitude: longitude,
         accuracyMeters: accuracy ?? 0,
-        capturedAt: DateTime.fromMillisecondsSinceEpoch(capturedAtMilliseconds),
+        capturedAt: DateTime.fromMillisecondsSinceEpoch(
+          capturedAtMilliseconds,
+        ),
         isLastKnown: true,
       );
     } catch (_) {
@@ -212,24 +242,37 @@ class LocationService {
     }
   }
 
-  Future<void> _saveLocation(ResidentLocation location) async {
+  Future<void> _saveLocation(
+    ResidentLocation location,
+    int generation,
+  ) async {
     try {
-      final preferences = await SharedPreferences.getInstance();
+      await SessionWork.write(generation, () async {
+        final preferences = await SharedPreferences.getInstance();
 
-      await preferences.setDouble(_latitudeKey, location.latitude);
-      await preferences.setDouble(_longitudeKey, location.longitude);
-      await preferences.setDouble(_accuracyKey, location.accuracyMeters);
-      await preferences.setInt(
-        _capturedAtKey,
-        location.capturedAt.millisecondsSinceEpoch,
-      );
+        final saved = await Future.wait([
+          preferences.setDouble(_latitudeKey, location.latitude),
+          preferences.setDouble(_longitudeKey, location.longitude),
+          preferences.setDouble(
+            _accuracyKey,
+            location.accuracyMeters,
+          ),
+          preferences.setInt(
+            _capturedAtKey,
+            location.capturedAt.millisecondsSinceEpoch,
+          ),
+        ]);
+
+        if (saved.contains(false)) {
+          throw StateError('Location cache write failed.');
+        }
+      });
     } catch (_) {
-      // A storage failure should not discard the fresh GPS result.
+      // A cache failure should not discard a fresh GPS result.
     }
   }
 
-  bool _hasLocationPermission(LocationPermission permission) {
-    return permission == LocationPermission.whileInUse ||
-        permission == LocationPermission.always;
-  }
+  bool _hasLocationPermission(LocationPermission permission) =>
+      permission == LocationPermission.whileInUse ||
+      permission == LocationPermission.always;
 }

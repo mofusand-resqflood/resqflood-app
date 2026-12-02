@@ -1,9 +1,10 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'session_work.dart';
 
 class SavedResponderSession {
   const SavedResponderSession({
@@ -20,7 +21,7 @@ class SavedResponderSession {
   final String memberId;
   final String? fullName;
 
-  Map<String, dynamic> toJson() => <String, dynamic>{
+  Map<String, dynamic> toJson() => {
     'user_id': userId,
     'refresh_token': refreshToken,
     'station_id': stationId,
@@ -28,15 +29,14 @@ class SavedResponderSession {
     'full_name': fullName,
   };
 
-  factory SavedResponderSession.fromJson(Map<String, dynamic> json) {
-    return SavedResponderSession(
-      userId: json['user_id'] as String? ?? '',
-      refreshToken: json['refresh_token'] as String? ?? '',
-      stationId: json['station_id'] as String? ?? '',
-      memberId: json['member_id'] as String? ?? '',
-      fullName: json['full_name'] as String?,
-    );
-  }
+  factory SavedResponderSession.fromJson(Map<String, dynamic> json) =>
+      SavedResponderSession(
+        userId: json['user_id'] as String? ?? '',
+        refreshToken: json['refresh_token'] as String? ?? '',
+        stationId: json['station_id'] as String? ?? '',
+        memberId: json['member_id'] as String? ?? '',
+        fullName: json['full_name'] as String?,
+      );
 }
 
 class BiometricService {
@@ -44,12 +44,12 @@ class BiometricService {
     LocalAuthentication? localAuth,
     FlutterSecureStorage? secureStorage,
     SupabaseClient? supabaseClient,
-  })  : _localAuth = localAuth ?? LocalAuthentication(),
-        _storage = secureStorage ?? const FlutterSecureStorage(),
-        _supabase = supabaseClient;
+  }) : _localAuth = localAuth ?? LocalAuthentication(),
+       _storage = secureStorage ?? const FlutterSecureStorage(),
+       _supabase = supabaseClient;
 
-  static const String _enabledKey = 'responder_biometric_enabled';
-  static const String _sessionKey = 'responder_saved_session';
+  static const _enabledKey = 'responder_biometric_enabled';
+  static const _sessionKey = 'responder_saved_session';
 
   final LocalAuthentication _localAuth;
   final FlutterSecureStorage _storage;
@@ -57,163 +57,162 @@ class BiometricService {
 
   SupabaseClient get _client => _supabase ?? Supabase.instance.client;
 
-  /// Returns true if the device has biometric hardware AND at least one
-  /// enrolled fingerprint or face credential.
   Future<bool> isDeviceSupported() async {
     try {
-      final supported = await _localAuth.isDeviceSupported();
-      if (!supported) return false;
-
-      final canCheck = await _localAuth.canCheckBiometrics;
-      if (!canCheck) return false;
-
-      final available = await _localAuth.getAvailableBiometrics();
-      return available.isNotEmpty;
-    } on PlatformException {
-      return false;
+      return await _localAuth.isDeviceSupported() &&
+          await _localAuth.canCheckBiometrics &&
+          (await _localAuth.getAvailableBiometrics()).isNotEmpty;
     } catch (_) {
       return false;
     }
   }
 
-  /// Returns the enrolled biometric types (e.g., fingerprint, face) so the UI
-  /// can show an accurate icon and label.
   Future<List<BiometricType>> getAvailableBiometrics() async {
     try {
       return await _localAuth.getAvailableBiometrics();
-    } on PlatformException {
-      return const <BiometricType>[];
     } catch (_) {
-      return const <BiometricType>[];
+      return const [];
     }
   }
 
-  /// Reads whether the responder opted into biometric unlock.
   Future<bool> isBiometricEnabled() async {
+    if (SessionWork.frozen) return false;
+
     try {
-      final raw = await _storage.read(key: _enabledKey);
-      return raw == 'true';
+      return await _storage.read(key: _enabledKey) == 'true';
     } catch (_) {
       return false;
     }
   }
 
-  /// Saves the current responder Supabase session in FlutterSecureStorage
-  /// so biometric unlock can restore it later.
   Future<void> saveSession({
     required Session session,
     required String stationId,
     required String memberId,
     String? fullName,
   }) async {
-    final refreshToken = session.refreshToken;
-    if (refreshToken == null || refreshToken.isEmpty) {
-      throw StateError('No refresh token available on the active session.');
+    final generation = SessionWork.generation;
+    final token = session.refreshToken;
+
+    if (token == null || token.isEmpty) {
+      throw StateError('No refresh token available.');
     }
 
-    final payload = SavedResponderSession(
+    final saved = SavedResponderSession(
       userId: session.user.id,
-      refreshToken: refreshToken,
+      refreshToken: token,
       stationId: stationId,
       memberId: memberId,
       fullName: fullName,
     );
 
-    await _storage.write(
-      key: _sessionKey,
-      value: jsonEncode(payload.toJson()),
+    await SessionWork.write(
+      generation,
+      () => _storage.write(
+        key: _sessionKey,
+        value: jsonEncode(saved.toJson()),
+      ),
+      userId: session.user.id,
     );
   }
 
-  /// Reads the saved responder session metadata from secure storage, if any.
   Future<SavedResponderSession?> readSavedSession() async {
+    if (SessionWork.frozen) return null;
+
     try {
       final raw = await _storage.read(key: _sessionKey);
       if (raw == null || raw.isEmpty) return null;
 
-      final decoded = jsonDecode(raw) as Map<String, dynamic>;
-      final saved = SavedResponderSession.fromJson(decoded);
-      if (saved.userId.isEmpty || saved.refreshToken.isEmpty) {
-        return null;
-      }
-      return saved;
+      final saved = SavedResponderSession.fromJson(
+        jsonDecode(raw) as Map<String, dynamic>,
+      );
+
+      return saved.userId.isEmpty || saved.refreshToken.isEmpty
+          ? null
+          : saved;
     } catch (_) {
       return null;
     }
   }
 
-  /// Enables or disables biometric unlock.
-  /// When enabling, verifies device support and persists the active session.
-  /// When disabling, clears the flag and removes the stored session token.
   Future<bool> setBiometricEnabled(
-      bool enabled, {
-        String? stationId,
-        String? memberId,
-        String? fullName,
-      }) async {
+    bool enabled, {
+    String? stationId,
+    String? memberId,
+    String? fullName,
+  }) async {
     if (!enabled) {
       await clearBiometricData();
       return false;
     }
 
-    final supported = await isDeviceSupported();
-    if (!supported) {
+    final generation = SessionWork.generation;
+
+    if (!await isDeviceSupported() ||
+        !await authenticate(
+          reason: 'Confirm your fingerprint or face to enable quick unlock',
+        )) {
       return false;
     }
 
-    final authenticated = await authenticate(
-      reason: 'Confirm your fingerprint or face to enable quick unlock',
-    );
-    if (!authenticated) {
+    if (!SessionWork.allows(generation)) return false;
+
+    final session = _client.auth.currentSession;
+    if (session == null) return false;
+
+    final dynamic account = await _client.rpc('my_account_status');
+
+    if (!SessionWork.allows(generation, userId: session.user.id) ||
+        account is! Map ||
+        account['id'] != session.user.id ||
+        account['role'] != 'first_responder' ||
+        account['is_active'] != true) {
       return false;
     }
 
-    final currentSession = _client.auth.currentSession;
-    if (currentSession != null) {
-      final meta = currentSession.user.appMetadata;
-      await saveSession(
-        session: currentSession,
-        stationId:
-        stationId ?? (meta['station_id'] as String? ?? 'RESQ-STATION'),
-        memberId: memberId ?? (meta['member_id'] as String? ?? 'RESPONDER'),
-        fullName: fullName ??
-            (currentSession.user.userMetadata?['full_name'] as String?),
-      );
-    }
-
-    await _storage.write(key: _enabledKey, value: 'true');
-    return true;
-  }
-
-  /// Updates the stored refresh token whenever Supabase rotates tokens.
-  Future<void> syncRefreshedSession(Session session) async {
-    final enabled = await isBiometricEnabled();
-    if (!enabled) return;
-
-    final existing = await readSavedSession();
-    if (existing == null || existing.userId != session.user.id) return;
+    final meta = session.user.appMetadata;
 
     await saveSession(
       session: session,
-      stationId: existing.stationId,
-      memberId: existing.memberId,
-      fullName: existing.fullName,
+      stationId: stationId ?? meta['station_id'] as String? ?? '',
+      memberId: memberId ?? meta['member_id'] as String? ?? '',
+      fullName:
+          fullName ?? session.user.userMetadata?['full_name'] as String?,
+    );
+
+    return SessionWork.write(
+      generation,
+      () => _storage.write(key: _enabledKey, value: 'true'),
+      userId: session.user.id,
     );
   }
 
-  /// Returns true when biometric unlock is enabled, supported, and a saved
-  /// responder session exists in secure storage.
-  Future<bool> canUnlockWithBiometrics() async {
-    final enabled = await isBiometricEnabled();
-    if (!enabled) return false;
+  Future<void> syncRefreshedSession(Session session) async {
+    final generation = SessionWork.generation;
 
+    if (!await isBiometricEnabled()) return;
     final saved = await readSavedSession();
-    if (saved == null) return false;
 
-    return isDeviceSupported();
+    if (saved == null ||
+        saved.userId != session.user.id ||
+        !SessionWork.allows(generation, userId: session.user.id) ||
+        _client.auth.currentSession?.refreshToken != session.refreshToken) {
+      return;
+    }
+
+    await saveSession(
+      session: session,
+      stationId: saved.stationId,
+      memberId: saved.memberId,
+      fullName: saved.fullName,
+    );
   }
 
-  /// Prompts the OS biometric dialog (fingerprint / face).
+  Future<bool> canUnlockWithBiometrics() async =>
+      await isBiometricEnabled() &&
+      await readSavedSession() != null &&
+      await isDeviceSupported();
+
   Future<bool> authenticate({
     String reason = 'Verify your identity to unlock ResQFlood Responder',
   }) async {
@@ -223,51 +222,58 @@ class BiometricService {
         biometricOnly: true,
         persistAcrossBackgrounding: true,
       );
-    } on PlatformException {
-      return false;
     } catch (_) {
       return false;
     }
   }
 
-  /// Prompts biometric authentication and, on success, restores the saved
-  /// Supabase session via refresh token. Returns the restored [Session] or
-  /// null if authentication failed or the session expired (requiring PIN).
   Future<Session?> unlockSavedSession() async {
+    final logoutGeneration = SessionWork.logoutGeneration;
     final saved = await readSavedSession();
-    if (saved == null) return null;
 
-    final supported = await isDeviceSupported();
-    if (!supported) return null;
+    if (saved == null ||
+        !await isDeviceSupported() ||
+        !await authenticate()) {
+      return null;
+    }
 
-    final verified = await authenticate();
-    if (!verified) return null;
+    if (SessionWork.frozen ||
+        logoutGeneration != SessionWork.logoutGeneration) {
+      return null;
+    }
 
     try {
       final response = await _client.auth.setSession(saved.refreshToken);
-      final restored = response.session;
-      if (restored != null) {
-        await saveSession(
-          session: restored,
-          stationId: saved.stationId,
-          memberId: saved.memberId,
-          fullName: saved.fullName,
-        );
+
+      if (SessionWork.frozen ||
+          logoutGeneration != SessionWork.logoutGeneration) {
+        await _client.auth.signOut(scope: SignOutScope.local);
+        return null;
       }
+
+      final restored = response.session;
+
+      if (restored == null || restored.user.id != saved.userId) {
+        await _client.auth.signOut(scope: SignOutScope.local);
+        return null;
+      }
+
+      await saveSession(
+        session: restored,
+        stationId: saved.stationId,
+        memberId: saved.memberId,
+        fullName: saved.fullName,
+      );
+
+      // The root AuthGate still decides role, approval, and active membership.
       return restored;
     } catch (_) {
-      // Token expired or revoked (e.g., admin deactivated member) -> fall back to PIN.
       return null;
     }
   }
 
-  /// Clears biometric preference and any stored session tokens.
   Future<void> clearBiometricData() async {
-    try {
-      await _storage.delete(key: _enabledKey);
-      await _storage.delete(key: _sessionKey);
-    } catch (_) {
-      // Ignore storage errors on sign-out.
-    }
+    await _storage.delete(key: _enabledKey);
+    await _storage.delete(key: _sessionKey);
   }
 }

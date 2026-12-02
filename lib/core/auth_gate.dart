@@ -1,18 +1,20 @@
 ﻿import 'dart:async';
+import 'dart:io';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../features/auth/role_selection_screen.dart';
 import '../features/resident/auth/sign_up_screen.dart';
-import '../features/resident/auth/welcome_screen.dart';
 import '../features/resident/resident_shell.dart';
-import '../features/responder/auth/biometric_unlock_screen.dart';
 import '../features/responder/responder_shell.dart';
 import '../features/shelter/auth/manager_pending_approval_screen.dart';
 import '../features/shelter/shelter_shell.dart';
 import '../services/auth_profile_creation_gate.dart';
 import '../services/auth_role_cache.dart';
-import '../services/biometric_service.dart';
+import '../services/session_service.dart';
+import '../services/sync_service.dart';
 
 typedef ProfileData = Map<String, dynamic>;
 typedef AuthProfileLoader = Future<ProfileData?> Function(String userId);
@@ -20,115 +22,180 @@ typedef AuthProfileLoader = Future<ProfileData?> Function(String userId);
 class AuthGate extends StatefulWidget {
   const AuthGate({
     super.key,
+    this.requiredRole,
+    this.child,
     this.profileLoader,
     this.sessionOverride,
+    this.sessionListenable,
     this.onSignOutOverride,
-  });
+  }) : assert(child == null || requiredRole != null),
+       assert(sessionOverride == null || sessionListenable == null);
 
+  final String? requiredRole;
+  final Widget? child;
   final AuthProfileLoader? profileLoader;
   final Session? sessionOverride;
+  final ValueListenable<Session?>? sessionListenable;
   final Future<void> Function()? onSignOutOverride;
 
   @override
   State<AuthGate> createState() => _AuthGateState();
 }
 
-class _AuthGateState extends State<AuthGate> {
-  String? _cachedUserId;
-  Future<ProfileData?>? _cachedProfile;
+class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   StreamSubscription<AuthState>? _authSubscription;
   StreamSubscription<void>? _profileSubscription;
-  String? _observedUserId;
+  Future<ProfileData?>? _profile;
+  String? _profileUser;
   int _generation = 0;
+  bool _overrideSignedOut = false;
 
-  String? get _activeUserId =>
-      widget.sessionOverride?.user.id ??
-      Supabase.instance.client.auth.currentUser?.id;
+  bool get _externalSession =>
+      widget.sessionOverride != null || widget.sessionListenable != null;
+
+  Session? get _session {
+    if (_overrideSignedOut) return null;
+    if (widget.sessionListenable != null) {
+      return widget.sessionListenable!.value;
+    }
+    if (widget.sessionOverride != null) return widget.sessionOverride;
+    return Supabase.instance.client.auth.currentSession;
+  }
 
   @override
   void initState() {
     super.initState();
-
-    _observedUserId = _activeUserId;
-
-    if (widget.sessionOverride == null) {
-      _authSubscription =
-          Supabase.instance.client.auth.onAuthStateChange.listen((state) {
-        final nextId = state.session?.user.id;
-        if (_observedUserId == nextId) return;
-
-        final previousId = _observedUserId;
-        _observedUserId = nextId;
-        _invalidate();
-
-        if (previousId != null) {
-          unawaited(AuthRoleCache.clear(previousId));
-        }
-
-        if (mounted) setState(() {});
-      });
-    }
+    WidgetsBinding.instance.addObserver(this);
+    widget.sessionListenable?.addListener(_externalSessionChanged);
+    _subscribeToAuth();
 
     _profileSubscription =
         AuthProfileCreationGate.profileCreated.listen((_) {
-      if (mounted && _activeUserId != null) {
-        setState(_invalidate);
-      }
+      if (mounted && _session != null) _retry();
     });
+  }
+
+  void _subscribeToAuth() {
+    if (_externalSession) return;
+
+    _authSubscription =
+        Supabase.instance.client.auth.onAuthStateChange.listen(
+      (_) {
+        if (mounted) setState(_invalidate);
+      },
+      onError: (Object _, StackTrace __) {
+        if (mounted) setState(_invalidate);
+      },
+    );
+  }
+
+  void _externalSessionChanged() {
+    if (!mounted) return;
+    setState(() {
+      _overrideSignedOut = false;
+      _invalidate();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant AuthGate oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    final wasExternal = oldWidget.sessionOverride != null ||
+        oldWidget.sessionListenable != null;
+
+    if (oldWidget.sessionListenable != widget.sessionListenable) {
+      oldWidget.sessionListenable?.removeListener(_externalSessionChanged);
+      widget.sessionListenable?.addListener(_externalSessionChanged);
+    }
+
+    if (wasExternal != _externalSession) {
+      unawaited(_authSubscription?.cancel());
+      _authSubscription = null;
+      _subscribeToAuth();
+    }
+
+    if (oldWidget.sessionOverride != widget.sessionOverride ||
+        oldWidget.sessionListenable != widget.sessionListenable ||
+        oldWidget.profileLoader != widget.profileLoader) {
+      _overrideSignedOut = false;
+      _invalidate();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        mounted &&
+        _session != null) {
+      _retry();
+    }
   }
 
   void _invalidate() {
     _generation++;
-    _cachedUserId = null;
-    _cachedProfile = null;
+    _profile = null;
+    _profileUser = null;
   }
 
-  bool _isCurrent(String id, int generation) =>
+  void _retry() {
+    if (mounted) setState(_invalidate);
+  }
+
+  bool _current(String id, int generation) =>
       mounted &&
       generation == _generation &&
-      _activeUserId == id;
+      _session?.user.id == id;
 
   Future<ProfileData?> _profileFor(String id) {
-    if (_cachedUserId != id || _cachedProfile == null) {
-      _cachedUserId = id;
-      _cachedProfile = widget.profileLoader != null
+    if (_profile == null || _profileUser != id) {
+      _profileUser = id;
+      _profile = widget.profileLoader != null
           ? widget.profileLoader!(id)
           : _loadProfile(id, _generation);
     }
 
-    return _cachedProfile!;
+    return _profile!;
   }
 
-  Future<ProfileData?> _loadProfile(
-    String id,
-    int generation,
-  ) async {
+  Future<ProfileData?> _loadProfile(String id, int generation) async {
     await AuthProfileCreationGate.waitForCompletion();
-    if (!_isCurrent(id, generation)) return null;
+    if (!_current(id, generation)) return null;
 
     try {
       for (var attempt = 0; attempt < 3; attempt++) {
-        // Pending/rejected managers cannot SELECT profiles or
-        // shelter_managers. This returns only self-status metadata.
-        final dynamic result = await Supabase.instance.client.rpc(
-          'my_account_status',
-        );
+        final dynamic result =
+            await Supabase.instance.client.rpc('my_account_status');
 
-        if (!_isCurrent(id, generation)) return null;
+        if (!_current(id, generation)) return null;
 
         if (result != null) {
-          if (result is! Map) {
-            throw const FormatException('Invalid account status');
+          if (result is! Map || result['id'] != id) {
+            throw const FormatException('Invalid self-account status.');
           }
 
           final profile = ProfileData.from(result);
-          final role = profile['role'] as String? ?? 'resident';
+          final role = profile['role'];
 
-          await AuthRoleCache.save(id, role);
+          if (role is String &&
+              const [
+                'resident',
+                'first_responder',
+                'shelter_manager',
+              ].contains(role)) {
+            await AuthRoleCache.save(id, role);
+          }
 
-          if (!_isCurrent(id, generation)) {
-            await AuthRoleCache.clear(id);
-            return null;
+          if (!_current(id, generation)) return null;
+
+          if (role == 'resident') {
+            SyncService.instance.authorizeResident(id);
+          } else {
+            unawaited(
+              SyncService.instance
+                  .pauseForLogout()
+                  .catchError((Object _) {}),
+            );
           }
 
           return profile;
@@ -143,113 +210,141 @@ class _AuthGateState extends State<AuthGate> {
 
       return null;
     } catch (error) {
-      if (!_isCurrent(id, generation)) return null;
+      if (!_current(id, generation)) return null;
 
-      // Do not turn authorization/server errors into offline approval.
-      if (error is PostgrestException ||
-          error is AuthException ||
-          error is FormatException) {
-        rethrow;
+      final networkFailure = error is SocketException ||
+          error is TimeoutException ||
+          (error is! PostgrestException &&
+              error is! AuthException &&
+              error.toString().toLowerCase().contains('clientexception'));
+
+      // Retain resident offline behavior, never privileged offline access.
+      if (networkFailure &&
+          await AuthRoleCache.read(id) == 'resident' &&
+          _current(id, generation)) {
+        return {'id': id, 'role': 'resident'};
       }
 
-      final cachedRole = await AuthRoleCache.read(id);
-      if (!_isCurrent(id, generation)) return null;
-
-      if (cachedRole == 'resident') {
-        return {'role': 'resident'};
-      }
-
-      if (cachedRole == 'shelter_manager') {
-        return {
-          'role': 'shelter_manager',
-          'approval_status': 'pending',
-        };
-      }
-
-      // Activation cannot be established from a responder role cache.
       rethrow;
     }
   }
 
-  void _retryProfile() {
-    if (mounted) setState(_invalidate);
-  }
-
   Future<void> _signOut() async {
-    if (widget.onSignOutOverride != null) {
-      await widget.onSignOutOverride!();
-    } else {
-      await Supabase.instance.client.auth.signOut(
-        scope: SignOutScope.local,
-      );
+    try {
+      if (widget.onSignOutOverride != null) {
+        await widget.onSignOutOverride!();
+
+        if (mounted) {
+          setState(() {
+            _overrideSignedOut = true;
+            _invalidate();
+          });
+        }
+      } else {
+        await SessionService.instance.signOut();
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Sign out could not finish. Please retry.'),
+          ),
+        );
+      }
     }
   }
 
+  Widget _denied(String message) => _AuthErrorScreen(
+    message: message,
+    onRetry: _retry,
+    onSignOut: _signOut,
+  );
+
   Widget _destination(Session session, ProfileData profile) {
-    switch (profile['role'] as String? ?? 'resident') {
-      case 'first_responder':
-        if (profile['is_active'] == false) {
-          return _AuthErrorScreen(
-            message:
-                'This responder account is inactive. Contact your administrator.',
-            onRetry: _retryProfile,
-            onSignOut: _signOut,
-          );
-        }
+    final role = profile['role'];
 
-        return const ResponderShell();
+    if (!const [
+      'resident',
+      'first_responder',
+      'shelter_manager',
+    ].contains(role)) {
+      return _denied(
+        'This account does not have a supported role. '
+        'Contact an administrator.',
+      );
+    }
 
-      case 'shelter_manager':
-        final status =
-            profile['approval_status'] as String? ?? 'pending';
+    if (widget.requiredRole != null && widget.requiredRole != role) {
+      return _denied(
+        'This screen is not available to your account role.',
+      );
+    }
 
-        if (status == 'approved' &&
-            profile['is_active'] != false) {
-          return const ShelterShell();
-        }
+    if (role != 'resident' && profile['is_active'] != true) {
+      return _denied(
+        'This account is inactive or its activation could not be verified. '
+        'Contact an administrator or retry online.',
+      );
+    }
 
+    if (role == 'shelter_manager') {
+      final status = profile['approval_status'] as String? ?? 'pending';
+      final scoped = profile['organisation_id'] is String &&
+          (profile['organisation_id'] as String).isNotEmpty &&
+          profile['shelter_id'] is String &&
+          (profile['shelter_id'] as String).isNotEmpty;
+
+      if (status != 'approved' || !scoped) {
         return ManagerPendingApprovalScreen(
-          approvalStatus: status == 'approved' ? 'pending' : status,
+          approvalStatus: status == 'rejected' ? 'rejected' : 'pending',
           phone: profile['phone'] as String? ?? session.user.phone,
           organisation: profile['organisation'] as String?,
           rejectionReason: profile['rejection_reason'] as String?,
-          onCheckStatus: _retryProfile,
+          onCheckStatus: _retry,
           onSignOut: _signOut,
         );
+      }
+    }
 
-      case 'resident':
-        return const ResidentShell();
+    if (widget.child != null) return widget.child!;
 
+    switch (role) {
+      case 'first_responder':
+        return ResponderShell(onSignOut: _signOut);
+      case 'shelter_manager':
+        return ShelterShell(onSignOut: _signOut);
       default:
-        return _AuthErrorScreen(
-          onRetry: _retryProfile,
-          onSignOut: _signOut,
-        );
+        return const ResidentShell();
     }
   }
 
-  Widget _signedIn(Session session) {
+  @override
+  Widget build(BuildContext context) {
+    final session = _session;
+    if (session == null) return const RoleSelectionScreen();
+
     return FutureBuilder<ProfileData?>(
       key: ValueKey('${session.user.id}-$_generation'),
       future: _profileFor(session.user.id),
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const _SplashScreen();
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
         }
 
         if (snapshot.hasError) {
-          return _AuthErrorScreen(
-            onRetry: _retryProfile,
-            onSignOut: _signOut,
+          return _denied(
+            'Account access could not be verified. '
+            'Connect to the internet and retry.',
           );
         }
 
         final profile = snapshot.data;
-
         if (profile == null) {
           return NoProfileScreen(
             phone: session.user.phone ?? '',
-            onRetry: _retryProfile,
+            onRetry: _retry,
             onUseAnotherNumber: _signOut,
           );
         }
@@ -260,96 +355,52 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (widget.sessionOverride != null) {
-      return _signedIn(widget.sessionOverride!);
-    }
-
-    final auth = Supabase.instance.client.auth;
-
-    return StreamBuilder<AuthState>(
-      stream: auth.onAuthStateChange,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const _SplashScreen();
-        }
-
-        final session = snapshot.data?.session ?? auth.currentSession;
-
-        if (session != null) return _signedIn(session);
-
-        return FutureBuilder<bool>(
-          future: BiometricService().canUnlockWithBiometrics(),
-          builder: (context, biometric) {
-            if (biometric.connectionState ==
-                ConnectionState.waiting) {
-              return const _SplashScreen();
-            }
-
-            return biometric.data == true
-                ? const BiometricUnlockScreen()
-                : const WelcomeScreen();
-          },
-        );
-      },
-    );
-  }
-
-  @override
   void dispose() {
-    _authSubscription?.cancel();
-    _profileSubscription?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    widget.sessionListenable?.removeListener(_externalSessionChanged);
+    unawaited(_authSubscription?.cancel());
+    unawaited(_profileSubscription?.cancel());
     super.dispose();
   }
 }
 
-class _SplashScreen extends StatelessWidget {
-  const _SplashScreen();
-
-  @override
-  Widget build(BuildContext context) =>
-      const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
-}
-
 class _AuthErrorScreen extends StatelessWidget {
   const _AuthErrorScreen({
+    required this.message,
     required this.onRetry,
     required this.onSignOut,
-    this.message =
-        'We could not load your profile. Check your connection and try again.',
   });
 
+  final String message;
   final VoidCallback onRetry;
   final Future<void> Function() onSignOut;
-  final String message;
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.cloud_off, size: 56),
-                const SizedBox(height: 16),
-                Text(message, textAlign: TextAlign.center),
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: onRetry,
-                  child: const Text('Try again'),
-                ),
-                TextButton(
-                  onPressed: onSignOut,
-                  child: const Text('Sign out'),
-                ),
-              ],
+    body: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.lock_outline, size: 56),
+            const SizedBox(height: 16),
+            Text(message, textAlign: TextAlign.center),
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: onRetry,
+              child: const Text('Try again'),
             ),
-          ),
+            TextButton(
+              key: const Key('auth_sign_out_button'),
+              onPressed: onSignOut,
+              child: const Text('Sign out'),
+            ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class NoProfileScreen extends StatelessWidget {
@@ -366,45 +417,44 @@ class NoProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('No account found')),
-        body: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Icon(Icons.person_search, size: 64),
-              const SizedBox(height: 24),
-              Text(
-                phone.isEmpty
-                    ? 'This phone number is not registered yet.'
-                    : 'No account found for $phone.',
-                style: Theme.of(context).textTheme.titleMedium,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Create an account to start using ResQFlood.',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 32),
-              FilledButton(
-                onPressed: onRetry,
-                child: const Text('Try again'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const SignUpScreen(),
-                  ),
-                ),
-                child: const Text('Sign up'),
-              ),
-              TextButton(
-                onPressed: onUseAnotherNumber,
-                child: const Text('Use a different number'),
-              ),
-            ],
+    appBar: AppBar(title: const Text('No account found')),
+    body: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Icon(Icons.person_search, size: 64),
+          const SizedBox(height: 24),
+          Text(
+            phone.isEmpty
+                ? 'This phone number is not registered yet.'
+                : 'No account found for $phone.',
+            textAlign: TextAlign.center,
           ),
-        ),
-      );
+          const SizedBox(height: 12),
+          const Text(
+            'Create an account to start using ResQFlood.',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 32),
+          FilledButton(
+            onPressed: onRetry,
+            child: const Text('Try again'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const SignUpScreen(),
+              ),
+            ),
+            child: const Text('Sign up'),
+          ),
+          TextButton(
+            onPressed: onUseAnotherNumber,
+            child: const Text('Use a different number'),
+          ),
+        ],
+      ),
+    ),
+  );
 }

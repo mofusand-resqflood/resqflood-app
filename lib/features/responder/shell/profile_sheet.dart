@@ -1,10 +1,8 @@
-// ResQFlood | First Responder | Header: Profile, duty toggle, biometric switch, sign out
-import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+﻿import 'package:flutter/material.dart';
 
-import '../../../services/auth_role_cache.dart';
 import '../../../services/biometric_service.dart';
 import '../../../services/location_broadcast_service.dart';
+import '../../../services/session_service.dart';
 
 class ProfileSheet extends StatefulWidget {
   const ProfileSheet({
@@ -15,6 +13,7 @@ class ProfileSheet extends StatefulWidget {
     this.memberId,
     this.fullName,
     this.onSignedOut,
+    this.onSignOut,
   });
 
   final LocationBroadcastService? broadcastService;
@@ -23,206 +22,159 @@ class ProfileSheet extends StatefulWidget {
   final String? memberId;
   final String? fullName;
   final VoidCallback? onSignedOut;
+  final Future<void> Function()? onSignOut;
 
   @override
   State<ProfileSheet> createState() => _ProfileSheetState();
 }
 
 class _ProfileSheetState extends State<ProfileSheet> {
-  late final BiometricService _biometricService;
+  late final BiometricService _biometric =
+      widget.biometricService ?? BiometricService();
 
-  bool _isLoading = true;
-  bool _isSupported = false;
-  bool _biometricEnabled = false;
-  bool _isUpdatingBiometric = false;
-  late bool _onDuty;
+  bool _loading = true;
+  bool _supported = false;
+  bool _enabled = false;
+  bool _updating = false;
+  bool _signingOut = false;
+  late bool _onDuty = widget.broadcastService?.isOnDuty ?? true;
 
   @override
   void initState() {
     super.initState();
-    _biometricService = widget.biometricService ?? BiometricService();
-    _onDuty = widget.broadcastService?.isOnDuty ?? true;
-    _loadBiometricState();
+    _load();
   }
 
-  Future<void> _loadBiometricState() async {
-    final supported = await _biometricService.isDeviceSupported();
-    final enabled = supported
-        ? await _biometricService.isBiometricEnabled()
-        : false;
+  Future<void> _load() async {
+    final supported = await _biometric.isDeviceSupported();
+    final enabled = supported && await _biometric.isBiometricEnabled();
 
-    if (!mounted) return;
-    setState(() {
-      _isSupported = supported;
-      _biometricEnabled = enabled;
-      _isLoading = false;
-    });
+    if (mounted) {
+      setState(() {
+        _supported = supported;
+        _enabled = enabled;
+        _loading = false;
+      });
+    }
   }
 
-  Future<void> _toggleDuty(bool value) async {
-    setState(() => _onDuty = value);
-    await widget.broadcastService?.setOnDuty(value);
+  void _message(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    }
   }
 
-  Future<void> _toggleBiometric(bool nextValue) async {
-    if (_isUpdatingBiometric) return;
-
-    setState(() => _isUpdatingBiometric = true);
-
-    final updatedState = await _biometricService.setBiometricEnabled(
-      nextValue,
-      stationId: widget.stationId,
-      memberId: widget.memberId,
-      fullName: widget.fullName,
-    );
-
-    if (!mounted) return;
-    setState(() {
-      _biometricEnabled = updatedState;
-      _isUpdatingBiometric = false;
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          updatedState
-              ? 'Biometric unlock enabled for future sign-ins.'
-              : nextValue
-              ? 'Could not verify biometrics. Biometric unlock remains off.'
-              : 'Biometric unlock turned off.',
-        ),
-      ),
-    );
-  }
-
-  Future<void> _handleSignOut() async {
-    widget.broadcastService?.stopBroadcasting();
-    await _biometricService.clearBiometricData();
+  Future<void> _toggleBiometric(bool value) async {
+    if (_updating || _signingOut) return;
+    setState(() => _updating = true);
 
     try {
-      final client = Supabase.instance.client;
-      final userId = client.auth.currentUser?.id;
-      if (userId != null) {
-        await AuthRoleCache.clear(userId);
-      }
-      await client.auth.signOut(scope: SignOutScope.local);
-    } catch (_) {
-      // Allow callback/navigation even if Supabase is not initialized in tests.
-    }
+      final enabled = await _biometric.setBiometricEnabled(
+        value,
+        stationId: widget.stationId,
+        memberId: widget.memberId,
+        fullName: widget.fullName,
+      );
 
-    if (!mounted) return;
-    Navigator.of(context).pop();
-    widget.onSignedOut?.call();
+      if (!mounted) return;
+      setState(() => _enabled = enabled);
+
+      _message(
+        enabled
+            ? 'Biometric unlock enabled for future sign-ins.'
+            : value
+                ? 'Could not verify biometrics. Biometric unlock remains off.'
+                : 'Biometric unlock turned off.',
+      );
+    } catch (_) {
+      _message('Biometric settings could not be saved. Please retry.');
+    } finally {
+      if (mounted) setState(() => _updating = false);
+    }
+  }
+
+  Future<void> _signOut() async {
+    if (_signingOut) return;
+    setState(() => _signingOut = true);
+    widget.broadcastService?.stopBroadcasting();
+
+    try {
+      await (widget.onSignOut?.call() ??
+          SessionService.instance.signOut());
+
+      if (!mounted) return;
+      if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+      widget.onSignedOut?.call();
+    } catch (_) {
+      _message('Sign out could not finish. Please retry.');
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final displayName = widget.fullName?.isNotEmpty == true
-        ? widget.fullName!
-        : 'First Responder';
-    final station = widget.stationId ?? 'RESQ-STATION';
-    final member = widget.memberId ?? 'RESPONDER';
-    final isOnDuty = widget.broadcastService?.isOnDuty ?? _onDuty;
+    final duty = widget.broadcastService?.isOnDuty ?? _onDuty;
 
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: colors.outlineVariant,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
+            Text(
+              widget.fullName?.isNotEmpty == true
+                  ? widget.fullName!
+                  : 'First Responder',
+              style: Theme.of(context).textTheme.titleLarge,
             ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                CircleAvatar(
-                  radius: 26,
-                  backgroundColor: colors.primaryContainer,
-                  child: Icon(
-                    Icons.local_fire_department,
-                    color: colors.onPrimaryContainer,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        displayName,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Station $station  •  ID $member',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            Text(
+              'Station ${widget.stationId ?? 'RESQ-STATION'}'
+              '  •  ID ${widget.memberId ?? 'RESPONDER'}',
             ),
-            const SizedBox(height: 16),
             const Divider(),
             SwitchListTile.adaptive(
               key: const Key('responder_duty_switch'),
               contentPadding: EdgeInsets.zero,
-              secondary: Icon(
-                isOnDuty ? Icons.radio_button_checked : Icons.bedtime_outlined,
-                color: isOnDuty ? colors.primary : colors.onSurfaceVariant,
-              ),
               title: const Text('On Active Duty'),
               subtitle: Text(
-                isOnDuty
+                duty
                     ? 'Receiving alerts & broadcasting live GPS on missions'
                     : 'Off shift — alerts & live GPS broadcasting paused',
               ),
-              value: isOnDuty,
-              onChanged: _toggleDuty,
+              value: duty,
+              onChanged: _signingOut
+                  ? null
+                  : (value) async {
+                      setState(() => _onDuty = value);
+                      await widget.broadcastService?.setOnDuty(value);
+                    },
             ),
             SwitchListTile.adaptive(
               key: const Key('biometric_unlock_switch'),
               contentPadding: EdgeInsets.zero,
-              secondary: Icon(
-                Icons.fingerprint,
-                color: _biometricEnabled
-                    ? colors.primary
-                    : colors.onSurfaceVariant,
-              ),
               title: const Text('Biometric Unlock'),
               subtitle: Text(
-                _isLoading
+                _loading
                     ? 'Checking biometric hardware...'
-                    : _isSupported
-                    ? 'Unlock saved session with fingerprint or face recognition'
-                    : 'Biometric authentication is not set up on this device',
+                    : _supported
+                        ? 'Unlock saved session with fingerprint or face recognition'
+                        : 'Biometric authentication is not set up on this device',
               ),
-              value: _biometricEnabled,
-              onChanged: (_isLoading || !_isSupported || _isUpdatingBiometric)
-                  ? null
-                  : _toggleBiometric,
+              value: _enabled,
+              onChanged:
+                  _loading || !_supported || _updating || _signingOut
+                      ? null
+                      : _toggleBiometric,
             ),
             const Divider(),
-            const SizedBox(height: 8),
             OutlinedButton.icon(
-              onPressed: _handleSignOut,
+              onPressed: _signingOut ? null : _signOut,
               icon: const Icon(Icons.logout),
-              label: const Text('Sign Out'),
+              label: Text(_signingOut ? 'Signing out…' : 'Sign Out'),
             ),
           ],
         ),
