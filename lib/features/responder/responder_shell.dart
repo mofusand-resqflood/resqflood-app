@@ -6,10 +6,17 @@ import 'auth/biometric_unlock_screen.dart';
 import 'shell/profile_sheet.dart';
 import 'requests/requests_screen.dart';
 
-class ResponderShell extends StatelessWidget {
+class ResponderShell extends StatefulWidget {
   const ResponderShell({super.key, this.onSignOut});
 
   final Future<void> Function()? onSignOut;
+
+  @override
+  State<ResponderShell> createState() => _ResponderShellState();
+}
+
+class _ResponderShellState extends State<ResponderShell> {
+  int _selectedIndex = 0;
 
   void _openProfileSheet(BuildContext context) {
     final user = Supabase.instance.client.auth.currentUser;
@@ -24,14 +31,14 @@ class ResponderShell extends StatelessWidget {
         stationId: meta['station_id'] as String?,
         memberId: meta['member_id'] as String?,
         fullName: userMeta['full_name'] as String?,
-        onSignOut: onSignOut,
+        onSignOut: widget.onSignOut,
       ),
     );
   }
 
   Future<void> _logout(BuildContext context) async {
     try {
-      await (onSignOut?.call() ?? SessionService.instance.signOut());
+      await (widget.onSignOut?.call() ?? SessionService.instance.signOut());
     } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -43,45 +50,89 @@ class ResponderShell extends StatelessWidget {
     }
   }
 
+  // The 5 tabs for the Responder Shell
+  List<Widget> get _pages => [
+    const RequestsScreen(), // Tab 0: Priority Queue
+    const Center(child: Text('Command Center (Map)')), // Tab 1
+    const Center(child: Text('Active Missions')), // Tab 2
+    const Center(child: Text('Team Roster')), // Tab 3
+    const Center(child: Text('Reports')), // Tab 4
+  ];
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    key: const Key('responder_shell'),
-    appBar: AppBar(
-      title: const Text('Responder Command'),
-      actions: [
-        IconButton(
-          tooltip: 'Lock screen',
-          icon: const Icon(Icons.lock_outline),
-          onPressed: () {
-            Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const BiometricUnlockScreen(),
-              ),
-            );
-          },
-        ),
-        IconButton(
-          tooltip: 'Responder Profile',
-          icon: const Icon(Icons.account_circle_outlined),
-          onPressed: () => _openProfileSheet(context),
-        ),
-        IconButton(
-          key: const Key('responder_logout_button'),
-          tooltip: 'Sign Out',
-          icon: const Icon(Icons.logout),
-          onPressed: () => _logout(context),
-        ),
-      ],
-    ),
-    body: const Center(
-      child: Padding(
-        padding: EdgeInsets.all(24),
-        child: Text(
-          'First Responder Command Center\n'
-          'Tap the profile icon in the top-right to enable Biometric Unlock.',
-          textAlign: TextAlign.center,
-        ),
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Scaffold(
+      key: const Key('responder_shell'),
+      appBar: AppBar(
+        title: Text(_selectedIndex == 0 ? 'Priority Queue' : 'Responder Command'),
+        actions: [
+          IconButton(
+            tooltip: 'Lock screen',
+            icon: const Icon(Icons.lock_outline),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const BiometricUnlockScreen(),
+                ),
+              );
+            },
+          ),
+          IconButton(
+            tooltip: 'Responder Profile',
+            icon: const Icon(Icons.account_circle_outlined),
+            onPressed: () => _openProfileSheet(context),
+          ),
+          IconButton(
+            key: const Key('responder_logout_button'),
+            tooltip: 'Sign Out',
+            icon: const Icon(Icons.logout),
+            onPressed: () => _logout(context),
+          ),
+        ],
       ),
-    ),
-  );
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: _pages,
+      ),
+      bottomNavigationBar: NavigationBar(
+        backgroundColor: colors.surfaceContainerHighest,
+        indicatorColor: colors.secondaryContainer,
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (index) {
+          setState(() {
+            _selectedIndex = index;
+          });
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.list_alt_outlined),
+            selectedIcon: Icon(Icons.list_alt),
+            label: 'Requests',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.map_outlined),
+            selectedIcon: Icon(Icons.map),
+            label: 'Map',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.directions_run_outlined),
+            selectedIcon: Icon(Icons.directions_run),
+            label: 'Missions',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.group_outlined),
+            selectedIcon: Icon(Icons.group),
+            label: 'Teams',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.bar_chart_outlined),
+            selectedIcon: Icon(Icons.bar_chart),
+            label: 'Reports',
+          ),
+        ],
+      ),
+    );
+  }
 }

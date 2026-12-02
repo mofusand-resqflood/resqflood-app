@@ -16,37 +16,39 @@ class _RequestsScreenState extends State<RequestsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Priority Queue')),
-      body: Column(
-        children: [
-          // Filter Bar
-          PriorityFilterBar(
-            selectedFilter: _currentFilter,
-            onFilterChanged: (filter) {
-              setState(() => _currentFilter = filter);
+    return Column(
+      children: [
+        // Filter Bar
+        PriorityFilterBar(
+          selectedFilter: _currentFilter,
+          onFilterChanged: (filter) {
+            setState(() => _currentFilter = filter);
+          },
+        ),
+
+        // List
+        Expanded(
+          child: StreamBuilder<List<RescueCase>>(
+            stream: _service.getCases(),
+            builder: (context, snapshot) {
+              // 1. Loading state
+              if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+                return const Center(child: CircularProgressIndicator());
+              }
+
+              // 2. Error or Offline state
+              if (snapshot.hasError || !snapshot.hasData) {
+                // If you want to see the exact error in the console:
+                print("STREAM ERROR: ${snapshot.error}");
+                return _buildOfflineList();
+              }
+
+              // 3. Data state
+              return _buildList(snapshot.data!);
             },
           ),
-
-          // List
-          Expanded(
-            child: StreamBuilder<List<RescueCase>>(
-              stream: _service.getCases(),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-
-                if (snapshot.hasError || !snapshot.hasData) {
-                  return _buildOfflineList();
-                }
-
-                return _buildList(snapshot.data!);
-              },
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -91,7 +93,11 @@ class _RequestsScreenState extends State<RequestsScreen> {
             width: double.infinity,
             color: Colors.orange,
             padding: const EdgeInsets.all(4),
-            child: const Text('Offline Mode - Showing Cached Cases', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 12)),
+            child: const Text(
+              'Offline Mode - Showing Cached Cases',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white, fontSize: 12),
+            ),
           ),
         Expanded(
           child: ListView.builder(
