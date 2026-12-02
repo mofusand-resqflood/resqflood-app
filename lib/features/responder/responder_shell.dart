@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'auth/biometric_unlock_screen.dart';
 import 'shell/profile_sheet.dart';
+import 'requests/requests_screen.dart';
 
 class ResponderShell extends StatelessWidget {
   const ResponderShell({super.key});
