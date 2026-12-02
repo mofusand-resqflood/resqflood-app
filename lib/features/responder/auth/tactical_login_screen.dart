@@ -49,7 +49,7 @@ class _TacticalLoginScreenState extends State<TacticalLoginScreen> {
               const Icon(Icons.security, size: 80, color: Colors.greenAccent),
               const SizedBox(height: 16),
               const Text(
-                'RESPONDER ACCESS',
+                'RESPONDER ACCESS (PLACEHOLDER)',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: Colors.white,

@@ -22,3 +22,11 @@ All test numbers use the fixed OTP: **`123456`** (configured in `supabase/config
 | Team Lead | STN-BETA | LEAD-002 | Lead Mei |
 | Field Responder | STN-ALPHA | FLD-001 | Field John |
 | Field Responder | STN-BETA | FLD-002 | Field Ali |
+
+## Shelter Manager Accounts (RQF-404)
+*Login Method: Phone Number / OTP (Use OTP: `123456`)*
+
+| Role | Phone Number | Name | Organization |
+|------|-------------|------|--------------|
+| Shelter Manager | +601222222222 | Manager Sarah | Red Crescent |
+| Shelter Manager | +601222222223 | Manager Ali | Mercy Malaysia |
