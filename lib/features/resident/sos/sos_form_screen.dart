@@ -5,6 +5,7 @@ import '../../../services/ai_service.dart';
 import 'widgets/ai_summary_card.dart';
 import 'widgets/voice_text_input.dart';
 import 'widgets/send_options_bar.dart';
+import 'widgets/gps_location_tile.dart';
 
 class SosFormScreen extends StatefulWidget {
   const SosFormScreen({super.key});
@@ -245,6 +246,8 @@ class _SosFormScreenState extends State<SosFormScreen> {
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
+                const GpsLocationTile(),
+                const SizedBox(height: 12),
                 TextFormField(
                   controller: _locationController,
                   decoration: const InputDecoration(
