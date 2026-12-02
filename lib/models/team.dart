@@ -1,7 +1,22 @@
-// ResQFlood | First Responder | Teams
+class Team {
+  final String id;
+  final String name;
+  final String zoneName;
+  final String status; // 'available', 'deployed'
 
-/// Scaffold only: Team, zone, status, load.
-///
-/// TODO: Implement this type in its assigned feature story.
-/// This abstract placeholder has no fields, persistence, or working API.
-abstract class Team {}
+  Team({
+    required this.id,
+    required this.name,
+    required this.zoneName,
+    required this.status,
+  });
+
+  factory Team.fromJson(Map<String, dynamic> json) {
+    return Team(
+      id: json['id'] ?? '',
+      name: json['name'] ?? 'Unknown Team',
+      zoneName: json['zone_name'] ?? 'No Zone',
+      status: json['status'] ?? 'available',
+    );
+  }
+}
