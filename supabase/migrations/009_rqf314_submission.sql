@@ -1,6 +1,6 @@
 -- RQF-314: Immutable, idempotent resident SOS submission receipts.
 
-create table public.sos_submission_receipts (
+create table if not exists public.sos_submission_receipts (
   id uuid primary key references public.requests(id) on delete cascade,
   resident_id uuid not null references public.profiles(id) on delete cascade,
   payload jsonb not null,
@@ -12,7 +12,7 @@ alter table public.sos_submission_receipts enable row level security;
 revoke all on public.sos_submission_receipts
 from public, anon, authenticated;
 
-create function public.submit_resident_sos(
+create or replace function public.submit_resident_sos(
   p_id uuid,
   p_expected_resident_id uuid,
   p_payload jsonb
