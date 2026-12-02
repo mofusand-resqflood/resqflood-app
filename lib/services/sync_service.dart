@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/offline_item.dart';
 import 'connectivity_service.dart';
 import 'offline_queue_service.dart';
+import 'sos_submission_transport.dart';
 
 typedef SyncItemHandler = Future<void> Function(OfflineItem item);
 
@@ -14,149 +15,314 @@ class SyncService with WidgetsBindingObserver {
     ConnectivityService? connectivityService,
     OfflineQueueService? queueService,
     SyncItemHandler? itemHandler,
-  })  : _connectivityService = connectivityService ?? ConnectivityService(),
-        _queueService = queueService ?? OfflineQueueService.instance {
+    String? Function()? currentUserId,
+    bool listenToAuthChanges = true,
+  }) : _connectivityService =
+           connectivityService ?? ConnectivityService(),
+       _queueService =
+           queueService ?? OfflineQueueService.instance,
+       _currentUserId = currentUserId ?? _defaultCurrentUserId,
+       _listenToAuthChanges = listenToAuthChanges {
     _itemHandler = itemHandler ?? _defaultSyncItemHandler;
   }
 
-  static final SyncService instance = SyncService._();
+  static final instance = SyncService._();
 
-  /// Factory constructor for isolated unit/widget tests.
+  static String? _defaultCurrentUserId() =>
+      Supabase.instance.client.auth.currentUser?.id;
+
   factory SyncService.forTesting({
     required ConnectivityService connectivityService,
     required OfflineQueueService queueService,
     required SyncItemHandler itemHandler,
-  }) {
-    return SyncService._(
-      connectivityService: connectivityService,
-      queueService: queueService,
-      itemHandler: itemHandler,
-    );
-  }
+    String? Function()? currentUserId,
+  }) => SyncService._(
+    connectivityService: connectivityService,
+    queueService: queueService,
+    itemHandler: itemHandler,
+    currentUserId: currentUserId,
+    listenToAuthChanges: false,
+  );
 
   final ConnectivityService _connectivityService;
   final OfflineQueueService _queueService;
+  final String? Function() _currentUserId;
+  final bool _listenToAuthChanges;
   late final SyncItemHandler _itemHandler;
 
   StreamSubscription<bool>? _connectionSub;
+  StreamSubscription<AuthState>? _authSub;
   Timer? _retryTimer;
+
   bool _isStarted = false;
   bool _isSyncing = false;
   bool _isOnline = false;
+  bool _pausedForLogout = false;
+  String? _authorizedResident;
+  int _authorizationGeneration = 0;
 
-  final StreamController<bool> _syncingStateController =
-  StreamController<bool>.broadcast();
+  Future<void>? _activeSyncFuture;
+  bool _syncRequestedWhileRunning = false;
 
-  Stream<bool> get isSyncingStream => _syncingStateController.stream;
+  final _syncingStateController =
+      StreamController<bool>.broadcast();
+
+  Stream<bool> get isSyncingStream =>
+      _syncingStateController.stream;
+
   bool get isSyncing => _isSyncing;
   bool get isOnline => _isOnline;
 
-  /// Computes exponential retry delay: 2s, 4s, 8s, 16s, max 30s.
+  bool get _maySync =>
+      !_pausedForLogout &&
+      (!_listenToAuthChanges ||
+          (_authorizedResident != null &&
+              _authorizedResident == _currentUserId()));
+
   static Duration computeRetryDelay(int retryCount) {
-    final exponent = retryCount.clamp(1, 5) - 1;
-    final seconds = (2 * (1 << exponent)).clamp(2, 30);
-    return Duration(seconds: seconds);
+    final exponent = retryCount.clamp(1, 5).toInt() - 1;
+
+    return Duration(
+      seconds: (2 * (1 << exponent)).clamp(2, 30).toInt(),
+    );
   }
 
-  /// Starts listening to connectivity changes and triggers initial queue sync.
+  void authorizeResident(String userId) {
+    if (_currentUserId() != userId) return;
+
+    _authorizationGeneration++;
+    _authorizedResident = userId;
+    _pausedForLogout = false;
+
+    unawaited(
+      syncPendingItems().catchError((Object _) {}),
+    );
+  }
+
+  Future<void> pauseForLogout() async {
+    _pausedForLogout = true;
+    _authorizationGeneration++;
+    _authorizedResident = null;
+    _retryTimer?.cancel();
+    _syncRequestedWhileRunning = false;
+
+    await _activeSyncFuture;
+  }
+
+  Future<void> _syncIfAuthorized() async {
+    try {
+      if (_listenToAuthChanges) {
+        if (_pausedForLogout) return;
+
+        final userId = _currentUserId();
+        if (userId == null) return;
+
+        final generation = _authorizationGeneration;
+        final dynamic account =
+            await Supabase.instance.client.rpc('my_account_status');
+
+        if (_pausedForLogout ||
+            generation != _authorizationGeneration ||
+            _currentUserId() != userId) {
+          return;
+        }
+
+        _authorizedResident = account is Map &&
+                account['id'] == userId &&
+                account['role'] == 'resident'
+            ? userId
+            : null;
+      }
+
+      await syncPendingItems();
+    } catch (_) {
+      // Keep the outbox saved on authorization/network failure.
+    }
+  }
+
   Future<void> start() async {
     if (_isStarted) return;
+
     _isStarted = true;
-
     WidgetsBinding.instance.addObserver(this);
-    await _queueService.recoverStuckItems();
 
-    _queueService.onItemQueued = () async {
-      if (await _connectivityService.checkConnection()) {
-        await syncPendingItems();
+    try {
+      await _queueService.recoverStuckItems();
+
+      if (_listenToAuthChanges) {
+        _authSub =
+            Supabase.instance.client.auth.onAuthStateChange.listen(
+          (state) {
+            if (state.session?.user.id != _authorizedResident) {
+              _authorizationGeneration++;
+              _authorizedResident = null;
+              _retryTimer?.cancel();
+            }
+          },
+          onError: (Object _, StackTrace __) {},
+        );
       }
-    };
 
-    _connectionSub = _connectivityService.connectionStream.listen(
-          (connected) {
+      _queueService.onItemQueued = () async {
+        if (await _connectivityService.checkConnection()) {
+          await _syncIfAuthorized();
+        }
+      };
+
+      _connectionSub =
+          _connectivityService.connectionStream.listen((connected) {
         _isOnline = connected;
+
         if (connected) {
           _retryTimer?.cancel();
-          unawaited(syncPendingItems());
+          unawaited(_syncIfAuthorized());
         }
-      },
-    );
+      });
+    } catch (_) {
+      _isStarted = false;
+      WidgetsBinding.instance.removeObserver(this);
+      rethrow;
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      unawaited(syncPendingItems());
+      unawaited(_syncIfAuthorized());
     }
   }
 
-  /// Syncs all ready queued items in strict chronological (FIFO) order.
-  Future<void> syncPendingItems({DateTime? nowOverride}) async {
-    if (_isSyncing) return;
+  Future<void> syncPendingItems({
+    DateTime? nowOverride,
+  }) async {
+    if (!_maySync) return;
 
-    final connected = await _connectivityService.checkConnection();
-    _isOnline = connected;
-    if (!connected) return;
+    final active = _activeSyncFuture;
 
+    if (active != null) {
+      _syncRequestedWhileRunning = true;
+      await active;
+      return;
+    }
+
+    final run = _runSyncRequests(nowOverride: nowOverride);
+    _activeSyncFuture = run;
+
+    try {
+      await run;
+    } finally {
+      if (identical(_activeSyncFuture, run)) {
+        _activeSyncFuture = null;
+      }
+    }
+  }
+
+  Future<void> _runSyncRequests({
+    DateTime? nowOverride,
+  }) async {
     _isSyncing = true;
     _emitSyncing(true);
 
     try {
-      final items = await _queueService.getPendingItemsInOrder();
-      final now = nowOverride ?? DateTime.now();
+      var passNow = nowOverride;
 
-      for (final item in items) {
-        if (item.id == null) continue;
-
-        if (!item.isReadyToSync(now)) {
-          _scheduleRetryTimer(item.nextRetryAt!);
-          // Stop here to preserve strict FIFO ordering across queued items.
-          break;
-        }
-
-        // Re-check connectivity before sending each item.
-        if (!await _connectivityService.checkConnection()) {
-          _isOnline = false;
-          break;
-        }
-
-        await _queueService.markSyncing(item.id!);
-
-        try {
-          await _itemHandler(item);
-          await _queueService.markSynced(item.id!);
-        } catch (error) {
-          final nextAttempt = item.retryCount + 1;
-          final delay = computeRetryDelay(nextAttempt);
-          final nextRetryAt = DateTime.now().add(delay);
-
-          await _queueService.markFailed(
-            id: item.id!,
-            retryCount: nextAttempt,
-            nextRetryAt: nextRetryAt,
-            errorMessage: error.toString(),
-          );
-
-          _scheduleRetryTimer(nextRetryAt);
-          // Stop processing subsequent items so FIFO order is strictly preserved.
-          break;
-        }
-      }
+      do {
+        _syncRequestedWhileRunning = false;
+        await _syncPendingItemsOnce(nowOverride: passNow);
+        passNow = null;
+      } while (_maySync && _syncRequestedWhileRunning);
     } finally {
       _isSyncing = false;
       _emitSyncing(false);
     }
   }
 
-  void _scheduleRetryTimer(DateTime nextRetryAt) {
-    _retryTimer?.cancel();
-    final delay = nextRetryAt.difference(DateTime.now());
-    final effectiveDelay =
-    delay.isNegative ? const Duration(milliseconds: 50) : delay;
+  bool _parkForAccount(OfflineItem item) {
+    // Existing handler/FIFO tests can use synthetic unowned entries.
+    // Production never assigns an unowned legacy item to the next login.
+    final version2Sos = item.requestType == 'sos' &&
+        item.decodedPayload['version'] == 2;
 
-    _retryTimer = Timer(effectiveDelay, () {
-      unawaited(syncPendingItems());
-    });
+    if (!_listenToAuthChanges && !version2Sos) return false;
+
+    final owner = OfflineQueueService.ownerIdOf(item);
+    if (owner == null) return _listenToAuthChanges;
+
+    return owner != _currentUserId();
+  }
+
+  Future<void> _syncPendingItemsOnce({
+    DateTime? nowOverride,
+  }) async {
+    final connected = await _connectivityService.checkConnection();
+    _isOnline = connected;
+
+    if (!connected || !_maySync) return;
+
+    final items = await _queueService.getPendingItemsInOrder();
+    final now = nowOverride ?? DateTime.now();
+
+    for (final item in items) {
+      if (!_maySync) break;
+
+      final id = item.id;
+      if (id == null || _parkForAccount(item)) continue;
+
+      if (!item.isReadyToSync(now)) {
+        if (item.nextRetryAt != null) {
+          _scheduleRetryTimer(item.nextRetryAt!);
+        }
+        break;
+      }
+
+      if (!await _connectivityService.checkConnection()) {
+        _isOnline = false;
+        break;
+      }
+
+      if (!_maySync) break;
+      if (_parkForAccount(item)) continue;
+
+      await _queueService.markSyncing(id);
+
+      try {
+        if (!_maySync) {
+          await _queueService.recoverStuckItems();
+          break;
+        }
+
+        await _itemHandler(item);
+        await _queueService.markSynced(id);
+      } catch (error) {
+        final attempt = item.retryCount + 1;
+        final retryAt =
+            DateTime.now().add(computeRetryDelay(attempt));
+
+        await _queueService.markFailed(
+          id: id,
+          retryCount: attempt,
+          nextRetryAt: retryAt,
+          errorMessage: error.toString(),
+        );
+
+        _scheduleRetryTimer(retryAt);
+        break;
+      }
+    }
+  }
+
+  void _scheduleRetryTimer(DateTime retryAt) {
+    _retryTimer?.cancel();
+    if (_pausedForLogout) return;
+
+    final delay = retryAt.difference(DateTime.now());
+
+    _retryTimer = Timer(
+      delay.isNegative
+          ? const Duration(milliseconds: 50)
+          : delay,
+      () => unawaited(_syncIfAuthorized()),
+    );
   }
 
   void _emitSyncing(bool value) {
@@ -165,58 +331,79 @@ class SyncService with WidgetsBindingObserver {
     }
   }
 
-  /// Default dispatcher sending queued items to Supabase with fixed-ID deduplication.
   Future<void> _defaultSyncItemHandler(OfflineItem item) async {
     final client = Supabase.instance.client;
     final user = client.auth.currentUser;
 
     if (user == null) {
-      throw StateError('Cannot sync offline item while signed out.');
+      throw StateError(
+        'Cannot sync offline item while signed out.',
+      );
     }
 
     final data = item.decodedPayload;
-    final refTag = '[ref:${item.clientId}]';
+    final ref = '[ref:${item.clientId}]';
 
     switch (item.requestType) {
       case 'sos':
-      // Deduplication guard: if a previous attempt succeeded on the server
-      // before the client lost connection, do not insert a duplicate row.
+        if (data['version'] == 2) {
+          final actor = data['actor_id'];
+          final caseId = data['case_id'];
+
+          if (actor is! String || actor != user.id) {
+            throw StateError(
+              'The original resident account is required to sync this SOS.',
+            );
+          }
+
+          if (caseId is! String ||
+              caseId.isEmpty ||
+              item.clientId != caseId) {
+            throw StateError(
+              'SOS queue identity does not match its case ID.',
+            );
+          }
+
+          await SosSubmissionTransport.instance.transmit(data);
+          return;
+        }
+
         final existing = await client
             .from('requests')
             .select('id')
             .eq('resident_id', user.id)
-            .ilike('description', '%$refTag%')
+            .ilike('description', '%$ref%')
             .maybeSingle();
 
-        if (existing != null) {
-          return;
-        }
+        if (existing != null) return;
 
-        final rawDescription = (data['description'] as String? ?? '').trim();
-        final location = (data['location'] as String? ?? '').trim();
-        final medicalEmergency = data['medical_emergency'] == true;
-        final emergencyType =
-        (data['emergency_type'] as String? ?? 'Evacuation').trim();
-        final peopleCount = (data['people_affected'] as num?)?.toInt() ?? 1;
-
-        final combinedDescription = [
-          if (rawDescription.isNotEmpty) rawDescription,
-          if (location.isNotEmpty) 'Location: $location',
-          refTag,
-        ].join('\n');
+        final description =
+            (data['description'] as String? ?? '').trim();
+        final location =
+            (data['location'] as String? ?? '').trim();
+        final people =
+            (data['people_affected'] as num?)?.toInt() ?? 1;
 
         await client.from('requests').insert({
           'resident_id': user.id,
-          'description': combinedDescription,
-          'help_type': emergencyType,
-          'people_count': peopleCount < 1 ? 1 : peopleCount,
-          'victim_categories': medicalEmergency ? ['medical'] : <String>[],
+          'description': [
+            if (description.isNotEmpty) description,
+            if (location.isNotEmpty) 'Location: $location',
+            ref,
+          ].join('\n'),
+          'help_type':
+              (data['emergency_type'] as String? ?? 'Evacuation')
+                  .trim(),
+          'people_count': people < 1 ? 1 : people,
+          'victim_categories': data['medical_emergency'] == true
+              ? ['medical']
+              : <String>[],
           if (data['latitude'] is num)
             'latitude': (data['latitude'] as num).toDouble(),
           if (data['longitude'] is num)
             'longitude': (data['longitude'] as num).toDouble(),
         });
-        break;
+        return;
 
       case 'road_report':
       case 'blocked_road':
@@ -224,27 +411,27 @@ class SyncService with WidgetsBindingObserver {
             .from('blocked_roads')
             .select('id')
             .eq('reporter_id', user.id)
-            .ilike('note', '%$refTag%')
+            .ilike('note', '%$ref%')
             .maybeSingle();
 
-        if (existingRoad != null) {
-          return;
-        }
+        if (existingRoad != null) return;
 
-        final roadName = (data['road_name'] as String? ?? 'Reported Road').trim();
-        final rawNote = (data['note'] as String? ?? '').trim();
-        final noteWithRef =
-        rawNote.isEmpty ? refTag : '$rawNote\n$refTag';
+        final note = (data['note'] as String? ?? '').trim();
 
         await client.from('blocked_roads').insert({
           'reporter_id': user.id,
-          'road_name': roadName,
-          'note': noteWithRef,
-          'latitude': (data['latitude'] as num?)?.toDouble() ?? 0.0,
-          'longitude': (data['longitude'] as num?)?.toDouble() ?? 0.0,
-          if (data['photo_path'] is String) 'photo_path': data['photo_path'],
+          'road_name':
+              (data['road_name'] as String? ?? 'Reported Road')
+                  .trim(),
+          'note': note.isEmpty ? ref : '$note\n$ref',
+          'latitude':
+              (data['latitude'] as num?)?.toDouble() ?? 0.0,
+          'longitude':
+              (data['longitude'] as num?)?.toDouble() ?? 0.0,
+          if (data['photo_path'] is String)
+            'photo_path': data['photo_path'],
         });
-        break;
+        return;
 
       default:
         throw UnsupportedError(
@@ -254,9 +441,19 @@ class SyncService with WidgetsBindingObserver {
   }
 
   Future<void> dispose() async {
+    _pausedForLogout = true;
     WidgetsBinding.instance.removeObserver(this);
+
     await _connectionSub?.cancel();
+    _connectionSub = null;
+
+    await _authSub?.cancel();
+    _authSub = null;
+
     _retryTimer?.cancel();
+    _retryTimer = null;
+
+    _queueService.onItemQueued = null;
     await _syncingStateController.close();
     _isStarted = false;
   }

@@ -1,12 +1,22 @@
-import 'package:shared_preferences/shared_preferences.dart';
+﻿import 'package:shared_preferences/shared_preferences.dart';
+
+import 'session_work.dart';
 
 class AuthRoleCache {
   static String _key(String userId) => 'auth_role_$userId';
 
   static Future<void> save(String userId, String role) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_key(userId), role);
+      final generation = SessionWork.generation;
+
+      await SessionWork.write(
+        generation,
+        () async {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(_key(userId), role);
+        },
+        userId: userId,
+      );
     } catch (_) {
       // A cache failure must not block authentication.
     }
@@ -26,7 +36,7 @@ class AuthRoleCache {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_key(userId));
     } catch (_) {
-      // A cache failure must not block sign out.
+      // Shared logout performs its own verified cleanup.
     }
   }
 }

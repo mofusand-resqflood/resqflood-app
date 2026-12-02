@@ -1,70 +1,77 @@
-
-import 'dart:convert';
+﻿import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/announcement.dart';
+import 'session_work.dart';
 
 class AnnouncementService {
   static const _cacheKey = 'cached_latest_announcement';
 
-  /// Streams the latest 3 announcements from Supabase.
   Stream<List<Announcement>> getLatestAnnouncements() {
+    final generation = SessionWork.generation;
+
     return Supabase.instance.client
         .from('announcements')
         .stream(primaryKey: ['id'])
         .order('published_at', ascending: false)
         .limit(3)
         .asyncMap((data) async {
+          if (!SessionWork.allows(generation)) {
+            return <Announcement>[];
+          }
+
           final announcements = data
               .map((json) => Announcement.fromJson(json))
               .toList();
 
-          // Cache the latest announcement for offline use.
-          // Cache failure must not interrupt live announcements.
           if (announcements.isNotEmpty) {
             try {
-              await _cacheLatestAnnouncement(announcements.first);
+              await _cacheLatestAnnouncement(
+                announcements.first,
+                generation,
+              );
             } catch (error) {
               debugPrint('Announcement cache write failed: $error');
             }
           }
 
-          return announcements;
+          return SessionWork.allows(generation)
+              ? announcements
+              : <Announcement>[];
         });
   }
 
-  /// Saves the latest announcement to local storage.
   Future<void> _cacheLatestAnnouncement(
     Announcement announcement,
+    int generation,
   ) async {
-    final prefs = await SharedPreferences.getInstance();
-    final jsonString = jsonEncode(announcement.toJson());
+    await SessionWork.write(generation, () async {
+      final prefs = await SharedPreferences.getInstance();
 
-    final saved = await prefs.setString(_cacheKey, jsonString);
-
-    if (!saved) {
-      throw Exception('Failed to save announcement cache.');
-    }
+      if (!await prefs.setString(
+        _cacheKey,
+        jsonEncode(announcement.toJson()),
+      )) {
+        throw StateError('Failed to save announcement cache.');
+      }
+    });
   }
 
-  /// Retrieves the cached announcement for offline use.
   Future<Announcement?> getCachedAnnouncement() async {
     try {
+      final generation = SessionWork.generation;
       final prefs = await SharedPreferences.getInstance();
-      final jsonString = prefs.getString(_cacheKey);
 
-      if (jsonString == null || jsonString.isEmpty) {
-        return null;
-      }
+      if (!SessionWork.allows(generation)) return null;
+
+      final jsonString = prefs.getString(_cacheKey);
+      if (jsonString == null || jsonString.isEmpty) return null;
 
       final decoded = jsonDecode(jsonString);
-
-      if (decoded is! Map<String, dynamic>) {
-        return null;
-      }
+      if (decoded is! Map<String, dynamic>) return null;
 
       return Announcement.fromJson(decoded);
     } catch (error) {

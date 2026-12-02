@@ -1,10 +1,11 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// Mission lifecycle stages for a first-responder team.
+import 'session_work.dart';
+
 enum ResponderMissionStatus {
   idle('idle'),
   enRoute('en_route'),
@@ -17,38 +18,27 @@ enum ResponderMissionStatus {
 
   final String dbValue;
 
-  String get label {
-    switch (this) {
-      case ResponderMissionStatus.idle:
-        return 'Standby';
-      case ResponderMissionStatus.enRoute:
-        return 'En Route';
-      case ResponderMissionStatus.onScene:
-        return 'On Scene';
-      case ResponderMissionStatus.transporting:
-        return 'Transporting';
-      case ResponderMissionStatus.completed:
-        return 'Completed';
-      case ResponderMissionStatus.offDuty:
-        return 'Off Duty';
-    }
-  }
+  String get label => switch (this) {
+    idle => 'Standby',
+    enRoute => 'En Route',
+    onScene => 'On Scene',
+    transporting => 'Transporting',
+    completed => 'Completed',
+    offDuty => 'Off Duty',
+  };
 
-  /// Active mission states that require 30-second live GPS broadcasting.
   bool get isActiveMission =>
-      this == ResponderMissionStatus.enRoute ||
-          this == ResponderMissionStatus.onScene ||
-          this == ResponderMissionStatus.transporting;
+      this == enRoute ||
+      this == onScene ||
+      this == transporting;
 
-  static ResponderMissionStatus fromDb(String? value) {
-    for (final status in values) {
-      if (status.dbValue == value) return status;
-    }
-    return ResponderMissionStatus.idle;
-  }
+  static ResponderMissionStatus fromDb(String? value) =>
+      values.firstWhere(
+        (status) => status.dbValue == value,
+        orElse: () => idle,
+      );
 }
 
-/// Snapshot of GPS coordinates sent to `public.team_locations`.
 class TeamLocationPayload {
   const TeamLocationPayload({
     required this.teamId,
@@ -80,26 +70,23 @@ class TeamLocationPayload {
   final double? speedMps;
   final DateTime recordedAt;
 
-  Map<String, dynamic> toUpsertMap() {
-    return <String, dynamic>{
-      'team_id': teamId,
-      'station_id': stationId,
-      'responder_id': responderId,
-      'request_id': requestId,
-      'mission_status': missionStatus.dbValue,
-      'is_on_duty': isOnDuty,
-      'is_broadcasting': isBroadcasting,
-      'latitude': latitude,
-      'longitude': longitude,
-      'accuracy_m': accuracyMeters,
-      'heading': heading,
-      'speed_mps': speedMps,
-      'recorded_at': recordedAt.toUtc().toIso8601String(),
-    };
-  }
+  Map<String, dynamic> toUpsertMap() => {
+    'team_id': teamId,
+    'station_id': stationId,
+    'responder_id': responderId,
+    'request_id': requestId,
+    'mission_status': missionStatus.dbValue,
+    'is_on_duty': isOnDuty,
+    'is_broadcasting': isBroadcasting,
+    'latitude': latitude,
+    'longitude': longitude,
+    'accuracy_m': accuracyMeters,
+    'heading': heading,
+    'speed_mps': speedMps,
+    'recorded_at': recordedAt.toUtc().toIso8601String(),
+  };
 }
 
-/// Estimated 30-minute battery & network impact for the 30s broadcast cadence.
 class BroadcastBatteryReport {
   const BroadcastBatteryReport({
     required this.duration,
@@ -113,27 +100,28 @@ class BroadcastBatteryReport {
   final int totalBroadcasts;
   final double estimatedBatteryDrainPercent;
 
-  /// Healthy threshold: < 3.0% battery drain over a 30-minute active mission.
   bool get isWithinBudget => estimatedBatteryDrainPercent < 3.0;
 }
 
 typedef TeamPositionReader = Future<Position?> Function();
-typedef TeamLocationUpsertWriter = Future<void> Function(
-    Map<String, dynamic> row,
-    );
+typedef TeamLocationUpsertWriter =
+    Future<void> Function(Map<String, dynamic> row);
 
-/// Broadcasts a responder team's live GPS to `public.team_locations`
-/// on every mission status update and every 30 seconds while a mission is active.
-/// Automatically stops broadcasting when the mission is Completed or Off Duty.
 class LocationBroadcastService extends ChangeNotifier {
   LocationBroadcastService({
     SupabaseClient? supabaseClient,
-    this._positionReader,
-    this._upsertWriter,
-    this._broadcastInterval = const Duration(seconds: 30),
-  }) : _client = supabaseClient;
+    TeamPositionReader? positionReader,
+    TeamLocationUpsertWriter? upsertWriter,
+    Duration broadcastInterval = const Duration(seconds: 30),
+  }) : _client = supabaseClient,
+       _positionReader = positionReader,
+       _upsertWriter = upsertWriter,
+       _broadcastInterval = broadcastInterval {
+    _instances.add(this);
+  }
 
-  static const Duration defaultBroadcastInterval = Duration(seconds: 30);
+  static const defaultBroadcastInterval = Duration(seconds: 30);
+  static final Set<LocationBroadcastService> _instances = {};
 
   final SupabaseClient? _client;
   final TeamPositionReader? _positionReader;
@@ -141,12 +129,16 @@ class LocationBroadcastService extends ChangeNotifier {
   final Duration _broadcastInterval;
 
   Timer? _periodicTimer;
+  bool _disposed = false;
   bool _isSending = false;
+  int _sessionGeneration = SessionWork.generation;
+  int _revision = 0;
 
   String? _teamId;
   String _stationId = '';
   String? _responderId;
   String? _requestId;
+
   ResponderMissionStatus _status = ResponderMissionStatus.idle;
   bool _isOnDuty = true;
   TeamLocationPayload? _lastBroadcast;
@@ -157,142 +149,19 @@ class LocationBroadcastService extends ChangeNotifier {
   String? get requestId => _requestId;
   ResponderMissionStatus get status => _status;
   bool get isOnDuty => _isOnDuty;
+
   bool get isBroadcasting =>
-      _isOnDuty && _status.isActiveMission && _periodicTimer != null;
+      _isOnDuty &&
+      _status.isActiveMission &&
+      _periodicTimer != null;
+
   TeamLocationPayload? get lastBroadcast => _lastBroadcast;
   String? get lastError => _lastError;
   int get broadcastCount => _broadcastCount;
   Duration get broadcastInterval => _broadcastInterval;
 
-  /// Binds the active responder identity so status updates know which team row
-  /// to upsert into `team_locations`.
-  void configureTeam({
-    required String teamId,
-    String stationId = '',
-    String? responderId,
-  }) {
-    _teamId = teamId.trim();
-    _stationId = stationId.trim();
-    _responderId = responderId ?? _resolveCurrentUserId();
-    notifyListeners();
-  }
-
-  /// Updates the mission status, immediately sends a GPS upsert, and starts
-  /// or stops the 30-second periodic broadcast timer accordingly.
-  Future<TeamLocationPayload?> onMissionStatusUpdated(
-      ResponderMissionStatus nextStatus, {
-        String? requestId,
-        String? teamId,
-        String? stationId,
-        String? responderId,
-      }) async {
-    if (teamId != null && teamId.trim().isNotEmpty) {
-      _teamId = teamId.trim();
-    }
-    if (stationId != null) {
-      _stationId = stationId.trim();
-    }
-    if (responderId != null && responderId.trim().isNotEmpty) {
-      _responderId = responderId.trim();
-    }
-    if (requestId != null) {
-      _requestId = requestId;
-    }
-
-    if (nextStatus == ResponderMissionStatus.offDuty) {
-      _isOnDuty = false;
-      _status = ResponderMissionStatus.offDuty;
-      _stopTimer();
-      final payload = await _sendLocationSnapshot(isBroadcastingFlag: false);
-      notifyListeners();
-      return payload;
-    }
-
-    _status = nextStatus;
-
-    final shouldBroadcast = _isOnDuty && _status.isActiveMission;
-    if (shouldBroadcast) {
-      _startTimerIfNeeded();
-    } else {
-      // Stops broadcasting on Completed or Idle.
-      _stopTimer();
-    }
-
-    final payload = await _sendLocationSnapshot(
-      isBroadcastingFlag: shouldBroadcast,
-    );
-
-    if (_status == ResponderMissionStatus.completed) {
-      _requestId = null;
-    }
-
-    notifyListeners();
-    return payload;
-  }
-
-  /// Toggles responder duty status. Turning Off Duty immediately halts the
-  /// 30-second GPS timer and writes a final `is_broadcasting = false` update.
-  Future<TeamLocationPayload?> setOnDuty(bool onDuty) async {
-    _isOnDuty = onDuty;
-
-    if (!onDuty) {
-      _stopTimer();
-      final payload = await _sendLocationSnapshot(isBroadcastingFlag: false);
-      notifyListeners();
-      return payload;
-    }
-
-    final shouldBroadcast = _status.isActiveMission;
-    if (shouldBroadcast) {
-      _startTimerIfNeeded();
-      final payload = await _sendLocationSnapshot(isBroadcastingFlag: true);
-      notifyListeners();
-      return payload;
-    }
-
-    notifyListeners();
-    return _lastBroadcast;
-  }
-
-  /// Explicitly stops the 30-second timer (e.g., on sign-out or dispose).
-  void stopBroadcasting() {
-    _stopTimer();
-    notifyListeners();
-  }
-
-  /// Calculates expected GPS fix + network upsert battery drain over [duration]
-  /// using balanced `LocationAccuracy.medium` polling every [_broadcastInterval].
-  BroadcastBatteryReport estimate30MinBatteryUsage({
-    Duration duration = const Duration(minutes: 30),
-  }) {
-    final ticks = (duration.inMilliseconds / _broadcastInterval.inMilliseconds)
-        .floor();
-    // Balanced LocationAccuracy.medium + lightweight JSON upsert consumes
-    // ~0.025% battery per 30s wake cycle (~1.5% over 30 minutes / 60 fixes).
-    const drainPerFixPercent = 0.025;
-    final estimatedDrain = double.parse(
-      (ticks * drainPerFixPercent).toStringAsFixed(2),
-    );
-
-    return BroadcastBatteryReport(
-      duration: duration,
-      interval: _broadcastInterval,
-      totalBroadcasts: ticks,
-      estimatedBatteryDrainPercent: estimatedDrain,
-    );
-  }
-
-  void _startTimerIfNeeded() {
-    if (_periodicTimer != null && _periodicTimer!.isActive) return;
-
-    _periodicTimer = Timer.periodic(_broadcastInterval, (_) {
-      if (!_isOnDuty || !_status.isActiveMission) {
-        _stopTimer();
-        notifyListeners();
-        return;
-      }
-      unawaited(_sendLocationSnapshot(isBroadcastingFlag: true));
-    });
+  void _notify() {
+    if (!_disposed) notifyListeners();
   }
 
   void _stopTimer() {
@@ -300,30 +169,191 @@ class LocationBroadcastService extends ChangeNotifier {
     _periodicTimer = null;
   }
 
+  static void stopAllForLogout() {
+    for (final service in _instances.toList()) {
+      service._stopTimer();
+      service._revision++;
+      service._broadcastCount = 0;
+      service._teamId = null;
+      service._responderId = null;
+      service._requestId = null;
+      service._stationId = '';
+      service._lastBroadcast = null;
+      service._lastError = null;
+      service._status = ResponderMissionStatus.offDuty;
+      service._isOnDuty = false;
+      service._notify();
+    }
+  }
+
+  void configureTeam({
+    required String teamId,
+    String stationId = '',
+    String? responderId,
+  }) {
+    _revision++;
+    _sessionGeneration = SessionWork.generation;
+    _teamId = teamId.trim();
+    _stationId = stationId.trim();
+    _responderId = responderId ?? _resolveCurrentUserId();
+    _notify();
+  }
+
+  Future<TeamLocationPayload?> onMissionStatusUpdated(
+    ResponderMissionStatus nextStatus, {
+    String? requestId,
+    String? teamId,
+    String? stationId,
+    String? responderId,
+  }) async {
+    if (teamId != null && teamId.trim().isNotEmpty) {
+      _teamId = teamId.trim();
+    }
+
+    if (stationId != null) _stationId = stationId.trim();
+
+    if (responderId != null && responderId.trim().isNotEmpty) {
+      _responderId = responderId.trim();
+    }
+
+    if (requestId != null) _requestId = requestId;
+    _status = nextStatus;
+
+    if (nextStatus == ResponderMissionStatus.offDuty) {
+      _isOnDuty = false;
+    }
+
+    final broadcast = _isOnDuty && _status.isActiveMission;
+
+    if (broadcast) {
+      _startTimerIfNeeded();
+    } else {
+      _stopTimer();
+    }
+
+    final payload = await _sendLocationSnapshot(
+      isBroadcastingFlag: broadcast,
+    );
+
+    if (_status == ResponderMissionStatus.completed) {
+      _requestId = null;
+    }
+
+    _notify();
+    return payload;
+  }
+
+  Future<TeamLocationPayload?> setOnDuty(bool onDuty) async {
+    _isOnDuty = onDuty;
+    final broadcast = onDuty && _status.isActiveMission;
+
+    if (broadcast) {
+      _startTimerIfNeeded();
+    } else {
+      _stopTimer();
+    }
+
+    if (!onDuty || broadcast) {
+      final payload = await _sendLocationSnapshot(
+        isBroadcastingFlag: broadcast,
+      );
+
+      _notify();
+      return payload;
+    }
+
+    _notify();
+    return _lastBroadcast;
+  }
+
+  void stopBroadcasting() {
+    _stopTimer();
+    _notify();
+  }
+
+  BroadcastBatteryReport estimate30MinBatteryUsage({
+    Duration duration = const Duration(minutes: 30),
+  }) {
+    final ticks =
+        (duration.inMilliseconds /
+                _broadcastInterval.inMilliseconds)
+            .floor();
+
+    return BroadcastBatteryReport(
+      duration: duration,
+      interval: _broadcastInterval,
+      totalBroadcasts: ticks,
+      estimatedBatteryDrainPercent: double.parse(
+        (ticks * 0.025).toStringAsFixed(2),
+      ),
+    );
+  }
+
+  void _startTimerIfNeeded() {
+    if (_disposed || _periodicTimer?.isActive == true) return;
+
+    _periodicTimer = Timer.periodic(_broadcastInterval, (_) {
+      if (!_isOnDuty ||
+          !_status.isActiveMission ||
+          !SessionWork.allows(
+            _sessionGeneration,
+            userId: _resolveResponderId(),
+          )) {
+        _stopTimer();
+        _notify();
+        return;
+      }
+
+      unawaited(
+        _sendLocationSnapshot(isBroadcastingFlag: true),
+      );
+    });
+  }
+
   Future<TeamLocationPayload?> _sendLocationSnapshot({
     required bool isBroadcastingFlag,
   }) async {
+    if (_disposed) return null;
     if (_isSending) return _lastBroadcast;
 
-    final effectiveTeamId = _resolveTeamId();
-    final effectiveResponderId = _resolveResponderId();
-    if (effectiveTeamId == null || effectiveResponderId == null) {
+    final generation = _sessionGeneration;
+    final revision = _revision;
+    final team = _resolveTeamId();
+    final responder = _resolveResponderId();
+
+    bool current() =>
+        !_disposed &&
+        revision == _revision &&
+        SessionWork.allows(
+          generation,
+          userId: responder,
+        );
+
+    if (!current()) {
+      _stopTimer();
+      return null;
+    }
+
+    if (team == null || responder == null) {
       _lastError = 'Missing responder team identity for GPS broadcast.';
       return null;
     }
 
     _isSending = true;
+
     try {
       final position = await _readCurrentPosition();
+      if (!current()) return null;
+
       if (position == null) {
         _lastError = 'Current GPS coordinates unavailable.';
         return null;
       }
 
       final payload = TeamLocationPayload(
-        teamId: effectiveTeamId,
+        teamId: team,
         stationId: _stationId,
-        responderId: effectiveResponderId,
+        responderId: responder,
         requestId: _requestId,
         missionStatus: _status,
         isOnDuty: _isOnDuty,
@@ -336,16 +366,25 @@ class LocationBroadcastService extends ChangeNotifier {
         recordedAt: position.timestamp,
       );
 
-      await _writeUpsert(payload.toUpsertMap());
+      final written = await SessionWork.write(
+        generation,
+        () => _writeUpsert(payload.toUpsertMap()),
+        userId: responder,
+      );
+
+      if (!written || !current()) return null;
 
       _lastBroadcast = payload;
       _lastError = null;
       _broadcastCount++;
-      notifyListeners();
+      _notify();
+
       return payload;
     } catch (error) {
+      if (!current()) return null;
+
       _lastError = error.toString();
-      notifyListeners();
+      _notify();
       return null;
     } finally {
       _isSending = false;
@@ -353,24 +392,21 @@ class LocationBroadcastService extends ChangeNotifier {
   }
 
   Future<Position?> _readCurrentPosition() async {
-    if (_positionReader != null) {
-      return _positionReader();
-    }
+    if (_positionReader != null) return _positionReader();
 
-    final servicesEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!servicesEnabled) return null;
+    if (!await Geolocator.isLocationServiceEnabled()) return null;
 
     var permission = await Geolocator.checkPermission();
+
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
     }
+
     if (permission != LocationPermission.whileInUse &&
         permission != LocationPermission.always) {
       return null;
     }
 
-    // Balanced medium accuracy keeps 30-minute continuous mission tracking
-    // well below 2% battery drain while maintaining street-level precision.
     return Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.medium,
@@ -386,16 +422,17 @@ class LocationBroadcastService extends ChangeNotifier {
       return;
     }
 
-    final client = _client ?? Supabase.instance.client;
-    await client.from('team_locations').upsert(row, onConflict: 'team_id');
+    await (_client ?? Supabase.instance.client)
+        .from('team_locations')
+        .upsert(row, onConflict: 'team_id');
   }
 
   String? _resolveCurrentUserId() {
-    if (_client != null) {
-      return _client.auth.currentUser?.id;
-    }
     try {
-      return Supabase.instance.client.auth.currentUser?.id;
+      return (_client ?? Supabase.instance.client)
+          .auth
+          .currentUser
+          ?.id;
     } catch (_) {
       return null;
     }
@@ -403,20 +440,23 @@ class LocationBroadcastService extends ChangeNotifier {
 
   String? _resolveResponderId() {
     final id = _responderId ?? _resolveCurrentUserId();
-    if (id == null || id.trim().isEmpty) return null;
-    return id.trim();
+    return id == null || id.trim().isEmpty ? null : id.trim();
   }
 
   String? _resolveTeamId() {
-    if (_teamId != null && _teamId!.isNotEmpty) return _teamId;
-    final responderId = _resolveResponderId();
-    if (responderId == null) return null;
-    return 'TEAM-$responderId';
+    if (_teamId?.isNotEmpty == true) return _teamId;
+
+    final id = _resolveResponderId();
+    return id == null ? null : 'TEAM-$id';
   }
 
   @override
   void dispose() {
+    _disposed = true;
+    _instances.remove(this);
     _stopTimer();
+    _lastBroadcast = null;
+    _lastError = null;
     super.dispose();
   }
 }

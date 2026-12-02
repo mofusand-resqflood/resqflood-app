@@ -1,5 +1,7 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/offline_item.dart';
 import 'local_database.dart';
@@ -9,9 +11,47 @@ typedef QueueItemAddedCallback = Future<void> Function();
 class OfflineQueueService {
   OfflineQueueService._();
 
-  static final OfflineQueueService instance = OfflineQueueService._();
+  static final OfflineQueueService instance =
+      OfflineQueueService._();
 
   final LocalDatabase _database = LocalDatabase.instance;
+
+  static String? ownerIdOf(OfflineItem item) {
+    final data = item.decodedPayload;
+
+    final owner =
+        item.requestType == 'sos' && data['version'] == 2
+            ? data['actor_id']
+            : data['_rqf_owner_id'];
+
+    return owner is String && owner.trim().isNotEmpty
+        ? owner
+        : null;
+  }
+
+  String _bindCurrentOwner(String requestType, String payload) {
+    try {
+      final data = jsonDecode(payload);
+
+      if (data is! Map<String, dynamic> ||
+          (requestType == 'sos' && data['version'] == 2) ||
+          data.containsKey('_rqf_owner_id')) {
+        return payload;
+      }
+
+      final userId = Supabase.instance.client.auth.currentUser?.id;
+      if (userId == null) return payload;
+
+      return jsonEncode({
+        ...data,
+        '_rqf_owner_id': userId,
+      });
+    } catch (_) {
+      // Preserve the entry even without auth/valid JSON. Production sync
+      // parks unknown-owner entries rather than assigning another user.
+      return payload;
+    }
+  }
 
   final StreamController<int> _queueCountController =
       StreamController<int>.broadcast();
@@ -19,24 +59,21 @@ class OfflineQueueService {
   final StreamController<List<OfflineItem>> _itemsController =
       StreamController<List<OfflineItem>>.broadcast();
 
-  /// Optional hook registered by SyncService to flush immediately when online.
   QueueItemAddedCallback? onItemQueued;
 
-  Stream<int> get queueCountStream => _queueCountController.stream;
+  Stream<int> get queueCountStream =>
+      _queueCountController.stream;
 
-  Stream<List<OfflineItem>> get itemsStream => _itemsController.stream;
+  Stream<List<OfflineItem>> get itemsStream =>
+      _itemsController.stream;
 
-  Future<int> getQueuedCount() async {
-    return _database.getQueuedCount();
-  }
+  Future<int> getQueuedCount() => _database.getQueuedCount();
 
-  Future<List<OfflineItem>> getPendingItemsInOrder() async {
-    return _database.getPendingItemsInOrder();
-  }
+  Future<List<OfflineItem>> getPendingItemsInOrder() =>
+      _database.getPendingItemsInOrder();
 
-  Future<List<OfflineItem>> getAllItems() async {
-    return _database.getAllItems();
-  }
+  Future<List<OfflineItem>> getAllItems() =>
+      _database.getAllItems();
 
   Future<void> refreshQueueCount() async {
     final count = await getQueuedCount();
@@ -51,7 +88,14 @@ class OfflineQueueService {
     }
   }
 
-  /// String-based API used by SyncService and existing app services.
+  Future<void> _refreshQueueCountSafely() async {
+    try {
+      await refreshQueueCount();
+    } catch (_) {
+      // Persisted queue state remains authoritative.
+    }
+  }
+
   Future<int> addToQueue({
     required String requestType,
     required String payload,
@@ -60,21 +104,36 @@ class OfflineQueueService {
   }) async {
     final id = await _database.addToQueue(
       requestType: requestType,
-      payload: payload,
+      payload: _bindCurrentOwner(requestType, payload),
       clientId: clientId,
       createdAt: createdAt,
     );
 
-    await refreshQueueCount();
+    try {
+      await _refreshQueueCountSafely();
+    } catch (_) {}
 
-    if (id > 0 && onItemQueued != null) {
-      unawaited(onItemQueued!());
+    if (id > 0) {
+      final callback = onItemQueued;
+
+      if (callback != null) {
+        unawaited(_notifyItemQueued(callback));
+      }
     }
 
     return id;
   }
 
-  /// Adds a structured SOS, update, or road report to the local queue.
+  Future<void> _notifyItemQueued(
+    QueueItemAddedCallback callback,
+  ) async {
+    try {
+      await callback();
+    } catch (_) {
+      // The item remains saved for the next sync pass.
+    }
+  }
+
   Future<OfflineItem> add({
     required OfflineItemType type,
     required Map<String, dynamic> payload,
@@ -94,46 +153,41 @@ class OfflineQueueService {
     return items.firstWhere((item) => item.id == id);
   }
 
-  Future<OfflineItem> queueSos(Map<String, dynamic> payload) {
-    return add(type: OfflineItemType.sos, payload: payload);
-  }
+  Future<OfflineItem> queueSos(Map<String, dynamic> payload) =>
+      add(type: OfflineItemType.sos, payload: payload);
 
-  Future<OfflineItem> queueQuickUpdate(Map<String, dynamic> payload) {
-    return add(type: OfflineItemType.update, payload: payload);
-  }
+  Future<OfflineItem> queueQuickUpdate(
+    Map<String, dynamic> payload,
+  ) => add(type: OfflineItemType.update, payload: payload);
 
-  Future<OfflineItem> queueRoadReport(Map<String, dynamic> payload) {
-    return add(type: OfflineItemType.roadReport, payload: payload);
-  }
+  Future<OfflineItem> queueRoadReport(
+    Map<String, dynamic> payload,
+  ) => add(type: OfflineItemType.roadReport, payload: payload);
 
-  /// Lists queued items, optionally filtered by type or status.
   Future<List<OfflineItem>> list({
     OfflineItemType? type,
     String? status = 'pending',
-  }) {
-    return _database.getOfflineItems(type: type, status: status);
-  }
+  }) => _database.getOfflineItems(type: type, status: status);
 
-  /// Removes an item from the local queue, unless it is currently syncing.
   Future<bool> remove(int id) async {
     final deletedRows = await _database.deleteOfflineItem(id);
-    await refreshQueueCount();
+    await _refreshQueueCountSafely();
     return deletedRows > 0;
   }
 
   Future<void> recoverStuckItems() async {
     await _database.recoverStuckSyncingItems();
-    await refreshQueueCount();
+    await _refreshQueueCountSafely();
   }
 
   Future<void> markSyncing(int id) async {
     await _database.markSyncing(id);
-    await refreshQueueCount();
+    await _refreshQueueCountSafely();
   }
 
   Future<void> markSynced(int id) async {
     await _database.markSynced(id);
-    await refreshQueueCount();
+    await _refreshQueueCountSafely();
   }
 
   Future<void> markFailed({
@@ -149,7 +203,7 @@ class OfflineQueueService {
       errorMessage: errorMessage,
     );
 
-    await refreshQueueCount();
+    await _refreshQueueCountSafely();
   }
 
   Future<void> dispose() async {

@@ -16,6 +16,7 @@ The **Resident** role is implemented first. The **Responder** and **Shelter Mana
 lib/
   core/                    Shared app setup, authentication gate, routes, theme
   features/
+    auth/                  Shared role selection
     resident/
       auth/                Resident registration and sign-in
       chatbot/             Emergency topics and chatbot
@@ -25,6 +26,28 @@ lib/
       profile/             Resident profile and settings
       sos/                 Emergency request form
       tracking/            Active rescue request tracking
+    responder/
+      auth/                Tactical login and biometric unlock
+      home/                Command center and mission widgets
+      maps/                Tactical maps and road reports
+      offline/             Sector map packs
+      reports/             Operational reports and shift briefings
+      requests/            Rescue requests, cases, and assignment widgets
+      shell/               Shared responder header and profile widgets
+      teams/               Teams and equipment
+      responder_shell.dart Responder entry shell
+    shelter/
+      auth/                Manager phone login and approval status
+      chat/                Channels, messages, and summaries
+      checkin/             QR/manual household check-in
+      deliver/             Deliveries and proof of delivery
+      home/                Manager dashboard
+      needs/               Area needs and filters
+      occupancy/           Capacity, arrivals, and forecasts
+      pledge/              Aid pledges
+      profile/             Organisation profile and capabilities
+      stock/               Inventory and forecasts
+      shelter_shell.dart   Shelter manager entry shell
   l10n/                    Source and generated localization files
   models/                  Data models shared by features
   services/                Backend, device, and application services
@@ -40,7 +63,21 @@ supabase/
 
 test/
   resident/                Resident feature tests
+  responder/               Backlog-aligned responder tests and scaffolds
+  shelter/                 Backlog-aligned shelter tests and scaffolds
+  features/                Existing responder and shelter feature tests
+
+docs/
+  source-files.csv          Inventory from all three backlog Source Files tables
+  source-files.md           Canonical path mappings and scaffold guidance
+
+tools/
+  check_source_files.py     Optional, dependency-free source-path audit
 ```
+
+The tree describes file ownership, not feature completion; some files remain
+explicit placeholders. See the [Source Files inventory and scaffolding rules](docs/source-files.md)
+for all 261 unique backlog paths, renamed migrations, and validation commands.
 
 Keep feature-specific widgets inside their respective feature folders. For example:
 
@@ -53,10 +90,14 @@ Place a widget in `lib/widgets/` only when it is shared across multiple features
 - Name Dart files and folders using `snake_case`, such as `sos_form_screen.dart`.
 - Name classes and enums using `UpperCamelCase`, such as `ResidentProfile`.
 - Name variables, methods, and route constants using `lowerCamelCase`, such as `signIn` and `activeRequest`.
-- Group resident code by feature. Keep each feature's screens and feature-specific widgets together.
-- Put shared app setup in `lib/core/`, shared data models in `lib/models/`, and application services in `lib/services/`.
-- Add tests under `test/resident/` and name them according to the behavior they cover, such as `phone_validation_test.dart`.
-- Register named navigation routes in `lib/core/app_routes.dart` using `AppRoutes` constants.
+- Group role-specific code under `lib/features/resident/`, `lib/features/responder/`, or `lib/features/shelter/`. Keep each feature's screens and feature-specific `widgets/` together.
+- Keep responder shell-wide widgets in `lib/features/responder/shell/`; keep each role's entry shell at the root of its feature folder.
+- Put shared app setup in `lib/core/`, shared data models in `lib/models/`, and application services in `lib/services/`. Do not duplicate shared services in role folders.
+- Reuse the app theme and shared connectivity, location, and offline infrastructure where appropriate. A placeholder file is not a working service.
+- Add backlog-aligned tests under `test/resident/`, `test/responder/`, or `test/shelter/` and name them according to the behavior they cover. Preserve existing tests under `test/features/`; do not move or duplicate them just to match this tree.
+- Register agreed screen-level named navigation routes in `lib/core/app_routes.dart` using `AppRoutes` constants. Feature widgets and bottom sheets do not each require a named route.
+- Keep unimplemented test scaffolds explicitly skipped until they contain real assertions. Do not use always-passing tests as feature-completion evidence.
+- Use the canonical migration paths in `docs/source-files.csv`; do not recreate older PDF migration filenames or renumber shared migrations.
 
 ## Requirements
 
