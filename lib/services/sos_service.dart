@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -120,6 +120,7 @@ class SosService {
   final SosQueueAdd _addToQueue;
   final SosQueueRead _getAllItems;
   final SosSyncPending _syncPendingItems;
+
   PreparedSos prepare(
     SosRequest request, {
     double? latitude,
@@ -273,6 +274,7 @@ class SosService {
     prepared.localQueueId = existing.id;
     return existing;
   }
+
   Future<OfflineItem?> _readQueuedItem(PreparedSos prepared) async {
     try {
       final items = await _getAllItems();
@@ -322,6 +324,54 @@ class SosService {
     // Pending, syncing, failed, or an unreadable queue status must not
     // be represented as a confirmed server receipt.
     return SosSubmissionResult(id: prepared.id, isQueued: true);
+  }
+
+  /// Closes the resident's active request and releases its assignment.
+  ///
+  /// Returns a one-time-use shelter pass token when [arrivedAtPps] is true.
+  Future<String?> closeActiveRequest({
+    required String requestId,
+    required bool arrivedAtPps,
+  }) async {
+    final actor = _currentUserId();
+
+    if (actor == null) {
+      throw StateError('Sign in before closing your rescue request.');
+    }
+
+    if (requestId.trim().isEmpty) {
+      throw ArgumentError('A valid request ID is required.');
+    }
+
+    final response = await Supabase.instance.client.rpc(
+      'resident_close_request',
+      params: {
+        'p_request_id': requestId,
+        'p_destination': arrivedAtPps ? 'pps' : 'home',
+      },
+    );
+
+    if (response is! Map) {
+      throw StateError('The server returned an invalid closure response.');
+    }
+
+    final expectedStatus = arrivedAtPps ? 'closed' : 'cancelled';
+
+    if (response['status'] != expectedStatus) {
+      throw StateError('The server did not confirm the request closure.');
+    }
+
+    if (!arrivedAtPps) {
+      return null;
+    }
+
+    final token = response['pass_token']?.toString();
+
+    if (token == null || token.isEmpty) {
+      throw StateError('The shelter pass could not be created.');
+    }
+
+    return token;
   }
 
   /// Compatibility for existing callers.
