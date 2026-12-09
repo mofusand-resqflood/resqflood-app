@@ -108,12 +108,10 @@ class _RequestsScreenState extends State<RequestsScreen> {
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: priorityColor.withOpacity(0.3), width: 1),
-      ),
+        side: BorderSide(color: priorityColor.withValues(alpha: 0.3), width: 1),      ),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: () {
-          // --- RQF-365: Trigger Assign Sheet ---
           if (rescueCase.assignedTeamId != null) {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Case is already assigned.')));
             return;
@@ -137,7 +135,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
                 children: [
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(color: priorityColor.withOpacity(0.1), borderRadius: BorderRadius.circular(4)),
+                    decoration: BoxDecoration(color: priorityColor.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(4)),
                     child: Text(priorityLabel, style: TextStyle(color: priorityColor, fontWeight: FontWeight.bold, fontSize: 12)),
                   ),
                   Text(rescueCase.caseRef, style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
