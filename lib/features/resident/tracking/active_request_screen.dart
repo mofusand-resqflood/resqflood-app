@@ -3,10 +3,9 @@ import 'package:flutter/material.dart';
 
 import '../../../models/sos_request.dart';
 import '../../../services/case_update_service.dart';
-import '../../../services/team_location_service.dart';
 import '../../../services/tracking_service.dart';
-import 'widgets/active_request_map.dart';
 import 'widgets/i_am_safe_sheet.dart';
+import 'widgets/live_eta_map.dart';
 import 'widgets/quick_update_buttons.dart';
 import 'widgets/request_progress_stepper.dart';
 import 'widgets/safety_guidance_card.dart';
@@ -25,19 +24,20 @@ class ActiveRequestScreen extends StatefulWidget {
 }
 
 class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
+  late final TrackingService _trackingService;
   late final Stream<SosRequest?> _requestStream;
 
   String? _updatesRequestId;
   Stream<Map<String, DateTime>>? _updatesStream;
 
   String? _teamLocationRequestId;
-  Stream<TeamLocationSnapshot?>? _teamLocationStream;
+  Stream<TeamLocationUpdate>? _teamLocationStream;
 
   @override
   void initState() {
     super.initState();
-    _requestStream = (widget.trackingService ?? TrackingService.instance)
-        .watchActiveRequest();
+    _trackingService = widget.trackingService ?? TrackingService.instance;
+    _requestStream = _trackingService.watchActiveRequest();
   }
 
   Stream<Map<String, DateTime>> _watchUpdates(String requestId) {
@@ -51,11 +51,11 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
     return _updatesStream!;
   }
 
-  Stream<TeamLocationSnapshot?> _watchTeamLocation(String requestId) {
+  // RQF-315: Team location for the live ETA map (Supabase Realtime).
+  Stream<TeamLocationUpdate> _watchTeamLocation(String requestId) {
     if (_teamLocationRequestId != requestId || _teamLocationStream == null) {
       _teamLocationRequestId = requestId;
-      _teamLocationStream = TeamLocationService.instance
-          .watchResponderLocation(requestId);
+      _teamLocationStream = _trackingService.watchTeamLocation(requestId);
     }
 
     return _teamLocationStream!;
@@ -210,9 +210,9 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
 
               const SizedBox(height: 20),
 
-              // Live map showing resident and response team.
+              // RQF-315: Live ETA map showing resident, team and ETA.
               const Text(
-                'LIVE LOCATION',
+                'LIVE ETA MAP',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.bold,
@@ -221,21 +221,20 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
               ),
               const SizedBox(height: 10),
 
-              StreamBuilder<TeamLocationSnapshot?>(
+              StreamBuilder<TeamLocationUpdate>(
                 stream: _watchTeamLocation(request.id!),
                 builder: (context, teamSnapshot) {
+                  final teamUpdate = teamSnapshot.data;
+
                   return Card(
                     clipBehavior: Clip.antiAlias,
                     child: Padding(
                       padding: const EdgeInsets.all(12),
-                      child: ActiveRequestMap(
-                        residentLatitude: request.latitude,
-                        residentLongitude: request.longitude,
-                        responderLocation: teamSnapshot.data,
-                        isResponderLoading:
-                        teamSnapshot.connectionState ==
-                            ConnectionState.waiting,
-                        responderError: teamSnapshot.hasError,
+                      child: LiveEtaMap(
+                        request: request,
+                        teamLocation: teamUpdate?.location,
+                        teamIsLive: teamUpdate?.isLive ?? true,
+                        isTeamLoading: teamUpdate == null,
                       ),
                     ),
                   );
