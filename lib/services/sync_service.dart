@@ -433,6 +433,46 @@ class SyncService with WidgetsBindingObserver {
         });
         return;
 
+      case 'update':
+        // RQF-318: quick update saved while offline.
+        final requestId = (data['request_id'] as String? ?? '').trim();
+        final updateNote = (data['note'] as String? ?? '').trim();
+
+        if (requestId.isEmpty || updateNote.isEmpty) {
+          throw StateError(
+            'Queued update is missing its request ID or note.',
+          );
+        }
+
+        final existingUpdate = await client
+            .from('case_updates')
+            .select('id')
+            .eq('request_id', requestId)
+            .eq('author_id', user.id)
+            .ilike('note', '%$ref%')
+            .limit(1)
+            .maybeSingle();
+
+        if (existingUpdate != null) return;
+
+        try {
+          await client.from('case_updates').insert({
+            'request_id': requestId,
+            'status': null,
+            'note': updateNote.contains(ref)
+                ? updateNote
+                : '$updateNote\n$ref',
+          });
+        } on PostgrestException catch (error) {
+          // 42501 = row-level security refused the insert, which means the
+          // request is no longer active (rescued, closed or cancelled).
+          // Retrying can never succeed, so drop this update instead of
+          // blocking every item queued after it.
+          if (error.code == '42501') return;
+          rethrow;
+        }
+        return;
+
       default:
         throw UnsupportedError(
           'Unsupported offline request type: ${item.requestType}',
