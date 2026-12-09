@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../services/location_broadcast_service.dart';
 import '../shell/profile_sheet.dart';
-import 'widgets/mission_status_buttons.dart';
+import 'widgets/current_mission_card.dart';
 
 class CommandCenterScreen extends StatefulWidget {
   const CommandCenterScreen({
@@ -81,7 +81,7 @@ class _CommandCenterScreenState extends State<CommandCenterScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          MissionStatusButtons(
+          CurrentMissionCard(
             broadcastService: _broadcastService,
             requestId: widget.activeRequestId,
           ),
