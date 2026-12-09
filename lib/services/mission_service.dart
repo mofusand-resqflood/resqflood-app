@@ -1,7 +1,421 @@
 // ResQFlood | First Responder | Home
+//
+// RQF-362: Mission status updates.
+// Moves the responder's current mission through
+// En Route -> On Scene -> Transporting to PPS -> Completed (in order only),
+// writes the new status to `requests` (which the resident tracking screen
+// already watches) and adds a timestamped row to `case_updates`.
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// Scaffold only: Mission status updates.
-///
-/// TODO: Implement this type in its assigned feature story.
-/// This abstract placeholder has no fields, persistence, or working API.
-abstract class MissionService {}
+import 'location_broadcast_service.dart';
+
+/// The four mission steps a first responder can tap, in the only allowed
+/// order.
+enum MissionStep {
+  enRoute,
+  onScene,
+  transporting,
+  completed;
+
+  /// Text on the responder's button.
+  String get label => switch (this) {
+    enRoute => 'En Route',
+    onScene => 'On Scene',
+    transporting => 'Transporting to PPS',
+    completed => 'Completed',
+  };
+
+  /// Value saved in `requests.status` and `case_updates.status`.
+  /// These are the values the resident tracking screen already understands
+  /// (see SosRequest.statusLabel).
+  String get requestStatus => switch (this) {
+    enRoute => 'on_the_way',
+    onScene => 'on_scene',
+    transporting => 'transporting',
+    completed => 'rescued',
+  };
+
+  /// The resident tracking step shown on the resident's Active Request
+  /// screen for this mission step. Must match SosRequest.statusLabel.
+  String get residentStepLabel => switch (this) {
+    enRoute => 'Team on the way',
+    onScene => 'Team at your location',
+    transporting => 'Transport in progress',
+    completed => 'Rescue completed',
+  };
+
+  /// Matching status for the RQF-363 team GPS broadcast.
+  ResponderMissionStatus get broadcastStatus => switch (this) {
+    enRoute => ResponderMissionStatus.enRoute,
+    onScene => ResponderMissionStatus.onScene,
+    transporting => ResponderMissionStatus.transporting,
+    completed => ResponderMissionStatus.completed,
+  };
+
+  /// Request statuses this step is allowed to start from.
+  /// This is what enforces the order.
+  Set<String> get allowedFromStatuses => switch (this) {
+    enRoute => const {'pending', 'acknowledged', 'assigned'},
+    onScene => const {'on_the_way'},
+    transporting => const {'on_scene'},
+    completed => const {'transporting'},
+  };
+
+  /// True when this step needs a confirm dialog before it is saved.
+  bool get needsConfirmation => this == completed;
+}
+
+/// Order rules shared by the service and the buttons.
+class MissionStatusFlow {
+  const MissionStatusFlow._();
+
+  /// Request statuses that still count as an open mission.
+  static const Set<String> openStatuses = {
+    'pending',
+    'acknowledged',
+    'assigned',
+    'on_the_way',
+    'on_scene',
+    'transporting',
+  };
+
+  /// The next step the responder may tap, or null when the mission is
+  /// finished, cancelled, or the status is unknown.
+  static MissionStep? nextStep(String? requestStatus) {
+    for (final step in MissionStep.values) {
+      if (step.allowedFromStatuses.contains(requestStatus)) return step;
+    }
+    return null;
+  }
+
+  /// The last step already reached, or null if the team has not left yet.
+  static MissionStep? reachedStep(String? requestStatus) {
+    for (final step in MissionStep.values.reversed) {
+      if (step.requestStatus == requestStatus) return step;
+    }
+    return null;
+  }
+
+  /// True only when [step] is exactly the next step after [requestStatus].
+  static bool canMoveTo(String? requestStatus, MissionStep step) =>
+      nextStep(requestStatus) == step;
+}
+
+/// The responder's current mission, read from `requests`.
+class CurrentMission {
+  const CurrentMission({
+    required this.requestId,
+    required this.status,
+    this.address,
+    this.latitude,
+    this.longitude,
+    this.etaMinutes,
+    this.updatedAt,
+  });
+
+  final String requestId;
+  final String status;
+
+  /// Text address. `requests` has no address column yet, so this is
+  /// normally null and the card shows the GPS point instead.
+  final String? address;
+  final double? latitude;
+  final double? longitude;
+  final int? etaMinutes;
+  final DateTime? updatedAt;
+
+  /// Short case ID for the card, for example "#3F2A9C1D".
+  /// `requests` has no case reference column, so the first 8 characters
+  /// of the UUID are used.
+  String get caseId {
+    final compact = requestId.replaceAll('-', '').toUpperCase();
+    return '#${compact.length > 8 ? compact.substring(0, 8) : compact}';
+  }
+
+  String get addressLabel {
+    final text = address?.trim();
+    if (text != null && text.isNotEmpty) return text;
+    if (latitude != null && longitude != null) {
+      return 'GPS ${latitude!.toStringAsFixed(5)}, '
+          '${longitude!.toStringAsFixed(5)}';
+    }
+    return 'Location not available';
+  }
+
+  String get etaLabel {
+    final eta = etaMinutes;
+    if (eta == null) return 'Not set';
+    if (eta <= 1) return 'About 1 min';
+    return 'About $eta min';
+  }
+
+  CurrentMission copyWith({String? status, DateTime? updatedAt}) {
+    return CurrentMission(
+      requestId: requestId,
+      status: status ?? this.status,
+      address: address,
+      latitude: latitude,
+      longitude: longitude,
+      etaMinutes: etaMinutes,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  factory CurrentMission.fromRow(Map<String, dynamic> row) {
+    double? toDouble(dynamic value) =>
+        value is num ? value.toDouble() : double.tryParse('${value ?? ''}');
+
+    int? toInt(dynamic value) =>
+        value is int ? value : int.tryParse('${value ?? ''}');
+
+    DateTime? toDate(dynamic value) =>
+        value == null ? null : DateTime.tryParse(value.toString());
+
+    return CurrentMission(
+      requestId: row['id'].toString(),
+      status: (row['status'] ?? 'pending').toString(),
+      address: row['address']?.toString(),
+      latitude: toDouble(row['latitude']),
+      longitude: toDouble(row['longitude']),
+      etaMinutes: toInt(row['last_known_eta_minutes']),
+      updatedAt: toDate(row['updated_at']),
+    );
+  }
+}
+
+/// Result of one saved status change.
+class MissionStatusUpdate {
+  const MissionStatusUpdate({
+    required this.requestId,
+    required this.step,
+    required this.previousStatus,
+    required this.timestamp,
+    required this.historySaved,
+  });
+
+  final String requestId;
+  final MissionStep step;
+  final String previousStatus;
+
+  /// Server time of the change (case_updates.created_at, or
+  /// requests.updated_at if the history row could not be saved).
+  final DateTime timestamp;
+
+  /// False when `requests` was updated but the `case_updates` row failed.
+  final bool historySaved;
+}
+
+/// Thrown when a step is tapped out of order, or another device already
+/// changed the status.
+class MissionStatusOrderException implements Exception {
+  const MissionStatusOrderException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Database calls used by [MissionService]. Tests replace this with a fake.
+abstract class MissionStatusBackend {
+  Future<Map<String, dynamic>?> fetchCurrentMission({String? requestId});
+
+  /// Reads the request's current status, or null if it is not visible.
+  Future<String?> fetchStatus(String requestId);
+
+  /// Updates `requests.status` only if the current status is one of
+  /// [fromStatuses]. Returns the updated row (id, status, updated_at), or
+  /// null when no row matched.
+  Future<Map<String, dynamic>?> updateRequestStatus({
+    required String requestId,
+    required String toStatus,
+    required Set<String> fromStatuses,
+  });
+
+  /// Inserts one `case_updates` row. Returns the row (id, created_at).
+  Future<Map<String, dynamic>> insertCaseUpdate({
+    required String requestId,
+    required String status,
+    required String note,
+  });
+}
+
+class SupabaseMissionStatusBackend implements MissionStatusBackend {
+  SupabaseMissionStatusBackend([SupabaseClient? client]) : _client = client;
+
+  final SupabaseClient? _client;
+
+  SupabaseClient get _db => _client ?? Supabase.instance.client;
+
+  static const _missionColumns =
+      'id, status, latitude, longitude, last_known_eta_minutes, updated_at';
+
+  @override
+  Future<Map<String, dynamic>?> fetchCurrentMission({
+    String? requestId,
+  }) async {
+    final userId = _db.auth.currentUser?.id;
+    if (userId == null) return null;
+
+    if (requestId != null && requestId.isNotEmpty) {
+      return _db
+          .from('requests')
+          .select(_missionColumns)
+          .eq('id', requestId)
+          .inFilter('status', MissionStatusFlow.openStatuses.toList())
+          .maybeSingle();
+    }
+
+    final member = await _db
+        .from('members')
+        .select('team_id')
+        .eq('id', userId)
+        .maybeSingle();
+    final teamId = member?['team_id']?.toString();
+
+    final assignedTo = teamId == null || teamId.isEmpty
+        ? 'assigned_responder_id.eq.$userId'
+        : 'assigned_responder_id.eq.$userId,assigned_team.eq."$teamId"';
+
+    return _db
+        .from('requests')
+        .select(_missionColumns)
+        .or(assignedTo)
+        .inFilter('status', MissionStatusFlow.openStatuses.toList())
+        .order('updated_at', ascending: false)
+        .limit(1)
+        .maybeSingle();
+  }
+
+  @override
+  Future<String?> fetchStatus(String requestId) async {
+    final row = await _db
+        .from('requests')
+        .select('status')
+        .eq('id', requestId)
+        .maybeSingle();
+    return row?['status']?.toString();
+  }
+
+  @override
+  Future<Map<String, dynamic>?> updateRequestStatus({
+    required String requestId,
+    required String toStatus,
+    required Set<String> fromStatuses,
+  }) {
+    return _db
+        .from('requests')
+        .update({'status': toStatus})
+        .eq('id', requestId)
+        .inFilter('status', fromStatuses.toList())
+        .select('id, status, updated_at')
+        .maybeSingle();
+  }
+
+  @override
+  Future<Map<String, dynamic>> insertCaseUpdate({
+    required String requestId,
+    required String status,
+    required String note,
+  }) {
+    // author_id and created_at use the database defaults
+    // (auth.uid() and now()), so the timestamp is server time.
+    return _db
+        .from('case_updates')
+        .insert({'request_id': requestId, 'status': status, 'note': note})
+        .select('id, created_at')
+        .single();
+  }
+}
+
+class MissionService {
+  MissionService({MissionStatusBackend? backend})
+    : _backend = backend ?? SupabaseMissionStatusBackend();
+
+  final MissionStatusBackend _backend;
+
+  /// The open mission assigned to this responder or their team, or null.
+  /// Pass [requestId] to load one specific mission.
+  Future<CurrentMission?> fetchCurrentMission({String? requestId}) async {
+    final row = await _backend.fetchCurrentMission(requestId: requestId);
+    return row == null ? null : CurrentMission.fromRow(row);
+  }
+
+  /// Saves [step] for [requestId].
+  ///
+  /// 1. Updates `requests.status` only if the current status is the step
+  ///    just before [step]. The resident sees this change and its
+  ///    `updated_at` time on the Active Request screen.
+  /// 2. Inserts a `case_updates` row (server timestamp) for the case history.
+  ///
+  /// Throws [MissionStatusOrderException] if the step is out of order.
+  Future<MissionStatusUpdate> updateStatus({
+    required String requestId,
+    required MissionStep step,
+    String? note,
+  }) async {
+    if (requestId.trim().isEmpty) {
+      throw const MissionStatusOrderException('No active mission selected.');
+    }
+
+    final current = await _backend.fetchStatus(requestId);
+    if (current == null) {
+      throw const MissionStatusOrderException(
+        'Mission not found or not assigned to you.',
+      );
+    }
+
+    if (!MissionStatusFlow.canMoveTo(current, step)) {
+      final next = MissionStatusFlow.nextStep(current);
+      throw MissionStatusOrderException(
+        next == null
+            ? 'This mission is already closed.'
+            : 'Update "${next.label}" first.',
+      );
+    }
+
+    // The status filter makes the order rule safe even if two devices tap
+    // at the same time: only one update can match.
+    final updated = await _backend.updateRequestStatus(
+      requestId: requestId,
+      toStatus: step.requestStatus,
+      fromStatuses: step.allowedFromStatuses,
+    );
+
+    if (updated == null) {
+      throw const MissionStatusOrderException(
+        'The mission status was changed by someone else. Refresh and try again.',
+      );
+    }
+
+    final text = (note == null || note.trim().isEmpty)
+        ? 'Status: ${step.label}'
+        : 'Status: ${step.label}. ${note.trim()}';
+
+    Map<String, dynamic>? history;
+    for (var attempt = 0; attempt < 2 && history == null; attempt++) {
+      try {
+        history = await _backend.insertCaseUpdate(
+          requestId: requestId,
+          status: step.requestStatus,
+          note: text,
+        );
+      } catch (_) {
+        // Retry once below; the request status is already saved.
+      }
+    }
+
+    final timestamp =
+        DateTime.tryParse('${history?['created_at'] ?? ''}') ??
+        DateTime.tryParse('${updated['updated_at'] ?? ''}') ??
+        DateTime.now().toUtc();
+
+    return MissionStatusUpdate(
+      requestId: requestId,
+      step: step,
+      previousStatus: current,
+      timestamp: timestamp,
+      historySaved: history != null,
+    );
+  }
+}
