@@ -266,12 +266,19 @@ class SupabaseMissionStatusBackend implements MissionStatusBackend {
           .maybeSingle();
     }
 
-    final member = await _db
-        .from('members')
-        .select('team_id')
-        .eq('id', userId)
-        .maybeSingle();
-    final teamId = member?['team_id']?.toString();
+    // Team lookup is optional. If the project has no members table (or no
+    // team for this responder), fall back to the directly assigned mission.
+    String? teamId;
+    try {
+      final member = await _db
+          .from('members')
+          .select('team_id')
+          .eq('id', userId)
+          .maybeSingle();
+      teamId = member?['team_id']?.toString();
+    } catch (_) {
+      teamId = null;
+    }
 
     final assignedTo = teamId == null || teamId.isEmpty
         ? 'assigned_responder_id.eq.$userId'
