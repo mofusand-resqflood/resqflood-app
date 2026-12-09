@@ -1,7 +1,10 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
+import '../../../core/app_routes.dart';
 import '../../../models/sos_request.dart';
+import '../../../services/sos_service.dart';
 import '../../../services/tracking_service.dart';
+import 'widgets/i_am_safe_sheet.dart';
 
 class ActiveRequestScreen extends StatefulWidget {
   const ActiveRequestScreen({super.key});
@@ -12,11 +15,84 @@ class ActiveRequestScreen extends StatefulWidget {
 
 class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
   late final Stream<SosRequest?> _requestStream;
+  bool _closingRequest = false;
 
   @override
   void initState() {
     super.initState();
     _requestStream = TrackingService.instance.watchActiveRequest();
+  }
+
+  Future<void> _showSafeOptions(SosRequest request) async {
+    if (_closingRequest) return;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: false,
+      builder: (_) => IAmSafeSheet(
+        onSafeAtHome: () => _closeRequest(
+          request,
+          arrivedAtPps: false,
+        ),
+        onArrivedAtPps: () => _closeRequest(
+          request,
+          arrivedAtPps: true,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _closeRequest(
+    SosRequest request, {
+    required bool arrivedAtPps,
+  }) async {
+    if (_closingRequest) return;
+
+    setState(() => _closingRequest = true);
+
+    try {
+      final requestId = request.id;
+
+      if (requestId == null || requestId.isEmpty) {
+        throw StateError('The request ID is unavailable.');
+      }
+
+      final passToken = await SosService.instance.closeActiveRequest(
+        requestId: requestId,
+        arrivedAtPps: arrivedAtPps,
+      );
+
+      if (!mounted) return;
+
+      if (arrivedAtPps && passToken != null) {
+        Navigator.pushNamed(
+          context,
+          AppRoutes.shelterQrPass,
+          arguments: passToken,
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Your request has been cancelled. The response team has been released.',
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to update your request: $error'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _closingRequest = false);
+      }
+    }
   }
 
   @override
@@ -33,8 +109,7 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
               child: Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(
-                  'Unable to check your request. '
-                  'Retrying automatically...',
+                  'Unable to check your request. Retrying automatically...',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -131,6 +206,22 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
                 'Keep your phone available so you can receive updates '
                 'from the response team.',
                 textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              FilledButton.icon(
+                onPressed: _closingRequest
+                    ? null
+                    : () => _showSafeOptions(request),
+                icon: _closingRequest
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.check_circle_outline),
+                label: Text(
+                  _closingRequest ? 'Updating request...' : 'I Am Safe',
+                ),
               ),
             ],
           );

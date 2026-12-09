@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import 'auth_gate.dart';
 
@@ -10,6 +10,7 @@ import '../features/resident/auth/welcome_screen.dart';
 import '../features/resident/sos/sos_form_screen.dart';
 import '../features/resident/sos/sos_confirmation_screen.dart';
 import '../features/resident/tracking/active_request_screen.dart';
+import '../features/resident/tracking/shelter_qr_pass_screen.dart';
 import '../features/resident/dashboard/dashboard_screen.dart';
 import '../features/resident/resident_shell.dart';
 import '../features/resident/profile/profile_screen.dart';
@@ -111,7 +112,7 @@ class AppRoutes {
     sosForm: (_) => const SosFormScreen(),
     sosConfirmation: (_) => const SosConfirmationScreen(),
     activeRequest: (_) => const ActiveRequestScreen(),
-    shelterQrPass: _placeholder('Shelter QR pass'),
+    shelterQrPass: (_) => const ShelterQrPassScreen(),
     nearby: _placeholder('Help around you'),
     reportBlockedRoad: (_) => const ReportBlockedRoadScreen(),
     chatbotTab: _placeholder('Ask ResQFlood'),
