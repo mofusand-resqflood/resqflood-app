@@ -12,6 +12,11 @@ class SosRequest {
   final int? lastKnownEtaMinutes;
   final DateTime? updatedAt;
 
+  // GPS coordinates are read from the server request.
+  // They are deliberately excluded from the offline tracking cache.
+  final double? latitude;
+  final double? longitude;
+
   final bool isCached;
   final DateTime? lastConfirmedAt;
 
@@ -27,6 +32,8 @@ class SosRequest {
     this.status = 'pending',
     this.lastKnownEtaMinutes,
     this.updatedAt,
+    this.latitude,
+    this.longitude,
     this.isCached = false,
     this.lastConfirmedAt,
   });
@@ -47,6 +54,8 @@ class SosRequest {
   };
 
   bool get isActive => id != null && activeStatuses.contains(status);
+
+  bool get hasGpsLocation => latitude != null && longitude != null;
 
   String get statusLabel {
     switch (status) {
@@ -81,7 +90,6 @@ class SosRequest {
     return 'About $eta minutes';
   }
 
-  /// Marks a server response as freshly confirmed.
   SosRequest withServerConfirmation({DateTime? confirmedAt}) {
     return SosRequest(
       emergencyType: emergencyType,
@@ -95,12 +103,13 @@ class SosRequest {
       status: status,
       lastKnownEtaMinutes: lastKnownEtaMinutes,
       updatedAt: updatedAt,
+      latitude: latitude,
+      longitude: longitude,
       isCached: false,
       lastConfirmedAt: confirmedAt ?? DateTime.now(),
     );
   }
 
-  /// Returns the last-known request with an explicit stale-data marker.
   SosRequest asCached() {
     return SosRequest(
       emergencyType: emergencyType,
@@ -114,6 +123,8 @@ class SosRequest {
       status: status,
       lastKnownEtaMinutes: lastKnownEtaMinutes,
       updatedAt: updatedAt,
+      latitude: latitude,
+      longitude: longitude,
       isCached: true,
       lastConfirmedAt: lastConfirmedAt,
     );
@@ -132,6 +143,12 @@ class SosRequest {
       if (value == null) return null;
       if (value is int) return value;
       return int.tryParse(value.toString());
+    }
+
+    double? parseDouble(dynamic value) {
+      if (value == null) return null;
+      if (value is num) return value.toDouble();
+      return double.tryParse(value.toString());
     }
 
     final now = DateTime.now();
@@ -154,6 +171,8 @@ class SosRequest {
       updatedAt: json['updated_at'] == null
           ? null
           : DateTime.tryParse(json['updated_at'].toString()),
+      latitude: parseDouble(json['latitude']),
+      longitude: parseDouble(json['longitude']),
       isCached: fromCache || json['is_cached'] == true,
       lastConfirmedAt: json['cached_at'] == null
           ? null

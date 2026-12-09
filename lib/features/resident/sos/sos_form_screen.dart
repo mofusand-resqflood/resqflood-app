@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../models/sos_request.dart';
 import '../../../services/ai_service.dart';
+import '../../../services/location_service.dart';
 import 'widgets/ai_summary_card.dart';
 import 'widgets/voice_text_input.dart';
 import 'widgets/send_options_bar.dart';
@@ -33,7 +34,10 @@ class _SosFormScreenState extends State<SosFormScreen> {
   String _emergencyType = 'Evacuation';
   bool _medicalEmergency = false;
 
-  // AI extraction state
+  // GPS result shared with SendOptionsBar.
+  LocationResult? _gpsResult;
+
+  // AI extraction state.
   bool _isAnalyzing = false;
   SosAiExtraction? _aiExtraction;
   bool _aiConfirmed = false;
@@ -42,6 +46,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
 
   Future<void> _analyzeWithAi() async {
     final description = _descriptionController.text.trim();
+
     if (description.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -94,6 +99,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
       _aiConfirmed = true;
       _emergencyType = confirmed.helpType;
       _peopleController.text = confirmed.peopleCount.toString();
+
       if (confirmed.helpType == 'Walking Support') {
         _medicalEmergency = true;
       }
@@ -118,7 +124,8 @@ class _SosFormScreenState extends State<SosFormScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Please confirm the AI summary details or switch to manual form before submitting.',
+            'Please confirm the AI summary details or switch to manual form '
+            'before submitting.',
           ),
         ),
       );
@@ -128,7 +135,8 @@ class _SosFormScreenState extends State<SosFormScreen> {
     if (_formKey.currentState?.validate() != true) return null;
 
     final finalDescription = (_aiConfirmed && _aiExtraction != null)
-        ? '${_aiExtraction!.summary}\n\nOriginal note: ${_descriptionController.text.trim()}'
+        ? '${_aiExtraction!.summary}\n\n'
+              'Original note: ${_descriptionController.text.trim()}'
         : _descriptionController.text.trim();
 
     return SosRequest(
@@ -139,6 +147,12 @@ class _SosFormScreenState extends State<SosFormScreen> {
       medicalEmergency: _medicalEmergency,
       createdAt: DateTime.now(),
     );
+  }
+
+  void _handleLocationChanged(LocationResult result) {
+    setState(() {
+      _gpsResult = result;
+    });
   }
 
   @override
@@ -176,7 +190,8 @@ class _SosFormScreenState extends State<SosFormScreen> {
                   controller: _descriptionController,
                   labelText: 'Describe your situation',
                   hintText:
-                      'e.g. Air naik paras pinggang, ada 4 orang termasuk warga emas perlukan bantuan pindah',
+                      'e.g. Air naik paras pinggang, ada 4 orang termasuk '
+                      'warga emas perlukan bantuan pindah',
                 ),
                 const SizedBox(height: 12),
 
@@ -246,8 +261,11 @@ class _SosFormScreenState extends State<SosFormScreen> {
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
-                const GpsLocationTile(),
+
+                GpsLocationTile(onLocationChanged: _handleLocationChanged),
+
                 const SizedBox(height: 12),
+
                 TextFormField(
                   controller: _locationController,
                   decoration: const InputDecoration(
@@ -306,9 +324,11 @@ class _SosFormScreenState extends State<SosFormScreen> {
                     ),
                     validator: (value) {
                       final count = int.tryParse(value ?? '');
+
                       if (count == null || count < 1) {
                         return 'Enter a number of at least 1.';
                       }
+
                       return null;
                     },
                   ),
@@ -332,9 +352,12 @@ class _SosFormScreenState extends State<SosFormScreen> {
                 ),
 
                 const SizedBox(height: 24),
-
                 const SizedBox(height: 8),
-                SendOptionsBar(buildRequest: _buildReviewedRequest),
+
+                SendOptionsBar(
+                  buildRequest: _buildReviewedRequest,
+                  locationResult: _gpsResult,
+                ),
               ],
             ),
           ),
