@@ -1,7 +1,12 @@
-// ResQFlood | Shelter Manager | Stock
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../models/stock_item.dart';
 
-/// Scaffold only: Inventory read and update.
-///
-/// TODO: Implement this type in its assigned feature story.
-/// This abstract placeholder has no fields, persistence, or working API.
-abstract class StockService {}
+class StockService {
+  Stream<List<StockItem>> getStockStream() {
+    return Supabase.instance.client
+        .from('stock_items')
+        .stream(primaryKey: ['id'])
+        .order('name', ascending: true)
+        .map((data) => data.map((json) => StockItem.fromJson(json)).toList());
+  }
+}
