@@ -8,16 +8,24 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../core/app_routes.dart';
 import '../../../../models/sos_request.dart';
 import '../../../../services/connectivity_service.dart';
+import '../../../../services/location_service.dart';
 import '../../../../services/sms_service.dart';
 import '../../../../services/sos_service.dart';
 
 class SendOptionsBar extends StatefulWidget {
-  const SendOptionsBar({super.key, required this.buildRequest});
+  const SendOptionsBar({
+    super.key,
+    required this.buildRequest,
+    this.locationResult,
+  });
 
   /// Validate the existing form and return its reviewed request.
   ///
   /// Return null when validation fails.
   final Future<SosRequest?> Function() buildRequest;
+
+  /// GPS result received from the form's GpsLocationTile.
+  final LocationResult? locationResult;
 
   @override
   State<SendOptionsBar> createState() => _SendOptionsBarState();
@@ -40,6 +48,12 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
   PreparedSos? _prepared;
 
   bool get _locked => _prepared != null;
+
+  double? get _effectiveLatitude =>
+      widget.locationResult?.location?.latitude ?? _latitude;
+
+  double? get _effectiveLongitude =>
+      widget.locationResult?.location?.longitude ?? _longitude;
 
   @override
   void initState() {
@@ -150,8 +164,8 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
 
     final prepared = SosService.instance.prepare(
       request,
-      latitude: _latitude,
-      longitude: _longitude,
+      latitude: _effectiveLatitude,
+      longitude: _effectiveLongitude,
       jpegPhoto: _photo,
     );
 
@@ -347,6 +361,9 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
         final online = snapshot.data == true;
         final offline = known && !online;
 
+        final hasGps =
+            _effectiveLatitude != null && _effectiveLongitude != null;
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -357,7 +374,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
                 OutlinedButton.icon(
                   onPressed: _busy || _locked ? null : _getGps,
                   icon: const Icon(Icons.my_location),
-                  label: Text(_latitude == null ? 'Add GPS' : 'GPS attached'),
+                  label: Text(hasGps ? 'GPS attached' : 'Add GPS'),
                 ),
                 OutlinedButton.icon(
                   onPressed: _busy || _locked ? null : _pickPhoto,
@@ -375,6 +392,13 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
                   ),
               ],
             ),
+            if (hasGps) ...[
+              const SizedBox(height: 8),
+              Text(
+                'GPS coordinates ready for submission.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
             if (_photo != null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),

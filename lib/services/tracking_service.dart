@@ -18,11 +18,14 @@ class TrackingService {
       _reconnectDelay = const Duration(seconds: 3);
 
   TrackingService.forTesting({
-    required this._cache,
-    required this._requestStreamFactory,
-    required this._userIdStreamFactory,
-    this._reconnectDelay = const Duration(milliseconds: 10),
-  });
+    required TrackingRequestCacheStore cache,
+    required ActiveRequestStreamFactory requestStreamFactory,
+    required AuthUserIdStreamFactory userIdStreamFactory,
+    Duration reconnectDelay = const Duration(milliseconds: 10),
+  }) : _cache = cache,
+        _requestStreamFactory = requestStreamFactory,
+        _userIdStreamFactory = userIdStreamFactory,
+        _reconnectDelay = reconnectDelay;
 
   static final TrackingService instance = TrackingService._();
 
@@ -67,12 +70,19 @@ class TrackingService {
       StreamSubscription<String?>? authSubscription;
       StreamSubscription<SosRequest?>? requestSubscription;
       var generation = 0;
+      var hasReceivedAuthEvent = false;
 
       Future<void> switchUser(String? userId) async {
         final currentGeneration = ++generation;
 
-        // Clear the previous resident's information immediately.
-        controller.add(null);
+        // Keep the initial screen loading until the first server result.
+// On account switches, clear the previous resident's data immediately.
+        final isFirstAuthEvent = !hasReceivedAuthEvent;
+        hasReceivedAuthEvent = true;
+
+        if (!isFirstAuthEvent || userId == null) {
+          controller.add(null);
+        }
 
         final previousSubscription = requestSubscription;
         requestSubscription = null;
