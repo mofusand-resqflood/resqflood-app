@@ -3,10 +3,13 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../l10n/app_localizations.dart';
+import '../../../models/household_profile.dart';
 import '../../../models/sos_request.dart';
 import '../../../services/ai_service.dart';
 import '../../../services/depth_estimator.dart';
 import '../../../services/location_service.dart';
+import '../../../services/profile_service.dart';
 import 'widgets/ai_summary_card.dart';
 import 'widgets/depth_photo_capture.dart';
 import 'widgets/voice_text_input.dart';
@@ -54,6 +57,85 @@ class _SosFormScreenState extends State<SosFormScreen> {
   bool _aiConfirmed = false;
   String? _aiFallbackMessage;
   bool _showManualFields = true;
+
+  // Household details from the resident profile (RQF-333).
+  HouseholdProfile? _profileHousehold;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfileHousehold();
+  }
+
+  // Shows the saved household in the form. If the profile cannot be loaded
+  // (offline, not signed in), the form works exactly as before.
+  Future<void> _loadProfileHousehold() async {
+    try {
+      final profile = await ProfileService().loadResidentProfile();
+      if (!mounted || profile == null) return;
+      setState(() {
+        _profileHousehold = profile.householdProfile;
+      });
+    } catch (_) {
+      // Keep the manual form only.
+    }
+  }
+
+  void _useHouseholdCount(int count) {
+    setState(() {
+      _peopleController.text = count.toString();
+    });
+  }
+
+  Widget _buildProfileHouseholdCard(HouseholdProfile household) {
+    final t = AppLocalizations.of(context)!;
+    final count = ProfileService.householdPeopleCount(household);
+    final medical = household.medicalNotes.trim();
+    final mobility = household.mobilityNotes.trim();
+
+    return Card(
+      key: const Key('sos_profile_household_card'),
+      margin: const EdgeInsets.only(top: 16),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              t.sosProfileCardTitle,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 6),
+            Text(t.sosHouseholdPeople(count)),
+            Text(
+              '${t.householdAdults}: ${household.adults}, '
+              '${t.householdElderly}: ${household.elderly}, '
+              '${t.householdChildren}: ${household.children}, '
+              '${t.householdDisabled}: ${household.disabled}',
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${t.profileMedicalNotes}: '
+              '${medical.isEmpty ? t.profileNoNotes : medical}',
+            ),
+            Text(
+              '${t.profileMobilityNotes}: '
+              '${mobility.isEmpty ? t.profileNoNotes : mobility}',
+            ),
+            if (count > 0) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const Key('sos_use_household_count_button'),
+                onPressed: () => _useHouseholdCount(count),
+                icon: const Icon(Icons.people_outline),
+                label: Text(t.sosUseHouseholdCount(count)),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 
   Future<void> _analyzeWithAi() async {
     final description = _descriptionController.text.trim();
@@ -345,6 +427,9 @@ class _SosFormScreenState extends State<SosFormScreen> {
                     },
                   ),
                 ],
+
+                if (_profileHousehold != null)
+                  _buildProfileHouseholdCard(_profileHousehold!),
 
                 const SizedBox(height: 12),
 
