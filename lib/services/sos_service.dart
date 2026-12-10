@@ -12,9 +12,9 @@ import 'sync_service.dart';
 typedef SosCurrentUserId = String? Function();
 
 typedef SosQueueAdd = Future<int> Function({
-  required String requestType,
-  required String payload,
-  String? clientId,
+required String requestType,
+required String payload,
+String? clientId,
 });
 
 typedef SosQueueRead = Future<List<OfflineItem>> Function();
@@ -81,10 +81,10 @@ class SosSubmissionResult {
 
 class SosService {
   SosService._()
-    : _currentUserId = _defaultCurrentUserId,
-      _addToQueue = _defaultAddToQueue,
-      _getAllItems = _defaultGetAllItems,
-      _syncPendingItems = _defaultSyncPendingItems;
+      : _currentUserId = _defaultCurrentUserId,
+        _addToQueue = _defaultAddToQueue,
+        _getAllItems = _defaultGetAllItems,
+        _syncPendingItems = _defaultSyncPendingItems;
 
   SosService.forTesting({
     required this._currentUserId,
@@ -120,12 +120,13 @@ class SosService {
   final SosQueueAdd _addToQueue;
   final SosQueueRead _getAllItems;
   final SosSyncPending _syncPendingItems;
+
   PreparedSos prepare(
-    SosRequest request, {
-    double? latitude,
-    double? longitude,
-    Uint8List? jpegPhoto,
-  }) {
+      SosRequest request, {
+        double? latitude,
+        double? longitude,
+        Uint8List? jpegPhoto,
+      }) {
     final actor = _currentUserId();
 
     if (actor == null) {
@@ -166,6 +167,8 @@ class SosService {
     final description = [
       'Reported location: ${request.location.trim()}',
       'Medical emergency: ${request.medicalEmergency ? 'Yes' : 'No'}',
+      if (request.waterDepth != null && request.waterDepth!.trim().isNotEmpty)
+        'Estimated water depth: ${request.waterDepth!.trim()}',
       if (request.description.trim().isNotEmpty) request.description.trim(),
     ].join('\n\n');
 
@@ -273,6 +276,7 @@ class SosService {
     prepared.localQueueId = existing.id;
     return existing;
   }
+
   Future<OfflineItem?> _readQueuedItem(PreparedSos prepared) async {
     try {
       final items = await _getAllItems();
@@ -288,9 +292,9 @@ class SosService {
   }
 
   Future<SosSubmissionResult> submit(
-    PreparedSos prepared, {
-    bool queueOnly = false,
-  }) async {
+      PreparedSos prepared, {
+        bool queueOnly = false,
+      }) async {
     if (prepared.serverConfirmed) {
       return SosSubmissionResult(id: prepared.id, isQueued: false);
     }

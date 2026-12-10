@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'profile/profile_screen.dart';
 import 'chatbot/saved_topics_screen.dart';
 import '../../services/offline_queue_service.dart';
 import 'dashboard/dashboard_screen.dart';
 import 'nearby/nearby_screen.dart';
+import 'sos/sos_form_screen.dart';
 
 class ResidentShell extends StatefulWidget {
   const ResidentShell({super.key});
@@ -23,7 +26,6 @@ class _ResidentShellState extends State<ResidentShell> {
   void initState() {
     super.initState();
 
-
     final queueService = OfflineQueueService.instance;
 
     _queueCountSubscription = queueService.queueCountStream.listen((count) {
@@ -35,6 +37,26 @@ class _ResidentShellState extends State<ResidentShell> {
     });
 
     unawaited(queueService.refreshQueueCount());
+    unawaited(_recoverLostSosPhoto());
+  }
+
+  Future<void> _recoverLostSosPhoto() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final response = await ImagePicker().retrieveLostData();
+      if (response.isEmpty || response.file == null || !mounted) return;
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => SosFormScreen(recoveredFile: response.file),
+          ),
+        );
+      });
+    } catch (e) {
+      debugPrint('ResidentShell retrieveLostData error: $e');
+    }
   }
 
   @override
@@ -101,29 +123,6 @@ class _ResidentShellState extends State<ResidentShell> {
             selectedIcon: Icon(Icons.person),
             label: 'Profile',
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TabPlaceholder extends StatelessWidget {
-  const _TabPlaceholder({required this.title, required this.icon});
-
-  final String title;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 64, color: colors.primary),
-          const SizedBox(height: 16),
-          Text('$title Tab', style: Theme.of(context).textTheme.headlineSmall),
         ],
       ),
     );
