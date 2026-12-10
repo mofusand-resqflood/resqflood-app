@@ -15,6 +15,19 @@ if ([string]::IsNullOrWhiteSpace($url) -or
     throw "Supabase URL or key is missing!"
 }
 
-flutter run `
-  "--dart-define=SUPABASE_URL=$url" `
-  "--dart-define=SUPABASE_ANON_KEY=$key"
+$defines = @(
+    "--dart-define=SUPABASE_URL=$url",
+    "--dart-define=SUPABASE_ANON_KEY=$key"
+)
+
+# RQF-331: coordinator SMS number (optional). Set COORDINATOR_SMS_NUMBER
+# in .env.json, for example "+60123456789". Never commit .env.json.
+$coordinatorNumber = $config.COORDINATOR_SMS_NUMBER
+
+if ([string]::IsNullOrWhiteSpace($coordinatorNumber)) {
+    Write-Warning "COORDINATOR_SMS_NUMBER is not set in .env.json. The Emergency SMS update screen will not open the SMS app."
+} else {
+    $defines += "--dart-define=COORDINATOR_SMS_NUMBER=$coordinatorNumber"
+}
+
+flutter run @defines
