@@ -1,13 +1,10 @@
 import 'dart:async';
-
 import 'package:flutter/material.dart';
-
 import 'profile/profile_screen.dart';
-
+import 'chatbot/saved_topics_screen.dart';
 import '../../services/offline_queue_service.dart';
-
-import 'dashboard/dashboard_screen.dart'; // 👈 MAKE SURE THIS IMPORT IS HERE
-import 'nearby/nearby_screen.dart'; // 👈 MAKE SURE THIS IMPORT IS HERE
+import 'dashboard/dashboard_screen.dart';
+import 'nearby/nearby_screen.dart';
 
 class ResidentShell extends StatefulWidget {
   const ResidentShell({super.key});
@@ -48,9 +45,9 @@ class _ResidentShellState extends State<ResidentShell> {
   }
 
   List<Widget> get _pages => [
-    const DashboardScreen(), // 👈 REMOVED THE DUPLICATE COMMENT
-    const NearbyScreen(), // 👈 REMOVED THE DUPLICATE COMMENT
-    const _TabPlaceholder(title: 'Ask', icon: Icons.chat_bubble_outline),
+    const DashboardScreen(),
+    const NearbyScreen(),
+    const SavedTopicsScreen(),
     _SyncTab(queueCount: _queueCount),
     const ProfileScreen(),
   ];
