@@ -13,6 +13,7 @@ import '../features/resident/tracking/active_request_screen.dart';
 import '../features/resident/dashboard/dashboard_screen.dart';
 import '../features/resident/resident_shell.dart';
 import '../features/resident/profile/profile_screen.dart';
+import '../features/resident/profile/household_edit_screen.dart';
 import '../features/resident/nearby/report_blocked_road_screen.dart';
 import '../features/auth/role_selection_screen.dart';
 import '../features/responder/auth/biometric_unlock_screen.dart';
@@ -122,7 +123,7 @@ class AppRoutes {
     smsUpdate: _placeholder('Emergency SMS update'),
     downloadMyArea: _placeholder('Download my area'),
     profile: (_) => const ProfileScreen(),
-    householdEdit: _placeholder('Edit household profile'),
+    householdEdit: (_) => const HouseholdEditScreen(),
     emergencyContacts: _placeholder('Emergency contacts'),
     accessibilitySettings: _placeholder('Accessibility settings'),
 
