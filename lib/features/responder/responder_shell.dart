@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+
+import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/session_service.dart';
@@ -17,6 +18,14 @@ class ResponderShell extends StatefulWidget {
 
 class _ResponderShellState extends State<ResponderShell> {
   int _selectedIndex = 0;
+
+  final List<Widget?> _pages = [
+    const RequestsScreen(),
+    null,
+    null,
+    null,
+    null,
+  ];
 
   void _openProfileSheet(BuildContext context) {
     final user = Supabase.instance.client.auth.currentUser;
@@ -50,14 +59,29 @@ class _ResponderShellState extends State<ResponderShell> {
     }
   }
 
-  // The 5 tabs for the Responder Shell
-  List<Widget> get _pages => [
-    const RequestsScreen(), // Tab 0: Priority Queue
-    const Center(child: Text('Command Center (Map)')), // Tab 1
-    const Center(child: Text('Active Missions')), // Tab 2
-    const Center(child: Text('Team Roster')), // Tab 3
-    const Center(child: Text('Reports')), // Tab 4
-  ];
+  Widget _pageForIndex(int index) {
+    switch (index) {
+      case 0:
+        return const RequestsScreen();
+      case 1:
+        return const Center(child: Text('Command Center (Map)'));
+      case 2:
+        return const Center(child: Text('Active Missions'));
+      case 3:
+        return const Center(child: Text('Team Roster'));
+      case 4:
+        return const Center(child: Text('Reports'));
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+
+  void _selectTab(int index) {
+    setState(() {
+      _selectedIndex = index;
+      _pages[index] ??= _pageForIndex(index);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -66,7 +90,9 @@ class _ResponderShellState extends State<ResponderShell> {
     return Scaffold(
       key: const Key('responder_shell'),
       appBar: AppBar(
-        title: Text(_selectedIndex == 0 ? 'Priority Queue' : 'Responder Command'),
+        title: Text(
+          _selectedIndex == 0 ? 'Priority Queue' : 'Responder Command',
+        ),
         actions: [
           IconButton(
             tooltip: 'Lock screen',
@@ -94,17 +120,16 @@ class _ResponderShellState extends State<ResponderShell> {
       ),
       body: IndexedStack(
         index: _selectedIndex,
-        children: _pages,
+        children: List.generate(
+          _pages.length,
+              (index) => _pages[index] ?? const SizedBox.shrink(),
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         backgroundColor: colors.surfaceContainerHighest,
         indicatorColor: colors.secondaryContainer,
         selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) {
-          setState(() {
-            _selectedIndex = index;
-          });
-        },
+        onDestinationSelected: _selectTab,
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.list_alt_outlined),

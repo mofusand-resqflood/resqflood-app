@@ -1,4 +1,7 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -17,6 +20,15 @@ final ValueNotifier<Locale> appLocale = ValueNotifier(const Locale('en'));
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Initialise SQLite for desktop platforms before accessing the offline queue.
+  if (!kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.linux ||
+          defaultTargetPlatform == TargetPlatform.macOS)) {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  }
 
   try {
     final uri = Uri.tryParse(_supabaseUrl);
@@ -45,22 +57,26 @@ Future<void> main() async {
     await SyncService.instance.start();
 
     runApp(const ResQFloodApp());
-  } catch (_) {
-    runApp(const MaterialApp(
-      home: Scaffold(
-        body: Center(
-          child: Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              'Secure startup could not finish. Check the app configuration and '
-              'device storage, then close and reopen ResQFlood. '
-              'Do not clear app data if you have unsent SOS requests.',
-              textAlign: TextAlign.center,
+  } catch (error, stackTrace) {
+    debugPrint("RESQFLOOD STARTUP ERROR: $error");
+    debugPrintStack(stackTrace: stackTrace);
+    runApp(
+      const MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'Secure startup could not finish. Check the app configuration and '
+                'device storage, then close and reopen ResQFlood. '
+                'Do not clear app data if you have unsent SOS requests.',
+                textAlign: TextAlign.center,
+              ),
             ),
           ),
         ),
       ),
-    ));
+    );
   }
 }
 
@@ -107,16 +123,16 @@ class ResQFloodApp extends StatelessWidget {
                     : Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            service.error!,
-                            textAlign: TextAlign.center,
-                          ),
+                          Text(service.error!, textAlign: TextAlign.center),
                           const SizedBox(height: 16),
                           FilledButton(
                             onPressed: () async {
                               try {
                                 await service.signOut();
-                              } catch (_) {}
+                              } catch (error, stackTrace) {
+                                debugPrint('Retry cleanup failed: $error');
+                                debugPrintStack(stackTrace: stackTrace);
+                              }
                             },
                             child: const Text('Retry cleanup'),
                           ),

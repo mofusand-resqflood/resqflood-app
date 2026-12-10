@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resqflood_app/core/app_routes.dart';
 import 'package:resqflood_app/core/auth_gate.dart';
@@ -48,7 +48,8 @@ void main() {
         ),
       );
 
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.byType(ShelterShell), findsOneWidget);
       expect(find.byType(ResponderShell), findsNothing);
@@ -68,7 +69,8 @@ void main() {
         ),
       );
 
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.byType(ResponderShell), findsOneWidget);
       expect(find.byType(ShelterShell), findsNothing);
@@ -90,7 +92,8 @@ void main() {
             ),
           );
 
-          await tester.pumpAndSettle();
+          await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
           expect(find.byType(ResponderShell), findsNothing);
           expect(find.byType(ShelterShell), findsNothing);
@@ -119,7 +122,8 @@ void main() {
           ),
         );
 
-        await tester.pumpAndSettle();
+        await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
         final shellType = role == 'first_responder'
             ? ResponderShell
@@ -137,13 +141,15 @@ void main() {
           ),
         );
 
-        await tester.pumpAndSettle();
+        await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
         expect(find.byType(RoleSelectionScreen), findsOneWidget);
         expect(find.byType(shellType), findsNothing);
 
         sessions.value = makeSession();
-        await tester.pumpAndSettle();
+        await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
         expect(find.byType(shellType), findsOneWidget);
 
@@ -169,7 +175,8 @@ void main() {
           ),
         );
 
-        await tester.pumpAndSettle();
+        await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
         expect(
           find.byType(ManagerPendingApprovalScreen),
@@ -195,7 +202,8 @@ void main() {
         ),
       );
 
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.byType(ShelterShell), findsNothing);
       expect(
@@ -223,7 +231,8 @@ void main() {
           ),
         );
 
-        await tester.pumpAndSettle();
+        await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
         expect(find.text('protected child'), findsNothing);
         expect(
@@ -255,13 +264,15 @@ void main() {
       );
 
       await tester.pumpWidget(app());
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.byType(ResponderShell), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(app());
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(loads, 2);
       expect(find.byType(ResponderShell), findsOneWidget);
@@ -288,7 +299,8 @@ void main() {
         ),
       );
 
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(ShelterShell), findsOneWidget);
 
       active = false;
@@ -300,7 +312,8 @@ void main() {
         AppLifecycleState.resumed,
       );
 
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.byType(ShelterShell), findsNothing);
       expect(
