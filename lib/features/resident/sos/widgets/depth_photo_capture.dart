@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image_picker/image_picker.dart';
@@ -11,6 +12,7 @@ class DepthPhotoCapture extends StatefulWidget {
     super.key,
     required this.onChanged,
     this.initialPhoto,
+    this.initialFile,
     this.initialDepth,
     this.enabled = true,
   });
@@ -18,6 +20,7 @@ class DepthPhotoCapture extends StatefulWidget {
   final void Function(Uint8List? compressedJpeg, FloodDepthLevel? depth)
   onChanged;
   final Uint8List? initialPhoto;
+  final XFile? initialFile;
   final FloodDepthLevel? initialDepth;
   final bool enabled;
 
@@ -40,6 +43,88 @@ class _DepthPhotoCaptureState extends State<DepthPhotoCapture> {
     super.initState();
     _compressedPhoto = widget.initialPhoto;
     _selectedDepth = widget.initialDepth;
+    if (widget.initialFile != null) {
+      _loadInitialFile(widget.initialFile!);
+    } else {
+      _recoverLostPhoto();
+    }
+  }
+
+  Future<void> _loadInitialFile(XFile file) async {
+    setState(() => _isProcessing = true);
+    try {
+      await _processPickedFile(file);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _errorMessage = 'Could not load recovered photo: $e');
+      }
+    } finally {
+      if (mounted) setState(() => _isProcessing = false);
+    }
+  }
+
+  /// Recovers the picked photo if Android killed MainActivity while the
+  /// camera or gallery intent was in the foreground.
+  Future<void> _recoverLostPhoto() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final response = await _picker.retrieveLostData();
+      if (response.isEmpty || response.file == null || !mounted) return;
+      await _loadInitialFile(response.file!);
+    } catch (e) {
+      debugPrint('retrieveLostData error: $e');
+    }
+  }
+
+  Future<Uint8List> _compressImage(Uint8List rawBytes) async {
+    try {
+      final compressed = await FlutterImageCompress.compressWithList(
+        rawBytes,
+        minWidth: 1200,
+        minHeight: 1200,
+        quality: 75,
+        format: CompressFormat.jpeg,
+      );
+      if (compressed.isNotEmpty) {
+        return compressed;
+      }
+    } catch (e) {
+      debugPrint('FlutterImageCompress fallback to raw bytes: $e');
+    }
+    return rawBytes;
+  }
+
+  Future<void> _processPickedFile(XFile picked) async {
+    final rawBytes = await picked.readAsBytes();
+    if (rawBytes.isEmpty) {
+      throw StateError('Selected image file is empty.');
+    }
+    if (rawBytes.length > 20 * 1024 * 1024) {
+      throw StateError('Please choose an image smaller than 20 MB.');
+    }
+
+    final compressed = await _compressImage(rawBytes);
+
+    if (compressed.isEmpty || compressed.length > 5 * 1024 * 1024) {
+      throw StateError('Photo must be under 5 MB after compression.');
+    }
+
+    final aiResult = await DepthEstimator.instance.estimateDepth(compressed);
+
+    if (!mounted) return;
+
+    setState(() {
+      _compressedPhoto = compressed;
+      _originalByteSize = rawBytes.length;
+      if (aiResult != null) {
+        _selectedDepth = aiResult.level;
+        _aiUnavailableNotice = false;
+      } else {
+        _aiUnavailableNotice = true;
+      }
+    });
+
+    widget.onChanged(_compressedPhoto, _selectedDepth);
   }
 
   Future<void> _capturePhoto(ImageSource source) async {
@@ -54,51 +139,27 @@ class _DepthPhotoCaptureState extends State<DepthPhotoCapture> {
       final XFile? picked = await _picker.pickImage(
         source: source,
         preferredCameraDevice: CameraDevice.rear,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
       );
 
-      if (picked == null) return;
-
-      final rawBytes = await picked.readAsBytes();
-      if (rawBytes.length > 20 * 1024 * 1024) {
-        throw StateError('Please choose an image smaller than 20 MB.');
-      }
-
-      final compressed = await FlutterImageCompress.compressWithList(
-        rawBytes,
-        minWidth: 1200,
-        minHeight: 1200,
-        quality: 75,
-        format: CompressFormat.jpeg,
-      );
-
-      if (compressed.isEmpty || compressed.length > 5 * 1024 * 1024) {
-        throw StateError('Compressed photo must be under 5 MB.');
-      }
-
-      final aiResult = await DepthEstimator.instance.estimateDepth(compressed);
-
-      if (!mounted) return;
-
-      setState(() {
-        _compressedPhoto = compressed;
-        _originalByteSize = rawBytes.length;
-        if (aiResult != null) {
-          _selectedDepth = aiResult.level;
-          _aiUnavailableNotice = false;
-        } else {
-          _aiUnavailableNotice = true;
+      if (picked == null) {
+        if (mounted) {
+          setState(() => _errorMessage = 'No photo was selected.');
         }
-      });
+        return;
+      }
 
-      widget.onChanged(_compressedPhoto, _selectedDepth);
+      await _processPickedFile(picked);
     } on StateError catch (e) {
       if (!mounted) return;
       setState(() => _errorMessage = e.message);
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Photo capture error: $e');
       if (!mounted) return;
       setState(() {
-        _errorMessage =
-        'Could not capture or compress photo. Please try again.';
+        _errorMessage = 'Could not load photo ($e). Please try another image.';
       });
     } finally {
       if (mounted) setState(() => _isProcessing = false);
@@ -176,7 +237,7 @@ class _DepthPhotoCaptureState extends State<DepthPhotoCapture> {
                     children: [
                       CircularProgressIndicator(),
                       SizedBox(height: 8),
-                      Text('Compressing photo...'),
+                      Text('Processing photo...'),
                     ],
                   ),
                 ),
@@ -211,6 +272,12 @@ class _DepthPhotoCaptureState extends State<DepthPhotoCapture> {
                     width: double.infinity,
                     height: 190,
                     fit: BoxFit.cover,
+                    errorBuilder: (_, error, _) => Container(
+                      height: 120,
+                      color: Colors.grey.shade200,
+                      alignment: Alignment.center,
+                      child: Text('Preview unavailable: $error'),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),

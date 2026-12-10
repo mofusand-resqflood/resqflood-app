@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../models/sos_request.dart';
 import '../../../services/ai_service.dart';
@@ -13,7 +14,9 @@ import 'widgets/send_options_bar.dart';
 import 'widgets/gps_location_tile.dart';
 
 class SosFormScreen extends StatefulWidget {
-  const SosFormScreen({super.key});
+  const SosFormScreen({super.key, this.recoveredFile});
+
+  final XFile? recoveredFile;
 
   @override
   State<SosFormScreen> createState() => _SosFormScreenState();
@@ -363,6 +366,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
                 const SizedBox(height: 16),
 
                 DepthPhotoCapture(
+                  initialFile: widget.recoveredFile,
                   onChanged: (photo, depth) {
                     setState(() {
                       _floodPhoto = photo;
