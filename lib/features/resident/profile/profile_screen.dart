@@ -1,6 +1,7 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/app_routes.dart';
 import '../../../services/session_service.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -56,6 +57,15 @@ class ProfileScreen extends StatelessWidget {
             leading: const Icon(Icons.phone_outlined),
             title: const Text('Phone number'),
             subtitle: Text(phone.isEmpty ? 'Not available' : phone),
+          ),
+          ListTile(
+            key: const Key('profileEmergencyContactsTile'),
+            leading: const Icon(Icons.contact_phone_outlined),
+            title: const Text('Emergency contacts'),
+            subtitle: const Text('Add, edit or delete people to contact'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context)
+                .pushNamed(AppRoutes.emergencyContacts),
           ),
           const Divider(),
           ListTile(
