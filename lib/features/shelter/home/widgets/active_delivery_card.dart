@@ -153,6 +153,17 @@ class _ConvoyDetails extends StatelessWidget {
     return 'ETA $time (in ${hours}h ${rest}m)';
   }
 
+  /// RQF-422: latest reached step and the time it was reached.
+  String _stepText(int step, List<String> labels) {
+    if (step <= 0) {
+      return 'Not started yet. Next: ${labels.first}';
+    }
+    final text = 'Step $step of ${Convoy.totalSteps}: ${labels[step - 1]}';
+    final at = convoy.lastStepAt;
+    if (at == null) return text;
+    return '$text at ${DateFormat('h:mm a').format(at)}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -221,7 +232,7 @@ class _ConvoyDetails extends StatelessWidget {
         _StepProgressBar(currentStep: step),
         const SizedBox(height: 8),
         Text(
-          'Step $step of ${Convoy.totalSteps}: ${labels[step - 1]}',
+          _stepText(step, labels),
           key: const Key('active_delivery_step_text'),
           style: theme.textTheme.bodyMedium,
         ),
