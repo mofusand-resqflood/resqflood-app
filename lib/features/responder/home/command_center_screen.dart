@@ -1,9 +1,17 @@
 // ResQFlood | First Responder | Home: Command Center tab
+//
+// RQF-367: the Home tab assembles its sections in one scrolling list:
+// current mission (RQF-362), AI dispatch command card and the mini
+// operational map. The live alerts feed (RQF-361) is pinned above every
+// tab by ResponderShell, so it also shows at the top of this tab.
 import 'package:flutter/material.dart';
 
 import '../../../services/location_broadcast_service.dart';
+import '../../../services/mission_service.dart';
 import '../shell/profile_sheet.dart';
 import 'widgets/current_mission_card.dart';
+import 'widgets/dispatch_command_card.dart';
+import 'widgets/mini_operational_map.dart';
 
 class CommandCenterScreen extends StatefulWidget {
   const CommandCenterScreen({
@@ -14,6 +22,9 @@ class CommandCenterScreen extends StatefulWidget {
     this.memberId,
     this.fullName,
     this.activeRequestId,
+    this.missionService,
+    this.mapData,
+    this.showMapTiles = true,
   });
 
   final LocationBroadcastService? broadcastService;
@@ -22,6 +33,16 @@ class CommandCenterScreen extends StatefulWidget {
   final String? memberId;
   final String? fullName;
   final String? activeRequestId;
+
+  /// Passed to [CurrentMissionCard]. Defaults to a Supabase-backed service.
+  final MissionService? missionService;
+
+  /// Data for the mini operational map.
+  /// Defaults to [MiniOperationalMapData.sample] until live feeds exist.
+  final MiniOperationalMapData? mapData;
+
+  /// Tests set this to false so no map tiles are downloaded.
+  final bool showMapTiles;
 
   @override
   State<CommandCenterScreen> createState() => _CommandCenterScreenState();
@@ -83,7 +104,15 @@ class _CommandCenterScreenState extends State<CommandCenterScreen> {
         children: [
           CurrentMissionCard(
             broadcastService: _broadcastService,
+            missionService: widget.missionService,
             requestId: widget.activeRequestId,
+          ),
+          const SizedBox(height: 12),
+          const DispatchCommandCard(),
+          const SizedBox(height: 12),
+          MiniOperationalMap(
+            data: widget.mapData ?? MiniOperationalMapData.sample(),
+            showTiles: widget.showMapTiles,
           ),
         ],
       ),
