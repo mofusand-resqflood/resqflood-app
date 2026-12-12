@@ -1,11 +1,25 @@
 // ResQFlood | Shelter Manager | Deliver
 
+/// The 5 delivery steps, in order (RQF-422).
+///
+/// ASSUMPTION: these names are not confirmed yet. Confirm them with the
+/// supervisor. To rename a step, change it here only: the Deliver stepper,
+/// the Home card and new `convoy_steps` rows all read this list.
+const List<String> kDeliveryStepNames = [
+  'Loaded',
+  'Departed Depot',
+  'In Transit',
+  'Arrived at PPS',
+  'Delivered',
+];
+
 /// One stop or stage of a convoy (row of `public.convoy_steps`).
 class ConvoyStep {
   const ConvoyStep({
     required this.stepOrder,
     required this.label,
     required this.status,
+    this.updatedAt,
   });
 
   final int stepOrder;
@@ -14,7 +28,24 @@ class ConvoyStep {
   /// One of `pending`, `arrived`, `skipped`.
   final String status;
 
+  /// Last change of this row (`convoy_steps.updated_at`). Steps only move
+  /// from pending to done once, so for a done step this is the time the
+  /// step was reached.
+  final DateTime? updatedAt;
+
   bool get isDone => status == 'arrived' || status == 'skipped';
+
+  /// Time this step was reached, or null while it is still pending.
+  DateTime? get reachedAt => isDone ? updatedAt : null;
+
+  ConvoyStep copyWith({String? status, DateTime? updatedAt}) {
+    return ConvoyStep(
+      stepOrder: stepOrder,
+      label: label,
+      status: status ?? this.status,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
 
   factory ConvoyStep.fromJson(Map<String, dynamic> json) {
     return ConvoyStep(
@@ -23,6 +54,8 @@ class ConvoyStep {
           ? (json['label'] as String).trim()
           : 'Step',
       status: json['status'] as String? ?? 'pending',
+      updatedAt: DateTime.tryParse(json['updated_at'] as String? ?? '')
+          ?.toLocal(),
     );
   }
 }
@@ -40,17 +73,11 @@ class Convoy {
     this.steps = const [],
   });
 
-  /// Number of steps shown on the Home progress bar.
-  static const int totalSteps = 5;
+  /// Number of delivery steps.
+  static int get totalSteps => kDeliveryStepNames.length;
 
-  /// Default labels used when the convoy has no step rows yet.
-  static const List<String> defaultStepLabels = [
-    'Planned',
-    'Loaded',
-    'En route',
-    'Arrived',
-    'Delivered',
-  ];
+  /// Step names shown everywhere. See [kDeliveryStepNames].
+  static const List<String> defaultStepLabels = kDeliveryStepNames;
 
   final String id;
   final String code;
@@ -83,43 +110,63 @@ class Convoy {
     }
   }
 
-  /// Labels for steps 1 to 5. Uses the convoy's own step rows when they
-  /// exist, and fills any missing step with the default label.
-  List<String> get stepLabels {
-    final ordered = [...steps]
-      ..sort((a, b) => a.stepOrder.compareTo(b.stepOrder));
-    return List<String>.generate(totalSteps, (i) {
-      return i < ordered.length ? ordered[i].label : defaultStepLabels[i];
-    });
+  /// Labels for steps 1 to 5. Always the names in [kDeliveryStepNames]
+  /// (RQF-422), so old rows with other labels (for example the RQF-412
+  /// sample labels Planned / Loaded / En route / Arrived / Delivered) show
+  /// the same names as the stepper. Rows are matched by `step_order`.
+  List<String> get stepLabels => List<String>.of(kDeliveryStepNames);
+
+  /// The step row with this order (1 to 5), or null when there is none.
+  ConvoyStep? stepAt(int order) {
+    for (final step in steps) {
+      if (step.stepOrder == order) return step;
+    }
+    return null;
   }
 
-  /// Current step from 1 to 5.
+  /// Number of steps reached, from 0 (not started) to 5 (delivered).
   ///
-  /// With step rows: the first step that is not done yet (5 when all done).
-  /// Without step rows: planned = 1, en_route = 3, arrived = 4.
+  /// With step rows: the done steps counted from step 1 without a gap.
+  /// Without step rows: planned = 0, en_route = 2, arrived = 5.
   int get currentStep {
     if (steps.isNotEmpty) {
-      final ordered = [...steps]
-        ..sort((a, b) => a.stepOrder.compareTo(b.stepOrder));
-      final firstFive = ordered.take(totalSteps).toList();
-      final done = firstFive.takeWhile((s) => s.isDone).length;
-      return (done + 1).clamp(1, totalSteps);
+      var reached = 0;
+      for (var order = 1; order <= totalSteps; order++) {
+        final step = stepAt(order);
+        if (step == null || !step.isDone) break;
+        reached = order;
+      }
+      return reached;
     }
     switch (status) {
       case 'en_route':
-        return 3;
+        return 2;
       case 'arrived':
-        return 4;
+        return totalSteps;
       default:
-        return 1;
+        return 0;
     }
   }
 
-  Convoy copyWith({List<ConvoyStep>? steps}) {
+  /// The only step that may be tapped next (1 to 5), or null when all
+  /// steps are done.
+  int? get nextStep => currentStep < totalSteps ? currentStep + 1 : null;
+
+  /// Time the latest reached step was reached, or null.
+  DateTime? get lastStepAt {
+    final current = currentStep;
+    if (current == 0) return null;
+    return stepAt(current)?.reachedAt;
+  }
+
+  /// True when every step from 1 to 5 is done.
+  bool get isDelivered => currentStep >= totalSteps;
+
+  Convoy copyWith({String? status, List<ConvoyStep>? steps}) {
     return Convoy(
       id: id,
       code: code,
-      status: status,
+      status: status ?? this.status,
       vehicleCount: vehicleCount,
       driverNames: driverNames,
       departureAt: departureAt,
