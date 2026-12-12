@@ -120,7 +120,7 @@ class AppRoutes {
     savedTopics: _placeholder('Saved emergency topics'),
     topicDetail: _placeholder('Emergency topic details'),
     syncStatus: _placeholder('Sync status'),
-    smsUpdate: _placeholder('Emergency SMS update'),
+    smsUpdate: (_) => const SmsUpdateScreen(),
     downloadMyArea: _placeholder('Download my area'),
     profile: (_) => const ProfileScreen(),
     householdEdit: (_) => const HouseholdEditScreen(),
