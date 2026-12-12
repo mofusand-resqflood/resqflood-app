@@ -11,6 +11,8 @@ import '../features/resident/sos/sos_form_screen.dart';
 import '../features/resident/sos/sos_confirmation_screen.dart';
 import '../features/resident/tracking/active_request_screen.dart';
 import '../features/resident/dashboard/dashboard_screen.dart';
+import '../features/resident/offline/sms_update_screen.dart';
+import '../features/resident/profile/emergency_contacts_screen.dart';
 import '../features/resident/resident_shell.dart';
 import '../features/resident/profile/profile_screen.dart';
 import '../features/resident/profile/household_edit_screen.dart';
@@ -124,7 +126,7 @@ class AppRoutes {
     downloadMyArea: _placeholder('Download my area'),
     profile: (_) => const ProfileScreen(),
     householdEdit: (_) => const HouseholdEditScreen(),
-    emergencyContacts: _placeholder('Emergency contacts'),
+    emergencyContacts: (_) => const EmergencyContactsScreen(),
     accessibilitySettings: _placeholder('Accessibility settings'),
 
     responderLogin: (_) => const TacticalLoginScreen(),

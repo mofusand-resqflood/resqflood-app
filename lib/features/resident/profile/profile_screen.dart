@@ -452,6 +452,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 onTap: _openPpsQr,
               ),
             ),
+            // RQF-334: link to the emergency contacts screen.
+            Card(
+              child: ListTile(
+                key: const Key('profileEmergencyContactsTile'),
+                leading: const Icon(Icons.contact_phone_outlined, size: 36),
+                title: const Text('Emergency contacts'),
+                subtitle: const Text('Add, edit or delete people to contact'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context)
+                    .pushNamed(AppRoutes.emergencyContacts),
+              ),
+            ),
             const Divider(height: 32),
             ListTile(
               leading: const Icon(Icons.logout),
