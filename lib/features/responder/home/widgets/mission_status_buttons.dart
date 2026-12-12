@@ -4,10 +4,13 @@
 // (En Route -> On Scene -> Transporting to PPS -> Completed),
 // Completed asks for confirmation, and each saved step shows its time.
 // RQF-363: every saved step is also sent to the team GPS broadcast.
+// RQF-385: with no signal, the step is saved in the offline queue and sent
+// in order when the signal returns.
 import 'package:flutter/material.dart';
 
 import '../../../../services/location_broadcast_service.dart';
 import '../../../../services/mission_service.dart';
+import '../../../../services/offline_queue_service.dart';
 
 class MissionStatusButtons extends StatefulWidget {
   const MissionStatusButtons({
@@ -17,6 +20,7 @@ class MissionStatusButtons extends StatefulWidget {
     this.missionService,
     this.requestStatus,
     this.onStatusUpdated,
+    this.queueOffline,
   });
 
   final LocationBroadcastService broadcastService;
@@ -31,6 +35,10 @@ class MissionStatusButtons extends StatefulWidget {
   final String? requestStatus;
 
   final ValueChanged<MissionStatusUpdate>? onStatusUpdated;
+
+  /// RQF-385: saves a step for later. Defaults to the shared offline queue.
+  final Future<void> Function(String requestId, MissionStep step)?
+  queueOffline;
 
   @override
   State<MissionStatusButtons> createState() => _MissionStatusButtonsState();
@@ -101,6 +109,41 @@ class _MissionStatusButtonsState extends State<MissionStatusButtons> {
     return confirmed ?? false;
   }
 
+  /// RQF-385: a request that gets no answer in this time is treated as
+  /// "no signal" and the step is queued. If the server did get it, the
+  /// queued copy is dropped later by the forward-only rule.
+  static const Duration saveTimeout = Duration(seconds: 20);
+
+  /// RQF-385: true when earlier steps of this mission are still waiting in
+  /// the offline queue. New steps must then wait behind them (keeps order).
+  Future<bool> _hasQueuedSteps(String requestId) async {
+    try {
+      final latest = await OfflineQueueService.instance
+          .latestQueuedMissionStatus(requestId);
+      return latest != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// RQF-385: returns true when the step was saved in the offline queue.
+  Future<bool> _queueStep(String requestId, MissionStep step) async {
+    try {
+      final queue = widget.queueOffline;
+      if (queue != null) {
+        await queue(requestId, step);
+      } else {
+        await OfflineQueueService.instance.queueMissionStatus(
+          requestId: requestId,
+          toStatus: step.requestStatus,
+        );
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _onStepPressed(MissionStep step) async {
     if (_saving || !MissionStatusFlow.canMoveTo(_status, step)) return;
 
@@ -115,27 +158,63 @@ class _MissionStatusButtonsState extends State<MissionStatusButtons> {
 
     try {
       final service = widget.missionService;
+      final requestId = widget.requestId ?? '';
+      final previousStatus = _status ?? '';
       MissionStatusUpdate? update;
+      var queued = false;
 
-      if (service != null) {
-        update = await service.updateStatus(
-          requestId: widget.requestId ?? '',
-          step: step,
-        );
+      if (service != null &&
+          requestId.isNotEmpty &&
+          await _hasQueuedSteps(requestId)) {
+        // RQF-385: earlier steps are not sent yet, so this one waits too.
+        queued = await _queueStep(requestId, step);
+        if (!queued) throw StateError('Offline queue failed.');
+      } else if (service != null) {
+        try {
+          update = await service
+              .updateStatus(requestId: requestId, step: step)
+              .timeout(saveTimeout);
+        } on MissionStatusOrderException {
+          rethrow;
+        } catch (_) {
+          // RQF-385: no signal or weak signal, the request did not get
+          // through. Save the step on the phone instead.
+          if (requestId.isEmpty || !await _queueStep(requestId, step)) {
+            rethrow;
+          }
+          queued = true;
+        }
       }
 
       if (!mounted) return;
+      final now = DateTime.now();
       setState(() {
         _status = step.requestStatus;
-        _times[step] = (update?.timestamp ?? DateTime.now()).toLocal();
-        if (update != null && !update.historySaved) {
+        _times[step] = (update?.timestamp ?? now).toLocal();
+        if (queued) {
+          _warning =
+              'No signal. "${step.label}" is saved on this phone and will '
+              'be sent when the signal returns.';
+        } else if (update != null && !update.historySaved) {
           _warning =
               'Status saved, but the case history entry failed. '
               'Tell your dispatcher.';
         }
       });
 
-      if (update != null) widget.onStatusUpdated?.call(update);
+      if (update != null) {
+        widget.onStatusUpdated?.call(update);
+      } else if (queued) {
+        widget.onStatusUpdated?.call(
+          MissionStatusUpdate(
+            requestId: requestId,
+            step: step,
+            previousStatus: previousStatus,
+            timestamp: now.toUtc(),
+            historySaved: false,
+          ),
+        );
+      }
 
       // GPS broadcast problems must not undo a saved mission status.
       try {
