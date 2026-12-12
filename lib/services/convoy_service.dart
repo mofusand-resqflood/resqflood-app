@@ -28,17 +28,23 @@ class ConvoyService {
   /// Emits `null` when there is no active convoy. When several are active,
   /// the newest one is used. [updateStep] also updates the convoy row, so
   /// every step change reaches this stream in real time.
+  ///
+  /// RQF-422: the stream does NOT filter by status on the server. A server
+  /// filter hides the update when a convoy becomes `arrived` (Delivered),
+  /// so Home would keep showing the old step. The active convoy is picked
+  /// here instead, so Home switches to "No active delivery" at once.
   Stream<Convoy?> watchActiveConvoy() {
     return _db
         .from('convoys')
         .stream(primaryKey: ['id'])
-        .inFilter('status', ['planned', 'en_route'])
         .order('created_at', ascending: false)
         .asyncMap((rows) async {
-          if (rows.isEmpty) return null;
-          final convoy = Convoy.fromJson(rows.first);
-          if (!convoy.isActive) return null;
-          return convoy.copyWith(steps: await _fetchSteps(convoy.id));
+          for (final row in rows) {
+            final convoy = Convoy.fromJson(row);
+            if (!convoy.isActive) continue;
+            return convoy.copyWith(steps: await _fetchSteps(convoy.id));
+          }
+          return null;
         });
   }
 
