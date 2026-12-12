@@ -11,9 +11,11 @@ import '../features/resident/sos/sos_form_screen.dart';
 import '../features/resident/sos/sos_confirmation_screen.dart';
 import '../features/resident/tracking/active_request_screen.dart';
 import '../features/resident/dashboard/dashboard_screen.dart';
+import '../features/resident/offline/sms_update_screen.dart';
 import '../features/resident/profile/emergency_contacts_screen.dart';
 import '../features/resident/resident_shell.dart';
 import '../features/resident/profile/profile_screen.dart';
+import '../features/resident/profile/household_edit_screen.dart';
 import '../features/resident/nearby/report_blocked_road_screen.dart';
 import '../features/auth/role_selection_screen.dart';
 import '../features/responder/auth/biometric_unlock_screen.dart';
@@ -120,10 +122,10 @@ class AppRoutes {
     savedTopics: _placeholder('Saved emergency topics'),
     topicDetail: _placeholder('Emergency topic details'),
     syncStatus: _placeholder('Sync status'),
-    smsUpdate: _placeholder('Emergency SMS update'),
+    smsUpdate: (_) => const SmsUpdateScreen(),
     downloadMyArea: _placeholder('Download my area'),
     profile: (_) => const ProfileScreen(),
-    householdEdit: _placeholder('Edit household profile'),
+    householdEdit: (_) => const HouseholdEditScreen(),
     emergencyContacts: (_) => const EmergencyContactsScreen(),
     accessibilitySettings: _placeholder('Accessibility settings'),
 

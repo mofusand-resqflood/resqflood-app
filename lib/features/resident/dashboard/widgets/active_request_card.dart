@@ -107,15 +107,30 @@ class _ActiveRequestCardState extends State<ActiveRequestCard> {
                     ),
                   ],
                   const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Text(
-                      'View request',
-                      style: TextStyle(
-                        color: Colors.blue.shade700,
-                        fontWeight: FontWeight.w600,
+                  Row(
+                    children: [
+                      // RQF-331: open the emergency SMS update for this case.
+                      TextButton.icon(
+                        key: const ValueKey('active_request_sms_update'),
+                        onPressed: () {
+                          Navigator.pushNamed(
+                            context,
+                            AppRoutes.smsUpdate,
+                            arguments: request.id,
+                          );
+                        },
+                        icon: const Icon(Icons.sms_outlined, size: 18),
+                        label: const Text('SMS update'),
                       ),
-                    ),
+                      const Spacer(),
+                      Text(
+                        'View request',
+                        style: TextStyle(
+                          color: Colors.blue.shade700,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
