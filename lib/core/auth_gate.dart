@@ -50,6 +50,11 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   int _generation = 0;
   bool _overrideSignedOut = false;
 
+  // RQF-385: the profile that is on screen now, so a window refocus can
+  // re-check the account quietly instead of rebuilding the whole shell.
+  ProfileData? _shownProfile;
+  String? _shownUser;
+
   bool get _externalSession =>
       widget.sessionOverride != null || widget.sessionListenable != null;
 
@@ -80,11 +85,32 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
 
     _authSubscription =
         Supabase.instance.client.auth.onAuthStateChange.listen(
-      (_) {
-        if (mounted) setState(_invalidate);
+      (state) {
+        if (!mounted) return;
+
+        // RQF-385: the same account is still signed in (for example the
+        // token was refreshed). Re-check quietly, keep the screen.
+        final userId = state.session?.user.id;
+        if (userId != null &&
+            userId == _shownUser &&
+            state.event != AuthChangeEvent.signedOut) {
+          unawaited(_recheckQuietly());
+          return;
+        }
+
+        setState(_invalidate);
       },
-      onError: (Object _, StackTrace __) {
-        if (mounted) setState(_invalidate);
+      onError: (Object _, StackTrace _) {
+        if (!mounted) return;
+
+        // RQF-385: the token refresh failed because there is no signal.
+        // That is not a sign-out, so keep the screen that is open.
+        if (_shownProfile != null && _shownUser == _session?.user.id) {
+          unawaited(_recheckQuietly());
+          return;
+        }
+
+        setState(_invalidate);
       },
     );
   }
@@ -128,14 +154,70 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed &&
         mounted &&
         _session != null) {
-      _retry();
+      unawaited(_recheckQuietly());
     }
+  }
+
+  /// RQF-385: re-checks the account when the app or browser window comes
+  /// back to the front. While the check is running, and when it cannot
+  /// reach the server, the current screen stays (the responder keeps the
+  /// tab and the queue). The screen is rebuilt only when the account
+  /// really changed (for example it was deactivated).
+  Future<void> _recheckQuietly() async {
+    final session = _session;
+    final shown = _shownProfile;
+
+    if (session == null || shown == null || _shownUser != session.user.id) {
+      _retry();
+      return;
+    }
+
+    final id = session.user.id;
+    final generation = _generation;
+
+    try {
+      final fresh = widget.profileLoader != null
+          ? await widget.profileLoader!(id)
+          : await _loadProfile(id, generation);
+
+      if (!_current(id, generation)) return;
+
+      // Offline fallback copy: nothing new was learned, keep the screen.
+      if (fresh != null && fresh['_rqf_offline'] == true) return;
+
+      if (fresh != null && !_accountChanged(shown, fresh)) return;
+
+      setState(() {
+        _generation++;
+        _profile = Future<ProfileData?>.value(fresh);
+        _profileUser = id;
+      });
+    } catch (_) {
+      // No connection or a server error: keep what is on screen.
+    }
+  }
+
+  static bool _accountChanged(ProfileData before, ProfileData after) {
+    const keys = [
+      'role',
+      'is_active',
+      'approval_status',
+      'organisation_id',
+      'shelter_id',
+    ];
+
+    for (final key in keys) {
+      if (before[key] != after[key]) return true;
+    }
+    return false;
   }
 
   void _invalidate() {
     _generation++;
     _profile = null;
     _profileUser = null;
+    _shownProfile = null;
+    _shownUser = null;
   }
 
   void _retry() {
@@ -190,6 +272,10 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
 
           if (role == 'resident') {
             SyncService.instance.authorizeResident(id);
+          } else if (role == 'first_responder' &&
+              profile['is_active'] == true) {
+            // RQF-385: active responders sync their offline queue too.
+            SyncService.instance.authorizeResponder(id);
           } else {
             unawaited(
               SyncService.instance
@@ -214,6 +300,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
 
       final networkFailure = error is SocketException ||
           error is TimeoutException ||
+          error is AuthRetryableFetchException ||
           (error is! PostgrestException &&
               error is! AuthException &&
               error.toString().toLowerCase().contains('clientexception'));
@@ -222,7 +309,22 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       if (networkFailure &&
           await AuthRoleCache.read(id) == 'resident' &&
           _current(id, generation)) {
-        return {'id': id, 'role': 'resident'};
+        return {'id': id, 'role': 'resident', '_rqf_offline': true};
+      }
+
+      // RQF-385: a first responder who already signed in on this phone may
+      // keep working with weak signal. Only the screens open (cached cases
+      // and the offline queue). Nothing is sent until the account is
+      // verified online again, and the server still checks every request.
+      if (networkFailure &&
+          await AuthRoleCache.read(id) == 'first_responder' &&
+          _current(id, generation)) {
+        return {
+          'id': id,
+          'role': 'first_responder',
+          'is_active': true,
+          '_rqf_offline': true,
+        };
       }
 
       rethrow;
@@ -348,6 +450,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
             onUseAnotherNumber: _signOut,
           );
         }
+
+        _shownProfile = profile;
+        _shownUser = session.user.id;
 
         return _destination(session, profile);
       },

@@ -2,10 +2,14 @@
 //
 // RQF-362: shows the responder's current mission (case ID, address, ETA,
 // resident tracking step) with the ordered status buttons underneath.
+// RQF-385: with no signal, the cached mission is shown instead, including
+// status updates still waiting in the offline queue.
 import 'package:flutter/material.dart';
 
 import '../../../../services/location_broadcast_service.dart';
 import '../../../../services/mission_service.dart';
+import '../../../../services/offline_queue_service.dart';
+import '../../../../services/sync_service.dart';
 import 'mission_status_buttons.dart';
 
 class CurrentMissionCard extends StatefulWidget {
@@ -14,6 +18,7 @@ class CurrentMissionCard extends StatefulWidget {
     required this.broadcastService,
     this.missionService,
     this.requestId,
+    this.cachedMissionLoader,
   });
 
   final LocationBroadcastService broadcastService;
@@ -24,6 +29,11 @@ class CurrentMissionCard extends StatefulWidget {
   /// Optional: load this mission instead of the newest assigned one.
   final String? requestId;
 
+  /// RQF-385: reads the cached mission row when the server cannot be
+  /// reached. Defaults to [SyncService.cachedMissionRow].
+  final Future<Map<String, dynamic>?> Function(String? requestId)?
+  cachedMissionLoader;
+
   @override
   State<CurrentMissionCard> createState() => _CurrentMissionCardState();
 }
@@ -33,6 +43,7 @@ class _CurrentMissionCardState extends State<CurrentMissionCard> {
   CurrentMission? _mission;
   bool _loading = true;
   String? _loadError;
+  bool _fromCache = false;
 
   @override
   void initState() {
@@ -48,17 +59,44 @@ class _CurrentMissionCardState extends State<CurrentMissionCard> {
     });
 
     try {
-      final mission = await _missionService.fetchCurrentMission(
+      var mission = await _missionService.fetchCurrentMission(
         requestId: widget.requestId,
       );
+      // RQF-385: keep showing a step this phone queued but has not sent.
+      if (mission != null && widget.cachedMissionLoader == null) {
+        try {
+          final status = await OfflineQueueService.instance
+              .effectiveMissionStatus(mission.requestId, mission.status);
+          mission = mission.copyWith(status: status);
+        } catch (_) {}
+      }
       if (!mounted) return;
-      setState(() => _mission = mission);
+      setState(() {
+        _mission = mission;
+        _fromCache = false;
+      });
     } catch (_) {
+      // RQF-385: no signal, fall back to the cached mission.
+      Map<String, dynamic>? row;
+      try {
+        final loader =
+            widget.cachedMissionLoader ??
+            (String? id) => SyncService.instance.cachedMissionRow(
+              requestId: id,
+            );
+        row = await loader(widget.requestId);
+      } catch (_) {
+        row = null;
+      }
       if (!mounted) return;
-      setState(
-        () => _loadError =
-            'Could not load your mission. Check your connection.',
-      );
+      setState(() {
+        if (row != null) {
+          _mission = CurrentMission.fromRow(row);
+          _fromCache = true;
+        } else {
+          _loadError = 'Could not load your mission. Check your connection.';
+        }
+      });
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -149,6 +187,15 @@ class _CurrentMissionCardState extends State<CurrentMissionCard> {
           _row(context, Icons.visibility_outlined, 'Resident sees',
               _residentStep(mission.status),
               valueKey: const Key('current_mission_resident_step')),
+          if (_fromCache)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                'Offline: showing the saved copy of this mission.',
+                key: const Key('current_mission_offline'),
+                style: textTheme.bodySmall?.copyWith(color: Colors.deepOrange),
+              ),
+            ),
           if (lastUpdate != null)
             Padding(
               padding: const EdgeInsets.only(top: 4),
