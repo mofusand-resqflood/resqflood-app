@@ -8,12 +8,15 @@ import 'core/theme.dart';
 import 'l10n/app_localizations.dart';
 import 'services/secure_session_storage.dart';
 import 'services/session_service.dart';
+import 'services/settings_service.dart';
 import 'services/sync_service.dart';
 
 const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const _supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
-final ValueNotifier<Locale> appLocale = ValueNotifier(const Locale('en'));
+// App language. Owned by SettingsService so the profile language selector
+// (RQF-333) can change it and store it on the device.
+final ValueNotifier<Locale> appLocale = SettingsService.instance.locale;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -43,6 +46,7 @@ Future<void> main() async {
 
     SessionService.instance.configure(Supabase.instance.client, storage);
     await SyncService.instance.start();
+    await SettingsService.instance.load();
 
     runApp(const ResQFloodApp());
   } catch (_) {

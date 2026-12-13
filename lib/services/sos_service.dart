@@ -167,6 +167,8 @@ class SosService {
     final description = [
       'Reported location: ${request.location.trim()}',
       'Medical emergency: ${request.medicalEmergency ? 'Yes' : 'No'}',
+      if (request.waterDepth != null && request.waterDepth!.trim().isNotEmpty)
+        'Estimated water depth: ${request.waterDepth!.trim()}',
       if (request.description.trim().isNotEmpty) request.description.trim(),
     ].join('\n\n');
 
@@ -329,9 +331,11 @@ class SosService {
   /// Closes the resident's active request and releases its assignment.
   ///
   /// Returns a one-time-use shelter pass token when [arrivedAtPps] is true.
+  /// [rpc] is only for tests; the app uses the Supabase client.
   Future<String?> closeActiveRequest({
     required String requestId,
     required bool arrivedAtPps,
+    Future<dynamic> Function(String function, Map<String, dynamic> params)? rpc,
   }) async {
     final actor = _currentUserId();
 
@@ -343,13 +347,17 @@ class SosService {
       throw ArgumentError('A valid request ID is required.');
     }
 
-    final response = await Supabase.instance.client.rpc(
-      'resident_close_request',
-      params: {
-        'p_request_id': requestId,
-        'p_destination': arrivedAtPps ? 'pps' : 'home',
-      },
-    );
+    final params = <String, dynamic>{
+      'p_request_id': requestId,
+      'p_destination': arrivedAtPps ? 'pps' : 'home',
+    };
+
+    final dynamic response = rpc != null
+        ? await rpc('resident_close_request', params)
+        : await Supabase.instance.client.rpc(
+            'resident_close_request',
+            params: params,
+          );
 
     if (response is! Map) {
       throw StateError('The server returned an invalid closure response.');

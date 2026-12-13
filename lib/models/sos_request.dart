@@ -11,6 +11,12 @@ class SosRequest {
   final String status;
   final int? lastKnownEtaMinutes;
   final DateTime? updatedAt;
+  final String? waterDepth;
+
+  // GPS coordinates are read from the server request.
+  // They are deliberately excluded from the offline tracking cache.
+  final double? latitude;
+  final double? longitude;
 
   final bool isCached;
   final DateTime? lastConfirmedAt;
@@ -27,6 +33,9 @@ class SosRequest {
     this.status = 'pending',
     this.lastKnownEtaMinutes,
     this.updatedAt,
+    this.waterDepth,
+    this.latitude,
+    this.longitude,
     this.isCached = false,
     this.lastConfirmedAt,
   });
@@ -47,6 +56,8 @@ class SosRequest {
   };
 
   bool get isActive => id != null && activeStatuses.contains(status);
+
+  bool get hasGpsLocation => latitude != null && longitude != null;
 
   String get statusLabel {
     switch (status) {
@@ -81,7 +92,6 @@ class SosRequest {
     return 'About $eta minutes';
   }
 
-  /// Marks a server response as freshly confirmed.
   SosRequest withServerConfirmation({DateTime? confirmedAt}) {
     return SosRequest(
       emergencyType: emergencyType,
@@ -95,12 +105,14 @@ class SosRequest {
       status: status,
       lastKnownEtaMinutes: lastKnownEtaMinutes,
       updatedAt: updatedAt,
+      waterDepth: waterDepth,
+      latitude: latitude,
+      longitude: longitude,
       isCached: false,
       lastConfirmedAt: confirmedAt ?? DateTime.now(),
     );
   }
 
-  /// Returns the last-known request with an explicit stale-data marker.
   SosRequest asCached() {
     return SosRequest(
       emergencyType: emergencyType,
@@ -114,15 +126,18 @@ class SosRequest {
       status: status,
       lastKnownEtaMinutes: lastKnownEtaMinutes,
       updatedAt: updatedAt,
+      waterDepth: waterDepth,
+      latitude: latitude,
+      longitude: longitude,
       isCached: true,
       lastConfirmedAt: lastConfirmedAt,
     );
   }
 
   factory SosRequest.fromJson(
-    Map<String, dynamic> json, {
-    bool fromCache = false,
-  }) {
+      Map<String, dynamic> json, {
+        bool fromCache = false,
+      }) {
     DateTime parseDate(dynamic value, DateTime fallback) {
       if (value == null) return fallback;
       return DateTime.tryParse(value.toString()) ?? fallback;
@@ -134,6 +149,12 @@ class SosRequest {
       return int.tryParse(value.toString());
     }
 
+    double? parseDouble(dynamic value) {
+      if (value == null) return null;
+      if (value is num) return value.toDouble();
+      return double.tryParse(value.toString());
+    }
+
     final now = DateTime.now();
     final created = parseDate(json['created_at'], now);
 
@@ -141,12 +162,12 @@ class SosRequest {
       id: json['id']?.toString(),
       residentId: json['resident_id']?.toString(),
       emergencyType:
-          (json['help_type'] ?? json['emergency_type'] ?? 'Emergency')
-              .toString(),
+      (json['help_type'] ?? json['emergency_type'] ?? 'Emergency')
+          .toString(),
       description: (json['description'] ?? '').toString(),
       location: (json['location'] ?? '').toString(),
       peopleAffected:
-          parseInt(json['people_count'] ?? json['people_affected']) ?? 0,
+      parseInt(json['people_count'] ?? json['people_affected']) ?? 0,
       medicalEmergency: json['medical_emergency'] == true,
       createdAt: created,
       status: (json['status'] ?? 'pending').toString(),
@@ -154,6 +175,9 @@ class SosRequest {
       updatedAt: json['updated_at'] == null
           ? null
           : DateTime.tryParse(json['updated_at'].toString()),
+      waterDepth: json['water_depth']?.toString(),
+      latitude: parseDouble(json['latitude']),
+      longitude: parseDouble(json['longitude']),
       isCached: fromCache || json['is_cached'] == true,
       lastConfirmedAt: json['cached_at'] == null
           ? null

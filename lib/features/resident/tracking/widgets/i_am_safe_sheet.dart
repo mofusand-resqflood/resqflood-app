@@ -1,4 +1,3 @@
-﻿
 import 'package:flutter/material.dart';
 
 class IAmSafeSheet extends StatelessWidget {
@@ -12,12 +11,12 @@ class IAmSafeSheet extends StatelessWidget {
   final Future<void> Function() onArrivedAtPps;
 
   Future<void> _confirm(
-      BuildContext context, {
-        required String title,
-        required String message,
-        required String confirmLabel,
-        required Future<void> Function() onConfirm,
-      }) async {
+    BuildContext context, {
+    required String title,
+    required String message,
+    required String confirmLabel,
+    required Future<void> Function() onConfirm,
+  }) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -62,28 +61,24 @@ class IAmSafeSheet extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 20),
-            Text(
-              'I am safe',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
+            Text('I am safe', style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 8),
             Text(
               'Choose what best describes your situation. '
-                  'This will update your active rescue request.',
+              'This will update your active rescue request.',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: 20),
             _SafeOption(
               icon: Icons.home_outlined,
               title: 'Safe at Home',
-              description:
-              'I am safe and no longer need a rescue team.',
+              description: 'I am safe and no longer need a rescue team.',
               buttonLabel: 'Confirm I am safe at home',
               onPressed: () => _confirm(
                 context,
                 title: 'Confirm you are safe at home?',
                 message:
-                'Your rescue request will be cancelled and '
+                    'Your rescue request will be cancelled and '
                     'the assigned responder will be released.',
                 confirmLabel: 'Yes, I am safe',
                 onConfirm: onSafeAtHome,
@@ -93,14 +88,13 @@ class IAmSafeSheet extends StatelessWidget {
             _SafeOption(
               icon: Icons.location_on_outlined,
               title: 'Arrived at PPS',
-              description:
-              'I have reached a temporary relief centre (PPS).',
+              description: 'I have reached a temporary relief centre (PPS).',
               buttonLabel: 'Confirm arrival at PPS',
               onPressed: () => _confirm(
                 context,
                 title: 'Confirm arrival at PPS?',
                 message:
-                'Your rescue request will be closed. '
+                    'Your rescue request will be closed. '
                     'You can then show your QR pass for shelter check-in.',
                 confirmLabel: 'Confirm arrival',
                 onConfirm: onArrivedAtPps,

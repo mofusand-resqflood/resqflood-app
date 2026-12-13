@@ -20,7 +20,6 @@ class InventoryFilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Categories from Acceptance Criteria
     final categories = [
       'All',
       'Food and Water',
@@ -71,7 +70,7 @@ class InventoryFilterBar extends StatelessWidget {
               Switch(
                 value: showLowStockOnly,
                 onChanged: onLowStockToggled,
-                activeColor: Colors.red,
+                activeThumbColor: Colors.red,
               ),
             ],
           ),

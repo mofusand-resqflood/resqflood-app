@@ -1,6 +1,5 @@
-﻿
 -- RQF-317: Resident confirms they are safe or have arrived at a PPS.
--- Status transition and responder release happen atomically.
+-- Status change, responder release and team release happen in one transaction.
 
 CREATE TABLE IF NOT EXISTS public.resident_shelter_passes (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -26,7 +25,7 @@ DROP POLICY IF EXISTS requests_cancel_own
 ON public.requests;
 
 -- Residents may directly cancel their own active requests only.
--- PPS closure must use the RPC to ensure a pass is generated.
+-- PPS closure must use the RPC so a pass is generated.
 DROP POLICY IF EXISTS requests_resident_cancel
 ON public.requests;
 
@@ -57,6 +56,7 @@ DECLARE
   v_resident_id uuid := auth.uid();
   v_new_status text;
   v_pass_token uuid;
+  v_team_id uuid;
   v_updated_id uuid;
 BEGIN
   IF v_resident_id IS NULL THEN
@@ -77,13 +77,10 @@ BEGIN
     ELSE 'closed'
   END;
 
-  UPDATE public.requests
-  SET
-    status = v_new_status,
-    assigned_team = NULL,
-    assigned_team_id = NULL,
-    assigned_responder_id = NULL,
-    updated_at = now()
+  -- Lock the request and remember its team before clearing it.
+  SELECT assigned_team_id
+  INTO v_team_id
+  FROM public.requests
   WHERE id = p_request_id
     AND resident_id = v_resident_id
     AND status IN (
@@ -94,11 +91,41 @@ BEGIN
       'on_scene',
       'transporting'
     )
-  RETURNING id INTO v_updated_id;
+  FOR UPDATE;
 
-  IF v_updated_id IS NULL THEN
+  IF NOT FOUND THEN
     RAISE EXCEPTION
       'Request not found, not owned by resident, or no longer active';
+  END IF;
+
+  UPDATE public.requests
+  SET
+    status = v_new_status,
+    assigned_team_id = NULL,
+    assigned_responder_id = NULL,
+    updated_at = now()
+  WHERE id = p_request_id
+  RETURNING id INTO v_updated_id;
+
+  -- Release the team so dispatch can assign it again,
+  -- unless it is still working on another active request.
+  IF v_team_id IS NOT NULL THEN
+    UPDATE public.teams t
+    SET status = 'available'
+    WHERE t.id = v_team_id
+      AND t.status = 'deployed'
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public.requests r
+        WHERE r.assigned_team_id = v_team_id
+          AND r.id <> p_request_id
+          AND r.status IN (
+            'assigned',
+            'on_the_way',
+            'on_scene',
+            'transporting'
+          )
+      );
   END IF;
 
   IF p_destination = 'pps' THEN
@@ -122,7 +149,7 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.resident_close_request(uuid, text)
-FROM PUBLIC;
+FROM PUBLIC, anon;
 
 GRANT EXECUTE ON FUNCTION public.resident_close_request(uuid, text)
 TO authenticated;

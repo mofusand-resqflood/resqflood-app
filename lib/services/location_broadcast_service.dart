@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
@@ -28,15 +28,20 @@ enum ResponderMissionStatus {
   };
 
   bool get isActiveMission =>
-      this == enRoute ||
-      this == onScene ||
-      this == transporting;
+      this == enRoute || this == onScene || this == transporting;
 
-  static ResponderMissionStatus fromDb(String? value) =>
-      values.firstWhere(
-        (status) => status.dbValue == value,
-        orElse: () => idle,
-      );
+  String? get requestStatus => switch (this) {
+    enRoute => 'on_the_way',
+    onScene => 'on_scene',
+    transporting => 'transporting',
+    completed => 'rescued',
+    idle || offDuty => null,
+  };
+
+  static ResponderMissionStatus fromDb(String? value) => values.firstWhere(
+    (status) => status.dbValue == value,
+    orElse: () => idle,
+  );
 }
 
 class TeamLocationPayload {
@@ -104,18 +109,28 @@ class BroadcastBatteryReport {
 }
 
 typedef TeamPositionReader = Future<Position?> Function();
-typedef TeamLocationUpsertWriter =
-    Future<void> Function(Map<String, dynamic> row);
+
+typedef TeamLocationUpsertWriter = Future<void> Function(
+  Map<String, dynamic> row,
+);
+
+typedef RequestStatusWriter = Future<void> Function(
+  String requestId,
+  String status,
+  String note,
+);
 
 class LocationBroadcastService extends ChangeNotifier {
   LocationBroadcastService({
     SupabaseClient? supabaseClient,
     TeamPositionReader? positionReader,
     TeamLocationUpsertWriter? upsertWriter,
+    RequestStatusWriter? requestStatusWriter,
     Duration broadcastInterval = const Duration(seconds: 30),
   }) : _client = supabaseClient,
        _positionReader = positionReader,
        _upsertWriter = upsertWriter,
+       _requestStatusWriter = requestStatusWriter,
        _broadcastInterval = broadcastInterval {
     _instances.add(this);
   }
@@ -126,11 +141,13 @@ class LocationBroadcastService extends ChangeNotifier {
   final SupabaseClient? _client;
   final TeamPositionReader? _positionReader;
   final TeamLocationUpsertWriter? _upsertWriter;
+  final RequestStatusWriter? _requestStatusWriter;
   final Duration _broadcastInterval;
 
   Timer? _periodicTimer;
   bool _disposed = false;
   bool _isSending = false;
+
   int _sessionGeneration = SessionWork.generation;
   int _revision = 0;
 
@@ -141,6 +158,7 @@ class LocationBroadcastService extends ChangeNotifier {
 
   ResponderMissionStatus _status = ResponderMissionStatus.idle;
   bool _isOnDuty = true;
+
   TeamLocationPayload? _lastBroadcast;
   String? _lastError;
   int _broadcastCount = 0;
@@ -151,9 +169,7 @@ class LocationBroadcastService extends ChangeNotifier {
   bool get isOnDuty => _isOnDuty;
 
   bool get isBroadcasting =>
-      _isOnDuty &&
-      _status.isActiveMission &&
-      _periodicTimer != null;
+      _isOnDuty && _status.isActiveMission && _periodicTimer != null;
 
   TeamLocationPayload? get lastBroadcast => _lastBroadcast;
   String? get lastError => _lastError;
@@ -199,6 +215,27 @@ class LocationBroadcastService extends ChangeNotifier {
     _notify();
   }
 
+  Future<void> _writeMissionProgress(String requestId, String status) async {
+    final note = switch (status) {
+      'on_the_way' => 'Rescue team is on the way.',
+      'on_scene' => 'Rescue team has arrived at the location.',
+      'transporting' => 'Resident is being transported.',
+      'rescued' => 'Rescue operation completed.',
+      _ => 'Rescue progress updated.',
+    };
+
+    // Injected writer is used by unit tests.
+    if (_requestStatusWriter != null) {
+      await _requestStatusWriter(requestId, status, note);
+      return;
+    }
+
+    await (_client ?? Supabase.instance.client).rpc(
+      'update_responder_request_status',
+      params: {'p_request_id': requestId, 'p_status': status, 'p_note': note},
+    );
+  }
+
   Future<TeamLocationPayload?> onMissionStatusUpdated(
     ResponderMissionStatus nextStatus, {
     String? requestId,
@@ -210,17 +247,47 @@ class LocationBroadcastService extends ChangeNotifier {
       _teamId = teamId.trim();
     }
 
-    if (stationId != null) _stationId = stationId.trim();
+    if (stationId != null) {
+      _stationId = stationId.trim();
+    }
 
     if (responderId != null && responderId.trim().isNotEmpty) {
       _responderId = responderId.trim();
     }
 
-    if (requestId != null) _requestId = requestId;
+    if (requestId != null) {
+      _requestId = requestId;
+    }
+
     _status = nextStatus;
 
     if (nextStatus == ResponderMissionStatus.offDuty) {
       _isOnDuty = false;
+    }
+
+    final generation = _sessionGeneration;
+    final revision = _revision;
+    final activeRequestId = _requestId;
+    final requestStatus = nextStatus.requestStatus;
+
+    String? progressError;
+
+    if (requestStatus != null &&
+        activeRequestId != null &&
+        activeRequestId.trim().isNotEmpty) {
+      try {
+        await SessionWork.write(
+          generation,
+          () => _writeMissionProgress(activeRequestId, requestStatus),
+          userId: _resolveResponderId(),
+        );
+      } catch (error) {
+        progressError = error.toString();
+      }
+    }
+
+    if (_disposed || revision != _revision) {
+      return null;
     }
 
     final broadcast = _isOnDuty && _status.isActiveMission;
@@ -231,12 +298,14 @@ class LocationBroadcastService extends ChangeNotifier {
       _stopTimer();
     }
 
-    final payload = await _sendLocationSnapshot(
-      isBroadcastingFlag: broadcast,
-    );
+    final payload = await _sendLocationSnapshot(isBroadcastingFlag: broadcast);
 
     if (_status == ResponderMissionStatus.completed) {
       _requestId = null;
+    }
+
+    if (progressError != null) {
+      _lastError = 'Progress update failed: $progressError';
     }
 
     _notify();
@@ -245,6 +314,7 @@ class LocationBroadcastService extends ChangeNotifier {
 
   Future<TeamLocationPayload?> setOnDuty(bool onDuty) async {
     _isOnDuty = onDuty;
+
     final broadcast = onDuty && _status.isActiveMission;
 
     if (broadcast) {
@@ -274,10 +344,8 @@ class LocationBroadcastService extends ChangeNotifier {
   BroadcastBatteryReport estimate30MinBatteryUsage({
     Duration duration = const Duration(minutes: 30),
   }) {
-    final ticks =
-        (duration.inMilliseconds /
-                _broadcastInterval.inMilliseconds)
-            .floor();
+    final ticks = (duration.inMilliseconds / _broadcastInterval.inMilliseconds)
+        .floor();
 
     return BroadcastBatteryReport(
       duration: duration,
@@ -290,7 +358,9 @@ class LocationBroadcastService extends ChangeNotifier {
   }
 
   void _startTimerIfNeeded() {
-    if (_disposed || _periodicTimer?.isActive == true) return;
+    if (_disposed || _periodicTimer?.isActive == true) {
+      return;
+    }
 
     _periodicTimer = Timer.periodic(_broadcastInterval, (_) {
       if (!_isOnDuty ||
@@ -304,9 +374,7 @@ class LocationBroadcastService extends ChangeNotifier {
         return;
       }
 
-      unawaited(
-        _sendLocationSnapshot(isBroadcastingFlag: true),
-      );
+      unawaited(_sendLocationSnapshot(isBroadcastingFlag: true));
     });
   }
 
@@ -324,10 +392,7 @@ class LocationBroadcastService extends ChangeNotifier {
     bool current() =>
         !_disposed &&
         revision == _revision &&
-        SessionWork.allows(
-          generation,
-          userId: responder,
-        );
+        SessionWork.allows(generation, userId: responder);
 
     if (!current()) {
       _stopTimer();
@@ -343,6 +408,7 @@ class LocationBroadcastService extends ChangeNotifier {
 
     try {
       final position = await _readCurrentPosition();
+
       if (!current()) return null;
 
       if (position == null) {
@@ -392,9 +458,13 @@ class LocationBroadcastService extends ChangeNotifier {
   }
 
   Future<Position?> _readCurrentPosition() async {
-    if (_positionReader != null) return _positionReader();
+    if (_positionReader != null) {
+      return _positionReader();
+    }
 
-    if (!await Geolocator.isLocationServiceEnabled()) return null;
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      return null;
+    }
 
     var permission = await Geolocator.checkPermission();
 
@@ -429,10 +499,7 @@ class LocationBroadcastService extends ChangeNotifier {
 
   String? _resolveCurrentUserId() {
     try {
-      return (_client ?? Supabase.instance.client)
-          .auth
-          .currentUser
-          ?.id;
+      return (_client ?? Supabase.instance.client).auth.currentUser?.id;
     } catch (_) {
       return null;
     }
@@ -440,13 +507,17 @@ class LocationBroadcastService extends ChangeNotifier {
 
   String? _resolveResponderId() {
     final id = _responderId ?? _resolveCurrentUserId();
+
     return id == null || id.trim().isEmpty ? null : id.trim();
   }
 
   String? _resolveTeamId() {
-    if (_teamId?.isNotEmpty == true) return _teamId;
+    if (_teamId?.isNotEmpty == true) {
+      return _teamId;
+    }
 
     final id = _resolveResponderId();
+
     return id == null ? null : 'TEAM-$id';
   }
 

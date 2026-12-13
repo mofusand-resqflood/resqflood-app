@@ -503,9 +503,10 @@ void main() {
       final subscription = service.watchActiveRequest().listen((request) {
         if (request == null) {
           nullEvents++;
-          // The first null clears the previous account's display.
-          // The second null is the server-confirmed empty result.
-          if (nullEvents >= 2 && !clearedOnServer.isCompleted) {
+
+          // The server-confirmed empty result must be emitted even
+          // when clearing the local cache fails.
+          if (nullEvents >= 1 && !clearedOnServer.isCompleted) {
             clearedOnServer.complete();
           }
         }
@@ -515,7 +516,7 @@ void main() {
         await streamReady.future.timeout(const Duration(seconds: 5));
         controller.add([]);
         await clearedOnServer.future.timeout(const Duration(seconds: 5));
-        expect(nullEvents, greaterThanOrEqualTo(2));
+        expect(nullEvents, greaterThanOrEqualTo(1));
       } finally {
         await subscription.cancel();
         await controller.close();

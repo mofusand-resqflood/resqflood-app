@@ -1,44 +1,76 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../../../core/app_routes.dart';
 import '../../../models/sos_request.dart';
+import '../../../services/case_update_service.dart';
 import '../../../services/sos_service.dart';
 import '../../../services/tracking_service.dart';
 import 'widgets/i_am_safe_sheet.dart';
+import 'widgets/live_eta_map.dart';
+import 'widgets/quick_update_buttons.dart';
+import 'widgets/request_progress_stepper.dart';
+import 'widgets/safety_guidance_card.dart';
+import 'widgets/share_location_button.dart';
 
 class ActiveRequestScreen extends StatefulWidget {
-  const ActiveRequestScreen({super.key});
+  const ActiveRequestScreen({super.key, this.trackingService});
+
+  final TrackingService? trackingService;
 
   @override
   State<ActiveRequestScreen> createState() => _ActiveRequestScreenState();
 }
 
 class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
+  late final TrackingService _trackingService;
   late final Stream<SosRequest?> _requestStream;
   bool _closingRequest = false;
+
+  String? _updatesRequestId;
+  Stream<Map<String, DateTime>>? _updatesStream;
+
+  String? _teamLocationRequestId;
+  Stream<TeamLocationUpdate>? _teamLocationStream;
 
   @override
   void initState() {
     super.initState();
-    _requestStream = TrackingService.instance.watchActiveRequest();
+    _trackingService = widget.trackingService ?? TrackingService.instance;
+    _requestStream = _trackingService.watchActiveRequest();
   }
 
+  Stream<Map<String, DateTime>> _watchUpdates(String requestId) {
+    if (_updatesRequestId != requestId || _updatesStream == null) {
+      _updatesRequestId = requestId;
+      _updatesStream = CaseUpdateService.instance.watchMilestoneTimes(
+        requestId,
+      );
+    }
+
+    return _updatesStream!;
+  }
+
+  // RQF-315: Team location for the live ETA map (Supabase Realtime).
+  Stream<TeamLocationUpdate> _watchTeamLocation(String requestId) {
+    if (_teamLocationRequestId != requestId || _teamLocationStream == null) {
+      _teamLocationRequestId = requestId;
+      _teamLocationStream = _trackingService.watchTeamLocation(requestId);
+    }
+
+    return _teamLocationStream!;
+  }
+
+  // RQF-317: I Am Safe sheet with two options.
   Future<void> _showSafeOptions(SosRequest request) async {
     if (_closingRequest) return;
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: false,
+      useSafeArea: true,
       builder: (_) => IAmSafeSheet(
-        onSafeAtHome: () => _closeRequest(
-          request,
-          arrivedAtPps: false,
-        ),
-        onArrivedAtPps: () => _closeRequest(
-          request,
-          arrivedAtPps: true,
-        ),
+        onSafeAtHome: () => _closeRequest(request, arrivedAtPps: false),
+        onArrivedAtPps: () => _closeRequest(request, arrivedAtPps: true),
       ),
     );
   }
@@ -75,7 +107,8 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Your request has been cancelled. The response team has been released.',
+              'Your request has been cancelled. '
+              'The response team has been released.',
             ),
           ),
         );
@@ -84,9 +117,7 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Unable to update your request: $error'),
-        ),
+        SnackBar(content: Text('Unable to update your request: $error')),
       );
     } finally {
       if (mounted) {
@@ -109,7 +140,8 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
               child: Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(
-                  'Unable to check your request. Retrying automatically...',
+                  'Unable to check your request. '
+                  'Retrying automatically...',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -139,12 +171,15 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
             children: [
               const Icon(Icons.emergency, size: 48, color: Colors.red),
               const SizedBox(height: 12),
+
               const Text(
                 'Your request is being tracked',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 24),
+
+              // Current request status and ETA.
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(18),
@@ -160,6 +195,7 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
                         ),
                       ),
                       const SizedBox(height: 8),
+
                       Text(
                         request.statusLabel,
                         style: const TextStyle(
@@ -168,6 +204,7 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
                         ),
                       ),
                       const Divider(height: 28),
+
                       const Text(
                         'LAST-KNOWN ETA',
                         style: TextStyle(
@@ -177,6 +214,7 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
                         ),
                       ),
                       const SizedBox(height: 8),
+
                       Text(
                         request.etaLabel,
                         style: const TextStyle(
@@ -185,10 +223,12 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
                         ),
                       ),
                       const Divider(height: 28),
+
                       Text(
                         'Last updated: ${lastUpdated.toLocal()}',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
+
                       if (request.isCached) ...[
                         const SizedBox(height: 12),
                         const Text(
@@ -201,14 +241,78 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+
+              const SizedBox(height: 20),
+
+              // RQF-315: Live ETA map showing resident, team and ETA.
               const Text(
-                'Keep your phone available so you can receive updates '
-                'from the response team.',
-                textAlign: TextAlign.center,
+                'LIVE ETA MAP',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 0.5,
+                ),
               ),
-              const SizedBox(height: 24),
-              FilledButton.icon(
+              const SizedBox(height: 10),
+
+              StreamBuilder<TeamLocationUpdate>(
+                stream: _watchTeamLocation(request.id!),
+                builder: (context, teamSnapshot) {
+                  final teamUpdate = teamSnapshot.data;
+
+                  return Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: LiveEtaMap(
+                        request: request,
+                        teamLocation: teamUpdate?.location,
+                        teamIsLive: teamUpdate?.isLive ?? true,
+                        isTeamLoading: teamUpdate == null,
+                      ),
+                    ),
+                  );
+                },
+              ),
+
+              const SizedBox(height: 20),
+
+              // Four-stage rescue progress tracker.
+              const Text(
+                'RESCUE PROGRESS',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              const SizedBox(height: 10),
+
+              StreamBuilder<Map<String, DateTime>>(
+                stream: _watchUpdates(request.id!),
+                builder: (context, updatesSnapshot) {
+                  return RequestProgressStepper(
+                    status: request.status,
+                    milestoneTimes: updatesSnapshot.data ?? const {},
+                  );
+                },
+              ),
+
+              const SizedBox(height: 20),
+
+              // Safety guidance for the resident.
+              const SafetyGuidanceCard(),
+
+              const SizedBox(height: 16),
+
+              // Share request details and map location.
+              ShareLocationButton(request: request),
+
+              const SizedBox(height: 12),
+
+              // RQF-317: close the request as Safe at Home or
+              // Arrived at PPS (both ask for confirmation first).
+              OutlinedButton.icon(
                 onPressed: _closingRequest
                     ? null
                     : () => _showSafeOptions(request),
@@ -218,11 +322,22 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
                         height: 18,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Icon(Icons.check_circle_outline),
+                    : const Icon(Icons.health_and_safety_outlined),
                 label: Text(
                   _closingRequest ? 'Updating request...' : 'I Am Safe',
                 ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.green,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
               ),
+
+              const SizedBox(height: 16),
+
+              // Quick updates sent to the response team.
+              QuickUpdateButtons(requestId: request.id!),
+
+              const SizedBox(height: 20),
             ],
           );
         },
