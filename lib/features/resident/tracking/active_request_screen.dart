@@ -1,8 +1,9 @@
-
 import 'package:flutter/material.dart';
 
+import '../../../core/app_routes.dart';
 import '../../../models/sos_request.dart';
 import '../../../services/case_update_service.dart';
+import '../../../services/sos_service.dart';
 import '../../../services/tracking_service.dart';
 import 'widgets/i_am_safe_sheet.dart';
 import 'widgets/live_eta_map.dart';
@@ -12,10 +13,7 @@ import 'widgets/safety_guidance_card.dart';
 import 'widgets/share_location_button.dart';
 
 class ActiveRequestScreen extends StatefulWidget {
-  const ActiveRequestScreen({
-    super.key,
-    this.trackingService,
-  });
+  const ActiveRequestScreen({super.key, this.trackingService});
 
   final TrackingService? trackingService;
 
@@ -26,6 +24,7 @@ class ActiveRequestScreen extends StatefulWidget {
 class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
   late final TrackingService _trackingService;
   late final Stream<SosRequest?> _requestStream;
+  bool _closingRequest = false;
 
   String? _updatesRequestId;
   Stream<Map<String, DateTime>>? _updatesStream;
@@ -61,30 +60,76 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
     return _teamLocationStream!;
   }
 
-  Future<void> _reportSafe(String requestId) async {
-    final reportedSafe = await IAmSafeSheet.show(
-      context,
-      requestId: requestId,
-    );
+  // RQF-317: I Am Safe sheet with two options.
+  Future<void> _showSafeOptions(SosRequest request) async {
+    if (_closingRequest) return;
 
-    if (!mounted || reportedSafe != true) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Your safety update was sent to the response team. '
-              'Your request remains active.',
-        ),
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => IAmSafeSheet(
+        onSafeAtHome: () => _closeRequest(request, arrivedAtPps: false),
+        onArrivedAtPps: () => _closeRequest(request, arrivedAtPps: true),
       ),
     );
+  }
+
+  Future<void> _closeRequest(
+    SosRequest request, {
+    required bool arrivedAtPps,
+  }) async {
+    if (_closingRequest) return;
+
+    setState(() => _closingRequest = true);
+
+    try {
+      final requestId = request.id;
+
+      if (requestId == null || requestId.isEmpty) {
+        throw StateError('The request ID is unavailable.');
+      }
+
+      final passToken = await SosService.instance.closeActiveRequest(
+        requestId: requestId,
+        arrivedAtPps: arrivedAtPps,
+      );
+
+      if (!mounted) return;
+
+      if (arrivedAtPps && passToken != null) {
+        Navigator.pushNamed(
+          context,
+          AppRoutes.shelterQrPass,
+          arguments: passToken,
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Your request has been cancelled. '
+              'The response team has been released.',
+            ),
+          ),
+        );
+      }
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to update your request: $error')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _closingRequest = false);
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Active Request'),
-      ),
+      appBar: AppBar(title: const Text('Active Request')),
       body: StreamBuilder<SosRequest?>(
         stream: _requestStream,
         builder: (context, snapshot) {
@@ -96,7 +141,7 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
                 padding: EdgeInsets.all(24),
                 child: Text(
                   'Unable to check your request. '
-                      'Retrying automatically...',
+                  'Retrying automatically...',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -105,9 +150,7 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
 
           if (request == null || !request.isActive) {
             if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(
-                child: CircularProgressIndicator(),
-              );
+              return const Center(child: CircularProgressIndicator());
             }
 
             return const Center(
@@ -126,20 +169,13 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
           return ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              const Icon(
-                Icons.emergency,
-                size: 48,
-                color: Colors.red,
-              ),
+              const Icon(Icons.emergency, size: 48, color: Colors.red),
               const SizedBox(height: 12),
 
               const Text(
                 'Your request is being tracked',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 21,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 24),
 
@@ -197,10 +233,8 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
                         const SizedBox(height: 12),
                         const Text(
                           'This is the last saved information. '
-                              'Live updates are temporarily unavailable.',
-                          style: TextStyle(
-                            color: Colors.deepOrange,
-                          ),
+                          'Live updates are temporarily unavailable.',
+                          style: TextStyle(color: Colors.deepOrange),
                         ),
                       ],
                     ],
@@ -272,35 +306,36 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
               const SizedBox(height: 16),
 
               // Share request details and map location.
-              ShareLocationButton(
-                request: request,
-              ),
+              ShareLocationButton(request: request),
 
               const SizedBox(height: 12),
 
-              // Report that the resident is currently safe.
-              // This inserts a case update only; it does not close
-              // or cancel the rescue request.
+              // RQF-317: close the request as Safe at Home or
+              // Arrived at PPS (both ask for confirmation first).
               OutlinedButton.icon(
-                onPressed: () => _reportSafe(request.id!),
-                icon: const Icon(
-                  Icons.health_and_safety_outlined,
+                onPressed: _closingRequest
+                    ? null
+                    : () => _showSafeOptions(request),
+                icon: _closingRequest
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.health_and_safety_outlined),
+                label: Text(
+                  _closingRequest ? 'Updating request...' : 'I Am Safe',
                 ),
-                label: const Text('I Am Safe'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: Colors.green,
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 14,
-                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
               ),
 
               const SizedBox(height: 16),
 
               // Quick updates sent to the response team.
-              QuickUpdateButtons(
-                requestId: request.id!,
-              ),
+              QuickUpdateButtons(requestId: request.id!),
 
               const SizedBox(height: 20),
             ],
