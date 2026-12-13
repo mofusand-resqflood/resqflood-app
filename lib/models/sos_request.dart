@@ -6,6 +6,9 @@ class SosRequest {
   final bool medicalEmergency;
   final DateTime createdAt;
 
+  // RQF-309: who needs help (elderly, child, disabled, pregnant, pets).
+  final List<String> victimCategories;
+
   final String? id;
   final String? residentId;
   final String status;
@@ -28,6 +31,7 @@ class SosRequest {
     required this.peopleAffected,
     required this.medicalEmergency,
     required this.createdAt,
+    this.victimCategories = const [],
     this.id,
     this.residentId,
     this.status = 'pending',
@@ -135,9 +139,9 @@ class SosRequest {
   }
 
   factory SosRequest.fromJson(
-      Map<String, dynamic> json, {
-        bool fromCache = false,
-      }) {
+    Map<String, dynamic> json, {
+    bool fromCache = false,
+  }) {
     DateTime parseDate(dynamic value, DateTime fallback) {
       if (value == null) return fallback;
       return DateTime.tryParse(value.toString()) ?? fallback;
@@ -162,12 +166,12 @@ class SosRequest {
       id: json['id']?.toString(),
       residentId: json['resident_id']?.toString(),
       emergencyType:
-      (json['help_type'] ?? json['emergency_type'] ?? 'Emergency')
-          .toString(),
+          (json['help_type'] ?? json['emergency_type'] ?? 'Emergency')
+              .toString(),
       description: (json['description'] ?? '').toString(),
       location: (json['location'] ?? '').toString(),
       peopleAffected:
-      parseInt(json['people_count'] ?? json['people_affected']) ?? 0,
+          parseInt(json['people_count'] ?? json['people_affected']) ?? 0,
       medicalEmergency: json['medical_emergency'] == true,
       createdAt: created,
       status: (json['status'] ?? 'pending').toString(),

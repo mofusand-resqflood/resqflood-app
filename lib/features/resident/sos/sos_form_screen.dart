@@ -12,6 +12,7 @@ import '../../../services/location_service.dart';
 import '../../../services/profile_service.dart';
 import 'widgets/ai_summary_card.dart';
 import 'widgets/depth_photo_capture.dart';
+import 'widgets/victim_category_chips.dart';
 import 'widgets/voice_text_input.dart';
 import 'widgets/send_options_bar.dart';
 import 'widgets/gps_location_tile.dart';
@@ -61,6 +62,11 @@ class _SosFormScreenState extends State<SosFormScreen> {
   // Household details from the resident profile (RQF-333).
   HouseholdProfile? _profileHousehold;
 
+  // Who needs help (RQF-309). Pre-selected from the household profile
+  // until the resident changes a chip.
+  List<String> _victimCategories = const [];
+  bool _victimCategoriesEdited = false;
+
   @override
   void initState() {
     super.initState();
@@ -75,10 +81,23 @@ class _SosFormScreenState extends State<SosFormScreen> {
       if (!mounted || profile == null) return;
       setState(() {
         _profileHousehold = profile.householdProfile;
+
+        if (!_victimCategoriesEdited) {
+          _victimCategories = VictimCategoryChips.fromHousehold(
+            profile.householdProfile,
+          );
+        }
       });
     } catch (_) {
       // Keep the manual form only.
     }
+  }
+
+  void _handleVictimCategoriesChanged(List<String> categories) {
+    setState(() {
+      _victimCategories = categories;
+      _victimCategoriesEdited = true;
+    });
   }
 
   void _useHouseholdCount(int count) {
@@ -218,7 +237,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
         const SnackBar(
           content: Text(
             'Please confirm the AI summary details or switch to manual form '
-                'before submitting.',
+            'before submitting.',
           ),
         ),
       );
@@ -229,7 +248,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
 
     final finalDescription = (_aiConfirmed && _aiExtraction != null)
         ? '${_aiExtraction!.summary}\n\n'
-        'Original note: ${_descriptionController.text.trim()}'
+              'Original note: ${_descriptionController.text.trim()}'
         : _descriptionController.text.trim();
 
     return SosRequest(
@@ -238,6 +257,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
       location: _locationController.text.trim(),
       peopleAffected: int.parse(_peopleController.text.trim()),
       medicalEmergency: _medicalEmergency,
+      victimCategories: List<String>.from(_victimCategories),
       waterDepth: _waterDepth?.value,
       createdAt: DateTime.now(),
     );
@@ -276,7 +296,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
                 const SizedBox(height: 8),
                 const Text(
                   'Describe your situation in Bahasa Melayu or English. '
-                      'AI can auto-fill the help type and number of people for you.',
+                  'AI can auto-fill the help type and number of people for you.',
                 ),
                 const SizedBox(height: 20),
 
@@ -284,7 +304,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
                   controller: _descriptionController,
                   labelText: 'Describe your situation',
                   hintText:
-                  'e.g. Air naik paras pinggang, ada 4 orang termasuk '
+                      'e.g. Air naik paras pinggang, ada 4 orang termasuk '
                       'warga emas perlukan bantuan pindah',
                 ),
                 const SizedBox(height: 12),
@@ -295,10 +315,10 @@ class _SosFormScreenState extends State<SosFormScreen> {
                     onPressed: _isAnalyzing ? null : _analyzeWithAi,
                     icon: _isAnalyzing
                         ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
                         : const Icon(Icons.auto_awesome),
                     label: Text(
                       _isAnalyzing
@@ -391,8 +411,8 @@ class _SosFormScreenState extends State<SosFormScreen> {
                     items: _helpTypes
                         .map(
                           (type) =>
-                          DropdownMenuItem(value: type, child: Text(type)),
-                    )
+                              DropdownMenuItem(value: type, child: Text(type)),
+                        )
                         .toList(),
                     onChanged: (value) {
                       if (value != null) {
@@ -427,6 +447,22 @@ class _SosFormScreenState extends State<SosFormScreen> {
                     },
                   ),
                 ],
+
+                const SizedBox(height: 20),
+                const Text(
+                  'Who needs help?',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Select everyone who needs help. Some chips may be '
+                  'selected from your household profile. You can change them.',
+                ),
+                const SizedBox(height: 8),
+                VictimCategoryChips(
+                  selected: _victimCategories,
+                  onChanged: _handleVictimCategoriesChanged,
+                ),
 
                 if (_profileHousehold != null)
                   _buildProfileHouseholdCard(_profileHousehold!),
