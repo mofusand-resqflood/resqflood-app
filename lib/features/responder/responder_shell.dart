@@ -1,9 +1,10 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/session_service.dart';
 import 'auth/biometric_unlock_screen.dart';
 import 'home/widgets/live_alerts_feed.dart';
+import 'shell/global_header.dart';
 import 'shell/panic_button.dart';
 import 'shell/profile_sheet.dart';
 import 'requests/requests_screen.dart';
@@ -53,13 +54,21 @@ class _ResponderShellState extends State<ResponderShell> {
     }
   }
 
-  // The 5 tabs for the Responder Shell
+  // Keep all five responder destinations mounted.
   List<Widget> get _pages => [
-    const RequestsScreen(), // Tab 0: Priority Queue
-    const CommandCenterScreen(), // Tab 1: Command Center
-    const Center(child: Text('Active Missions')), // Tab 2
-    const Center(child: Text('Team Roster')), // Tab 3
-    const Center(child: Text('Reports')), // Tab 4
+    const RequestsScreen(),
+    const CommandCenterScreen(),
+    const Center(child: Text('Active Missions')),
+    const Center(child: Text('Team Roster')),
+    const Center(child: Text('Reports')),
+  ];
+
+  static const List<String> _tabTitles = [
+    'Priority Queue',
+    'Responder Command',
+    'Active Missions',
+    'Team Roster',
+    'Reports',
   ];
 
   @override
@@ -68,11 +77,11 @@ class _ResponderShellState extends State<ResponderShell> {
 
     return Scaffold(
       key: const Key('responder_shell'),
-      appBar: AppBar(
-        title: Text(_selectedIndex == 0 ? 'Priority Queue' : 'Responder Command'),
-        actions: [
-          // RQF-361: press and hold 2 s to send a panic alert.
-          const PanicButton(),
+      appBar: GlobalHeader(
+        title: _tabTitles[_selectedIndex],
+        panicButton: const PanicButton(),
+        onProfilePressed: () => _openProfileSheet(context),
+        additionalActions: [
           IconButton(
             tooltip: 'Lock screen',
             icon: const Icon(Icons.lock_outline),
@@ -85,11 +94,6 @@ class _ResponderShellState extends State<ResponderShell> {
             },
           ),
           IconButton(
-            tooltip: 'Responder Profile',
-            icon: const Icon(Icons.account_circle_outlined),
-            onPressed: () => _openProfileSheet(context),
-          ),
-          IconButton(
             key: const Key('responder_logout_button'),
             tooltip: 'Sign Out',
             icon: const Icon(Icons.logout),
@@ -99,13 +103,9 @@ class _ResponderShellState extends State<ResponderShell> {
       ),
       body: Column(
         children: [
-          // RQF-361: station panic alerts (Realtime), hidden when none.
           const LiveAlertsFeed(),
           Expanded(
-            child: IndexedStack(
-              index: _selectedIndex,
-              children: _pages,
-            ),
+            child: IndexedStack(index: _selectedIndex, children: _pages),
           ),
         ],
       ),
