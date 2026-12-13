@@ -67,7 +67,8 @@ void main() {
     for (var i = 1; i <= 5; i++) {
       expect(find.byKey(Key('active_delivery_step_$i')), findsOneWidget);
     }
-    expect(find.text('Step 3 of 5: En route'), findsOneWidget);
+    // RQF-422: shows the latest reached step, with the assumed names.
+    expect(find.text('Step 2 of 5: Departed Depot'), findsOneWidget);
   });
 
   testWidgets('link opens Live Tracking and POD', (tester) async {
@@ -84,8 +85,9 @@ void main() {
   });
 
   test('current step falls back to convoy status when there are no steps', () {
-    expect(const Convoy(id: 'a', code: 'A', status: 'planned').currentStep, 1);
-    expect(const Convoy(id: 'b', code: 'B', status: 'en_route').currentStep, 3);
+    // RQF-422: currentStep is the number of steps reached (0 to 5).
+    expect(const Convoy(id: 'a', code: 'A', status: 'planned').currentStep, 0);
+    expect(const Convoy(id: 'b', code: 'B', status: 'en_route').currentStep, 2);
     expect(
       const Convoy(id: 'c', code: 'C', status: 'planned').stepLabels.length,
       5,
