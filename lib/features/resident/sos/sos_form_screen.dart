@@ -1,16 +1,26 @@
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
-import '../../../core/app_routes.dart';
+import '../../../l10n/app_localizations.dart';
+import '../../../models/household_profile.dart';
 import '../../../models/sos_request.dart';
 import '../../../services/ai_service.dart';
+import '../../../services/depth_estimator.dart';
+import '../../../services/location_service.dart';
 import '../../../services/profile_service.dart';
-import '../../../services/sos_service.dart';
 import 'widgets/ai_summary_card.dart';
+import 'widgets/depth_photo_capture.dart';
 import 'widgets/victim_category_chips.dart';
+import 'widgets/voice_text_input.dart';
+import 'widgets/send_options_bar.dart';
+import 'widgets/gps_location_tile.dart';
 
 class SosFormScreen extends StatefulWidget {
-  const SosFormScreen({super.key});
+  const SosFormScreen({super.key, this.recoveredFile});
+
+  final XFile? recoveredFile;
 
   @override
   State<SosFormScreen> createState() => _SosFormScreenState();
@@ -34,79 +44,116 @@ class _SosFormScreenState extends State<SosFormScreen> {
 
   String _emergencyType = 'Evacuation';
   bool _medicalEmergency = false;
-  bool _isSubmitting = false;
 
-  // Victim category state
-  List<String> _selectedCategories = [];
-  bool _isLoadingProfile = true;
-  bool _hasEditedCategories = false;
+  // GPS result shared with SendOptionsBar.
+  LocationResult? _gpsResult;
 
-  // AI extraction state
+  // Flood photo and manual/AI water depth state (RQF-312).
+  Uint8List? _floodPhoto;
+  FloodDepthLevel? _waterDepth;
+
+  // AI extraction state.
   bool _isAnalyzing = false;
   SosAiExtraction? _aiExtraction;
   bool _aiConfirmed = false;
   String? _aiFallbackMessage;
   bool _showManualFields = true;
 
+  // Household details from the resident profile (RQF-333).
+  HouseholdProfile? _profileHousehold;
+
+  // Who needs help (RQF-309). Pre-selected from the household profile
+  // until the resident changes a chip.
+  List<String> _victimCategories = const [];
+  bool _victimCategoriesEdited = false;
+
   @override
   void initState() {
     super.initState();
-    _loadHouseholdProfile();
+    _loadProfileHousehold();
   }
 
-  Future<void> _loadHouseholdProfile() async {
+  // Shows the saved household in the form. If the profile cannot be loaded
+  // (offline, not signed in), the form works exactly as before.
+  Future<void> _loadProfileHousehold() async {
     try {
-      final profile =
-      await ProfileService().loadResidentProfile();
+      final profile = await ProfileService().loadResidentProfile();
+      if (!mounted || profile == null) return;
+      setState(() {
+        _profileHousehold = profile.householdProfile;
 
-      if (!mounted) return;
-
-      if (profile != null && !_hasEditedCategories) {
-        final household = profile.householdProfile;
-        final categories = <String>[];
-
-        if (household.elderly > 0) {
-          categories.add('Elderly');
+        if (!_victimCategoriesEdited) {
+          _victimCategories = VictimCategoryChips.fromHousehold(
+            profile.householdProfile,
+          );
         }
-
-        if (household.children > 0) {
-          categories.add('Child');
-        }
-
-        if (household.disabled > 0) {
-          categories.add('Disabled');
-        }
-
-        setState(() {
-          _selectedCategories = categories;
-        });
-      }
-    } catch (error) {
-      // Profile loading failure should not prevent manual SOS submission.
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Could not load household profile. '
-                'You can select the categories manually.',
-          ),
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoadingProfile = false;
-        });
-      }
+      });
+    } catch (_) {
+      // Keep the manual form only.
     }
   }
 
-  void _onCategoriesChanged(List<String> categories) {
+  void _handleVictimCategoriesChanged(List<String> categories) {
     setState(() {
-      _selectedCategories = categories;
-      _hasEditedCategories = true;
+      _victimCategories = categories;
+      _victimCategoriesEdited = true;
     });
+  }
+
+  void _useHouseholdCount(int count) {
+    setState(() {
+      _peopleController.text = count.toString();
+    });
+  }
+
+  Widget _buildProfileHouseholdCard(HouseholdProfile household) {
+    final t = AppLocalizations.of(context)!;
+    final count = ProfileService.householdPeopleCount(household);
+    final medical = household.medicalNotes.trim();
+    final mobility = household.mobilityNotes.trim();
+
+    return Card(
+      key: const Key('sos_profile_household_card'),
+      margin: const EdgeInsets.only(top: 16),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              t.sosProfileCardTitle,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 6),
+            Text(t.sosHouseholdPeople(count)),
+            Text(
+              '${t.householdAdults}: ${household.adults}, '
+              '${t.householdElderly}: ${household.elderly}, '
+              '${t.householdChildren}: ${household.children}, '
+              '${t.householdDisabled}: ${household.disabled}',
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${t.profileMedicalNotes}: '
+              '${medical.isEmpty ? t.profileNoNotes : medical}',
+            ),
+            Text(
+              '${t.profileMobilityNotes}: '
+              '${mobility.isEmpty ? t.profileNoNotes : mobility}',
+            ),
+            if (count > 0) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const Key('sos_use_household_count_button'),
+                onPressed: () => _useHouseholdCount(count),
+                icon: const Icon(Icons.people_outline),
+                label: Text(t.sosUseHouseholdCount(count)),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _analyzeWithAi() async {
@@ -130,8 +177,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
     });
 
     try {
-      final result =
-      await AiService.instance.extractSosInfo(description);
+      final result = await AiService.instance.extractSosInfo(description);
 
       if (!mounted) return;
 
@@ -173,9 +219,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text(
-          'AI details confirmed and applied to your SOS request.',
-        ),
+        content: Text('AI details confirmed and applied to your SOS request.'),
       ),
     );
   }
@@ -187,71 +231,42 @@ class _SosFormScreenState extends State<SosFormScreen> {
     });
   }
 
-  Future<void> _submitRequest() async {
-    if (_aiExtraction != null &&
-        !_aiConfirmed &&
-        !_showManualFields) {
+  Future<SosRequest?> _buildReviewedRequest() async {
+    if (_aiExtraction != null && !_aiConfirmed && !_showManualFields) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Please confirm the AI summary details or '
-                'switch to manual form before submitting.',
+            'Please confirm the AI summary details or switch to manual form '
+            'before submitting.',
           ),
         ),
       );
-      return;
+      return null;
     }
 
-    if (!_formKey.currentState!.validate()) return;
+    if (_formKey.currentState?.validate() != true) return null;
 
+    final finalDescription = (_aiConfirmed && _aiExtraction != null)
+        ? '${_aiExtraction!.summary}\n\n'
+              'Original note: ${_descriptionController.text.trim()}'
+        : _descriptionController.text.trim();
+
+    return SosRequest(
+      emergencyType: _emergencyType,
+      description: finalDescription,
+      location: _locationController.text.trim(),
+      peopleAffected: int.parse(_peopleController.text.trim()),
+      medicalEmergency: _medicalEmergency,
+      victimCategories: List<String>.from(_victimCategories),
+      waterDepth: _waterDepth?.value,
+      createdAt: DateTime.now(),
+    );
+  }
+
+  void _handleLocationChanged(LocationResult result) {
     setState(() {
-      _isSubmitting = true;
+      _gpsResult = result;
     });
-
-    try {
-      final finalDescription =
-      (_aiConfirmed && _aiExtraction != null)
-          ? '${_aiExtraction!.summary}\n\n'
-          'Original note: ${_descriptionController.text.trim()}'
-          : _descriptionController.text.trim();
-
-      final request = SosRequest(
-        emergencyType: _emergencyType,
-        description: finalDescription,
-        location: _locationController.text.trim(),
-        peopleAffected: int.parse(_peopleController.text.trim()),
-        medicalEmergency: _medicalEmergency,
-        victimCategories: List<String>.from(_selectedCategories),
-        createdAt: DateTime.now(),
-      );
-
-      final requestId =
-      await SosService.instance.submitRequest(request);
-
-      if (!mounted) return;
-
-      Navigator.pushReplacementNamed(
-        context,
-        AppRoutes.sosConfirmation,
-        arguments: requestId,
-      );
-    } catch (error) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Unable to save your SOS request. Please try again.',
-          ),
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isSubmitting = false;
-        });
-      }
-    }
   }
 
   @override
@@ -265,9 +280,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Request Emergency Help'),
-      ),
+      appBar: AppBar(title: const Text('Request Emergency Help')),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -278,56 +291,34 @@ class _SosFormScreenState extends State<SosFormScreen> {
               children: [
                 const Text(
                   'Tell us what is happening',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
                 const Text(
                   'Describe your situation in Bahasa Melayu or English. '
-                      'AI can auto-fill the help type and number of people for you.',
+                  'AI can auto-fill the help type and number of people for you.',
                 ),
                 const SizedBox(height: 20),
 
-                const Text(
-                  'Describe your situation',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-
-                TextFormField(
+                VoiceTextInput(
                   controller: _descriptionController,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    hintText:
-                    'e.g. Air naik paras pinggang, ada 4 orang '
-                        'termasuk warga emas perlukan bantuan pindah',
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Please describe your emergency.';
-                    }
-                    return null;
-                  },
+                  labelText: 'Describe your situation',
+                  hintText:
+                      'e.g. Air naik paras pinggang, ada 4 orang termasuk '
+                      'warga emas perlukan bantuan pindah',
                 ),
-
                 const SizedBox(height: 12),
 
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
-                    onPressed:
-                    _isAnalyzing ? null : _analyzeWithAi,
+                    onPressed: _isAnalyzing ? null : _analyzeWithAi,
                     icon: _isAnalyzing
                         ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                      ),
-                    )
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
                         : const Icon(Icons.auto_awesome),
                     label: Text(
                       _isAnalyzing
@@ -335,9 +326,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
                           : 'Auto-Fill Details with AI',
                     ),
                     style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 14,
-                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
                   ),
                 ),
@@ -349,16 +338,11 @@ class _SosFormScreenState extends State<SosFormScreen> {
                     decoration: BoxDecoration(
                       color: Colors.orange.shade50,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: Colors.orange.shade400,
-                      ),
+                      border: Border.all(color: Colors.orange.shade400),
                     ),
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.info_outline,
-                          color: Colors.orange.shade800,
-                        ),
+                        Icon(Icons.info_outline, color: Colors.orange.shade800),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -384,38 +368,17 @@ class _SosFormScreenState extends State<SosFormScreen> {
                   ),
                 ],
 
-                const SizedBox(height: 24),
-
-                const Text(
-                  'Who needs help?',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Select everyone who needs assistance. '
-                      'Some categories may be selected automatically '
-                      'from your household profile.',
-                ),
-                const SizedBox(height: 12),
-
-                if (_isLoadingProfile)
-                  const LinearProgressIndicator(),
-
-                VictimCategoryChips(
-                  selectedCategories: _selectedCategories,
-                  onChanged: _onCategoriesChanged,
-                ),
-
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
 
                 const Text(
                   'Your location',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
+
+                GpsLocationTile(onLocationChanged: _handleLocationChanged),
+
+                const SizedBox(height: 12),
 
                 TextFormField(
                   controller: _locationController,
@@ -435,13 +398,11 @@ class _SosFormScreenState extends State<SosFormScreen> {
 
                 if (_showManualFields) ...[
                   const SizedBox(height: 20),
-
                   const Text(
                     'Help / Emergency type',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
-
                   DropdownButtonFormField<String>(
                     initialValue: _emergencyType,
                     decoration: const InputDecoration(
@@ -449,11 +410,9 @@ class _SosFormScreenState extends State<SosFormScreen> {
                     ),
                     items: _helpTypes
                         .map(
-                          (type) => DropdownMenuItem(
-                        value: type,
-                        child: Text(type),
-                      ),
-                    )
+                          (type) =>
+                              DropdownMenuItem(value: type, child: Text(type)),
+                        )
                         .toList(),
                     onChanged: (value) {
                       if (value != null) {
@@ -463,15 +422,12 @@ class _SosFormScreenState extends State<SosFormScreen> {
                       }
                     },
                   ),
-
                   const SizedBox(height: 20),
-
                   const Text(
                     'Number of people affected',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
-
                   TextFormField(
                     controller: _peopleController,
                     keyboardType: TextInputType.number,
@@ -492,6 +448,25 @@ class _SosFormScreenState extends State<SosFormScreen> {
                   ),
                 ],
 
+                const SizedBox(height: 20),
+                const Text(
+                  'Who needs help?',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Select everyone who needs help. Some chips may be '
+                  'selected from your household profile. You can change them.',
+                ),
+                const SizedBox(height: 8),
+                VictimCategoryChips(
+                  selected: _victimCategories,
+                  onChanged: _handleVictimCategoriesChanged,
+                ),
+
+                if (_profileHousehold != null)
+                  _buildProfileHouseholdCard(_profileHousehold!),
+
                 const SizedBox(height: 12),
 
                 CheckboxListTile(
@@ -509,32 +484,25 @@ class _SosFormScreenState extends State<SosFormScreen> {
                   },
                 ),
 
+                const SizedBox(height: 16),
+
+                DepthPhotoCapture(
+                  initialFile: widget.recoveredFile,
+                  onChanged: (photo, depth) {
+                    setState(() {
+                      _floodPhoto = photo;
+                      _waterDepth = depth;
+                    });
+                  },
+                ),
+
                 const SizedBox(height: 24),
 
-                SizedBox(
-                  width: double.infinity,
-                  height: 60,
-                  child: ElevatedButton.icon(
-                    onPressed:
-                    _isSubmitting ? null : _submitRequest,
-                    icon: const Icon(Icons.sos),
-                    label: Text(
-                      _isSubmitting
-                          ? 'Saving request...'
-                          : 'SUBMIT SOS',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.red.shade700,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
+                SendOptionsBar(
+                  buildRequest: _buildReviewedRequest,
+                  locationResult: _gpsResult,
+                  externalPhoto: _floodPhoto,
+                  useExternalPhoto: true,
                 ),
               ],
             ),

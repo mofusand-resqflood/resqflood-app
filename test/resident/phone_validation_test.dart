@@ -46,5 +46,19 @@ void main() {
     test('formats number with spaces and hyphens', () {
       expect(authService.formatMalaysianPhone('012-345 6789'), '+60123456789');
     });
+    test('removes trunk prefix after +60 country code', () {
+      expect(authService.formatMalaysianPhone('+600123456789'), '+60123456789');
+    });
+
+    test('removes trunk prefix from formatted +60 number', () {
+      expect(
+        authService.formatMalaysianPhone('+60 (0)12-345 6789'),
+        '+60123456789',
+      );
+    });
+
+    test('removes trunk prefix after 60 country code without plus', () {
+      expect(authService.formatMalaysianPhone('600123456789'), '+60123456789');
+    });
   });
 }

@@ -1,0 +1,287 @@
+role,backlog_path,repository_path,type,module,purpose
+Resident,lib/main.dart,lib/main.dart,Core,Core,"App start, Supabase init"
+Resident,lib/core/auth_gate.dart,lib/core/auth_gate.dart,Core,Core,Chooses screen by login state and role
+Resident,lib/core/app_routes.dart,lib/core/app_routes.dart,Core,Core,Named routes for all resident screens
+Resident,lib/core/theme.dart,lib/core/theme.dart,Core,Core,Colours and styles
+Resident,l10n.yaml,l10n.yaml,Config,Localisation,Localisation settings (project root)
+Resident,lib/l10n/app_en.arb,lib/l10n/app_en.arb,Config,Localisation,English strings
+Resident,lib/l10n/app_ms.arb,lib/l10n/app_ms.arb,Config,Localisation,Bahasa Melayu strings
+Resident,lib/models/resident_profile.dart,lib/models/resident_profile.dart,Model,Auth,"Name, phone, address, language"
+Resident,lib/models/household_profile.dart,lib/models/household_profile.dart,Model,Auth,"Adults, elderly, children, disabled, notes"
+Resident,lib/models/emergency_contact.dart,lib/models/emergency_contact.dart,Model,Profile,Emergency contact
+Resident,lib/models/sos_request.dart,lib/models/sos_request.dart,Model,SOS,"Request data, status, ETA"
+Resident,lib/models/announcement.dart,lib/models/announcement.dart,Model,Dashboard,Coordinator announcement
+Resident,lib/models/blocked_road.dart,lib/models/blocked_road.dart,Model,Nearby,Blocked road record
+Resident,lib/models/shelter.dart,lib/models/shelter.dart,Model,Nearby,Shelter with capacity
+Resident,lib/models/saved_topic.dart,lib/models/saved_topic.dart,Model,Chatbot,Saved emergency topic (BM/EN)
+Resident,lib/models/offline_item.dart,lib/models/offline_item.dart,Model,Offline,"Queued item (sos, update, road_report)"
+Resident,lib/services/phone_auth_service.dart,lib/services/phone_auth_service.dart,Service,Auth,Send and verify OTP
+Resident,lib/services/profile_service.dart,lib/services/profile_service.dart,Service,Auth / Profile,Read and save resident profile
+Resident,lib/services/connectivity_service.dart,lib/services/connectivity_service.dart,Service,Dashboard,Online/offline stream
+Resident,lib/services/announcement_service.dart,lib/services/announcement_service.dart,Service,Dashboard,Stream and cache announcements
+Resident,lib/services/location_service.dart,lib/services/location_service.dart,Service,SOS,GPS capture
+Resident,lib/services/sos_service.dart,lib/services/sos_service.dart,Service,SOS / Track,"Submit, cancel and close requests"
+Resident,lib/services/ai_service.dart,lib/services/ai_service.dart,Service,SOS,Call extract-sos-info Edge Function
+Resident,lib/services/depth_estimator.dart,lib/services/depth_estimator.dart,Service,SOS,Flood depth estimate from photo
+Resident,lib/services/sms_service.dart,lib/services/sms_service.dart,Service,SOS / Offline,Build SMS template and open SMS app
+Resident,lib/services/tracking_service.dart,lib/services/tracking_service.dart,Service,Track,Stream request and team location
+Resident,lib/services/safety_guidance_service.dart,lib/services/safety_guidance_service.dart,Service,Track,Pick safety checklist
+Resident,lib/services/share_link_service.dart,lib/services/share_link_service.dart,Service,Track,Create location share link
+Resident,lib/services/nearby_service.dart,lib/services/nearby_service.dart,Service,Nearby,Shelters and distance
+Resident,lib/services/blocked_road_service.dart,lib/services/blocked_road_service.dart,Service,Nearby,"Read roads, submit road report"
+Resident,lib/services/route_service.dart,lib/services/route_service.dart,Service,Nearby,Safest route
+Resident,lib/services/topic_repository.dart,lib/services/topic_repository.dart,Service,Chatbot,Load saved topics from assets
+Resident,lib/services/chatbot_service.dart,lib/services/chatbot_service.dart,Service,Chatbot,Call ask-procedures Edge Function
+Resident,lib/services/local_database.dart,lib/services/local_database.dart,Service,Offline,SQLite database setup
+Resident,lib/services/offline_queue_service.dart,lib/services/offline_queue_service.dart,Service,Offline,"Add, list, remove queued items"
+Resident,lib/services/sync_service.dart,lib/services/sync_service.dart,Service,Offline,Send queue when online
+Resident,lib/services/offline_pack_service.dart,lib/services/offline_pack_service.dart,Service,Offline,Download My Area
+Resident,lib/services/settings_service.dart,lib/services/settings_service.dart,Service,Profile,"Language, large text, location sharing"
+Resident,lib/services/tts_service.dart,lib/services/tts_service.dart,Service,Profile,Voice Help (text to speech)
+Resident,lib/features/resident/resident_shell.dart,lib/features/resident/resident_shell.dart,Screen,Core,Bottom navigation with 5 tabs
+Resident,lib/features/resident/auth/welcome_screen.dart,lib/features/resident/auth/welcome_screen.dart,Screen,Auth,Sign Up / Sign In choice
+Resident,lib/features/resident/auth/sign_up_screen.dart,lib/features/resident/auth/sign_up_screen.dart,Screen,Auth,Sign up form
+Resident,lib/features/resident/auth/sign_in_screen.dart,lib/features/resident/auth/sign_in_screen.dart,Screen,Auth,Phone sign in
+Resident,lib/features/resident/auth/otp_verify_screen.dart,lib/features/resident/auth/otp_verify_screen.dart,Screen,Auth,6-digit OTP entry
+Resident,lib/features/resident/auth/widgets/household_profile_form.dart,lib/features/resident/auth/widgets/household_profile_form.dart,Widget,Auth,Household counters and notes
+Resident,lib/features/resident/dashboard/dashboard_screen.dart,lib/features/resident/dashboard/dashboard_screen.dart,Screen,Dashboard,Home screen
+Resident,lib/features/resident/dashboard/widgets/network_status_banner.dart,lib/features/resident/dashboard/widgets/network_status_banner.dart,Widget,Dashboard,Online/offline and queue count
+Resident,lib/features/resident/dashboard/widgets/announcements_card.dart,lib/features/resident/dashboard/widgets/announcements_card.dart,Widget,Dashboard,From Coordinators
+Resident,lib/features/resident/dashboard/widgets/quick_actions_grid.dart,lib/features/resident/dashboard/widgets/quick_actions_grid.dart,Widget,Dashboard,4 quick actions
+Resident,lib/features/resident/dashboard/widgets/active_request_card.dart,lib/features/resident/dashboard/widgets/active_request_card.dart,Widget,Dashboard,Active request and ETA
+Resident,lib/features/resident/dashboard/widgets/sos_button.dart,lib/features/resident/dashboard/widgets/sos_button.dart,Widget,Dashboard,SOS button
+Resident,lib/features/resident/sos/sos_form_screen.dart,lib/features/resident/sos/sos_form_screen.dart,Screen,SOS,Request Help form
+Resident,lib/features/resident/sos/sos_confirmation_screen.dart,lib/features/resident/sos/sos_confirmation_screen.dart,Screen,SOS,Case ID confirmation
+Resident,lib/features/resident/sos/widgets/voice_text_input.dart,lib/features/resident/sos/widgets/voice_text_input.dart,Widget,SOS,Speak or type
+Resident,lib/features/resident/sos/widgets/ai_summary_card.dart,lib/features/resident/sos/widgets/ai_summary_card.dart,Widget,SOS,AI summary and auto-fill
+Resident,lib/features/resident/sos/widgets/victim_category_chips.dart,lib/features/resident/sos/widgets/victim_category_chips.dart,Widget,SOS,Who needs help
+Resident,lib/features/resident/sos/widgets/gps_location_tile.dart,lib/features/resident/sos/widgets/gps_location_tile.dart,Widget,SOS,GPS status
+Resident,lib/features/resident/sos/widgets/depth_photo_capture.dart,lib/features/resident/sos/widgets/depth_photo_capture.dart,Widget,SOS,Photo and depth estimate
+Resident,lib/features/resident/sos/widgets/send_options_bar.dart,lib/features/resident/sos/widgets/send_options_bar.dart,Widget,SOS,Send online or by SMS
+Resident,lib/features/resident/tracking/active_request_screen.dart,lib/features/resident/tracking/active_request_screen.dart,Screen,Track,Active Request screen
+Resident,lib/features/resident/tracking/shelter_qr_pass_screen.dart,lib/features/resident/tracking/shelter_qr_pass_screen.dart,Screen,Track,My Shelter QR Pass
+Resident,lib/features/resident/tracking/widgets/live_eta_map.dart,lib/features/resident/tracking/widgets/live_eta_map.dart,Widget,Track,Live ETA map
+Resident,lib/features/resident/tracking/widgets/request_progress_stepper.dart,lib/features/resident/tracking/widgets/request_progress_stepper.dart,Widget,Track,4-step progress
+Resident,lib/features/resident/tracking/widgets/safety_guidance_card.dart,lib/features/resident/tracking/widgets/safety_guidance_card.dart,Widget,Track,While You Wait checklist
+Resident,lib/features/resident/tracking/widgets/quick_update_buttons.dart,lib/features/resident/tracking/widgets/quick_update_buttons.dart,Widget,Track,Has anything changed?
+Resident,lib/features/resident/tracking/widgets/share_location_button.dart,lib/features/resident/tracking/widgets/share_location_button.dart,Widget,Track,Share live location
+Resident,lib/features/resident/tracking/widgets/i_am_safe_sheet.dart,lib/features/resident/tracking/widgets/i_am_safe_sheet.dart,Widget,Track,I Am Safe options
+Resident,lib/features/resident/nearby/nearby_screen.dart,lib/features/resident/nearby/nearby_screen.dart,Screen,Nearby,Help Around You tab
+Resident,lib/features/resident/nearby/report_blocked_road_screen.dart,lib/features/resident/nearby/report_blocked_road_screen.dart,Screen,Nearby,Report a Blocked Road
+Resident,lib/features/resident/nearby/widgets/safest_route_card.dart,lib/features/resident/nearby/widgets/safest_route_card.dart,Widget,Nearby,AI-suggested route
+Resident,lib/features/resident/nearby/widgets/open_shelters_list.dart,lib/features/resident/nearby/widgets/open_shelters_list.dart,Widget,Nearby,Open shelters list
+Resident,lib/features/resident/nearby/widgets/blocked_roads_list.dart,lib/features/resident/nearby/widgets/blocked_roads_list.dart,Widget,Nearby,Verified blocked roads
+Resident,lib/features/resident/chatbot/chatbot_tab.dart,lib/features/resident/chatbot/chatbot_tab.dart,Screen,Chatbot,Tab container
+Resident,lib/features/resident/chatbot/chatbot_screen.dart,lib/features/resident/chatbot/chatbot_screen.dart,Screen,Chatbot,AI question and answer
+Resident,lib/features/resident/chatbot/saved_topics_screen.dart,lib/features/resident/chatbot/saved_topics_screen.dart,Screen,Chatbot,Saved topics list
+Resident,lib/features/resident/chatbot/topic_detail_screen.dart,lib/features/resident/chatbot/topic_detail_screen.dart,Screen,Chatbot,Topic content
+Resident,lib/features/resident/chatbot/widgets/message_bubble.dart,lib/features/resident/chatbot/widgets/message_bubble.dart,Widget,Chatbot,Chat bubble
+Resident,lib/features/resident/offline/sync_status_screen.dart,lib/features/resident/offline/sync_status_screen.dart,Screen,Offline,Acknowledged and waiting to send
+Resident,lib/features/resident/offline/sms_update_screen.dart,lib/features/resident/offline/sms_update_screen.dart,Screen,Offline,Emergency SMS update
+Resident,lib/features/resident/offline/download_my_area_screen.dart,lib/features/resident/offline/download_my_area_screen.dart,Screen,Offline,Download My Area
+Resident,lib/features/resident/offline/widgets/offline_queue_list.dart,lib/features/resident/offline/widgets/offline_queue_list.dart,Widget,Offline,Queue list
+Resident,lib/features/resident/profile/profile_screen.dart,lib/features/resident/profile/profile_screen.dart,Screen,Profile,You and Your Household
+Resident,lib/features/resident/profile/household_edit_screen.dart,lib/features/resident/profile/household_edit_screen.dart,Screen,Profile,Edit household and medical notes
+Resident,lib/features/resident/profile/emergency_contacts_screen.dart,lib/features/resident/profile/emergency_contacts_screen.dart,Screen,Profile,Emergency contacts
+Resident,lib/features/resident/profile/accessibility_settings_screen.dart,lib/features/resident/profile/accessibility_settings_screen.dart,Screen,Profile,"Large text, voice help, privacy"
+Resident,assets/topics/food_safety.json,assets/topics/food_safety.json,Asset,Chatbot,Saved topic (BM/EN)
+Resident,assets/topics/first_aid.json,assets/topics/first_aid.json,Asset,Chatbot,Saved topic (BM/EN)
+Resident,assets/topics/pets.json,assets/topics/pets.json,Asset,Chatbot,Saved topic (BM/EN)
+Resident,assets/topics/evacuation.json,assets/topics/evacuation.json,Asset,Chatbot,Saved topic (BM/EN)
+Resident,assets/ml/flood_depth.tflite,assets/ml/flood_depth.tflite,Asset,SOS,Depth estimation model
+Resident,supabase/functions/extract-sos-info/index.ts,supabase/functions/extract-sos-info/index.ts,Backend,SOS,Add extract-sos-info Edge Function
+Resident,supabase/migrations/001_resident_schema.sql,supabase/migrations/001_resident_schema.sql,Backend,Foundation,Tables for resident data
+Resident,supabase/migrations/002_rls_policies.sql,supabase/migrations/002_resident_rls_policies.sql,Backend,Foundation,RLS policies and photo upload (Storage) policies
+Resident,test/resident/phone_validation_test.dart,test/resident/phone_validation_test.dart,Test,Testing,Phone validation tests
+Resident,test/resident/sms_template_test.dart,test/resident/sms_template_test.dart,Test,Testing,SMS template tests
+Resident,test/resident/offline_queue_test.dart,test/resident/offline_queue_test.dart,Test,Testing,Queue tests
+Resident,test/resident/victim_merge_test.dart,test/resident/victim_merge_test.dart,Test,Testing,Victim category merge tests
+First Responder,lib/main.dart,lib/main.dart,Core,Core,App start and Supabase init
+First Responder,lib/core/auth_gate.dart,lib/core/auth_gate.dart,Core,Core,Routes responders to ResponderShell
+First Responder,lib/core/app_routes.dart,lib/core/app_routes.dart,Core,Core,Responder routes
+First Responder,lib/core/theme.dart,lib/core/theme.dart,Core,Core,Colours and styles
+First Responder,pubspec.yaml,pubspec.yaml,Config,Core,"Add local_auth, flutter_secure_storage and map packages"
+First Responder,lib/models/member.dart,lib/models/member.dart,Model,Auth,"Member (station, member ID, role, duty status)"
+First Responder,lib/models/rescue_case.dart,lib/models/rescue_case.dart,Model,Requests,"Case with priority, zone, headcount, depth"
+First Responder,lib/models/case_update.dart,lib/models/case_update.dart,Model,Requests,Case history entry
+First Responder,lib/models/live_alert.dart,lib/models/live_alert.dart,Model,Home,Live alert item
+First Responder,lib/models/panic_alert.dart,lib/models/panic_alert.dart,Model,Header,Responder panic alert
+First Responder,lib/models/team.dart,lib/models/team.dart,Model,Teams,"Team, zone, status, load"
+First Responder,lib/models/equipment_item.dart,lib/models/equipment_item.dart,Model,Teams,"Boat, 4WD, life jacket or medical kit record"
+First Responder,lib/models/road_status.dart,lib/models/road_status.dart,Model,Maps,Road status and obstacle
+First Responder,lib/models/shift_briefing.dart,lib/models/shift_briefing.dart,Model,Reports,Shift briefing text and data
+First Responder,lib/models/shelter.dart,lib/models/shelter.dart,Model,Maps,Shelter with capacity
+First Responder,lib/services/member_auth_service.dart,lib/services/member_auth_service.dart,Service,Auth,"Tactical login with Station ID, Member ID, PIN"
+First Responder,lib/services/biometric_service.dart,lib/services/biometric_service.dart,Service,Auth,Fingerprint and face unlock
+First Responder,lib/services/duty_status_service.dart,lib/services/duty_status_service.dart,Service,Header,On Duty and Off Duty
+First Responder,lib/services/panic_alert_service.dart,lib/services/panic_alert_service.dart,Service,Header,Send panic alert
+First Responder,lib/services/case_service.dart,lib/services/case_service.dart,Service,Requests,"Stream, accept and assign cases"
+First Responder,lib/services/mission_service.dart,lib/services/mission_service.dart,Service,Home,Mission status updates
+First Responder,lib/services/location_broadcast_service.dart,lib/services/location_broadcast_service.dart,Service,Home,Team live GPS
+First Responder,lib/services/dispatch_service.dart,lib/services/dispatch_service.dart,Service,Home,AI dispatch recommendation call
+First Responder,lib/services/live_alerts_service.dart,lib/services/live_alerts_service.dart,Service,Home,Realtime alerts
+First Responder,lib/services/osrm_route_service.dart,lib/services/osrm_route_service.dart,Service,Requests / Maps,Routes and ETA
+First Responder,lib/services/hotspot_service.dart,lib/services/hotspot_service.dart,Service,Maps,Cluster cases into hotspots
+First Responder,lib/services/road_status_service.dart,lib/services/road_status_service.dart,Service,Maps,Verify and report roads
+First Responder,lib/services/team_service.dart,lib/services/team_service.dart,Service,Teams,Teams stream
+First Responder,lib/services/equipment_service.dart,lib/services/equipment_service.dart,Service,Teams,Inventory read and update
+First Responder,lib/services/analytics_service.dart,lib/services/analytics_service.dart,Service,Reports,Report figures
+First Responder,lib/services/shift_briefing_service.dart,lib/services/shift_briefing_service.dart,Service,Reports,AI shift briefing call
+First Responder,lib/services/sector_pack_service.dart,lib/services/sector_pack_service.dart,Service,Offline,Download sector map
+First Responder,lib/services/push_notification_service.dart,lib/services/push_notification_service.dart,Service,Offline,Push notifications
+First Responder,lib/services/connectivity_service.dart,lib/services/connectivity_service.dart,Service,Header,Online and offline stream
+First Responder,lib/services/location_service.dart,lib/services/location_service.dart,Service,Home,GPS capture
+First Responder,lib/services/nearby_service.dart,lib/services/nearby_service.dart,Service,Maps,Shelters and distance
+First Responder,lib/services/local_database.dart,lib/services/local_database.dart,Service,Offline,SQLite database
+First Responder,lib/services/offline_queue_service.dart,lib/services/offline_queue_service.dart,Service,Offline,Queue for offline items
+First Responder,lib/services/sync_service.dart,lib/services/sync_service.dart,Service,Offline,Send queue when online
+First Responder,lib/features/responder/responder_shell.dart,lib/features/responder/responder_shell.dart,Screen,Header,Header and 5-tab bottom navigation
+First Responder,lib/features/responder/shell/global_header.dart,lib/features/responder/shell/global_header.dart,Widget,Header,Always-visible header
+First Responder,lib/features/responder/shell/network_sync_indicator.dart,lib/features/responder/shell/network_sync_indicator.dart,Widget,Header,Online or offline and Last Sync
+First Responder,lib/features/responder/shell/panic_button.dart,lib/features/responder/shell/panic_button.dart,Widget,Header,Panic alert button
+First Responder,lib/features/responder/shell/profile_sheet.dart,lib/features/responder/shell/profile_sheet.dart,Widget,Header,"Profile, duty toggle, sign out"
+First Responder,lib/features/responder/auth/tactical_login_screen.dart,lib/features/responder/auth/tactical_login_screen.dart,Screen,Auth,"Station ID, Member ID, PIN login"
+First Responder,lib/features/responder/auth/biometric_unlock_screen.dart,lib/features/responder/auth/biometric_unlock_screen.dart,Screen,Auth,Biometric unlock
+First Responder,lib/features/responder/auth/widgets/pin_keypad.dart,lib/features/responder/auth/widgets/pin_keypad.dart,Widget,Auth,6-digit PIN keypad
+First Responder,lib/features/responder/home/command_center_screen.dart,lib/features/responder/home/command_center_screen.dart,Screen,Home,Command Center tab
+First Responder,lib/features/responder/home/widgets/current_mission_card.dart,lib/features/responder/home/widgets/current_mission_card.dart,Widget,Home,Active mission
+First Responder,lib/features/responder/home/widgets/mission_status_buttons.dart,lib/features/responder/home/widgets/mission_status_buttons.dart,Widget,Home,En Route to Completed buttons
+First Responder,lib/features/responder/home/widgets/dispatch_command_card.dart,lib/features/responder/home/widgets/dispatch_command_card.dart,Widget,Home,AI auto-assignment
+First Responder,lib/features/responder/home/widgets/live_alerts_feed.dart,lib/features/responder/home/widgets/live_alerts_feed.dart,Widget,Home,Real-time alerts feed
+First Responder,lib/features/responder/home/widgets/mini_operational_map.dart,lib/features/responder/home/widgets/mini_operational_map.dart,Widget,Home,Operational picture
+First Responder,lib/features/responder/requests/requests_screen.dart,lib/features/responder/requests/requests_screen.dart,Screen,Requests,Priority queue
+First Responder,lib/features/responder/requests/case_details_screen.dart,lib/features/responder/requests/case_details_screen.dart,Screen,Requests,Case details
+First Responder,lib/features/responder/requests/widgets/priority_filter_bar.dart,lib/features/responder/requests/widgets/priority_filter_bar.dart,Widget,Requests,Status filters
+First Responder,lib/features/responder/requests/widgets/case_summary_card.dart,lib/features/responder/requests/widgets/case_summary_card.dart,Widget,Requests,Case summary card
+First Responder,lib/features/responder/requests/widgets/assign_team_sheet.dart,lib/features/responder/requests/widgets/assign_team_sheet.dart,Widget,Requests,Confirm or override assignment
+First Responder,lib/features/responder/requests/widgets/incident_info_section.dart,lib/features/responder/requests/widgets/incident_info_section.dart,Widget,Requests,"Headcount, tags, depth, description"
+First Responder,lib/features/responder/requests/widgets/visual_evidence_gallery.dart,lib/features/responder/requests/widgets/visual_evidence_gallery.dart,Widget,Requests,Victim photos
+First Responder,lib/features/responder/requests/widgets/team_suggestion_card.dart,lib/features/responder/requests/widgets/team_suggestion_card.dart,Widget,Requests,AI team and equipment suggestion
+First Responder,lib/features/responder/requests/widgets/approach_route_card.dart,lib/features/responder/requests/widgets/approach_route_card.dart,Widget,Requests,Route and ETA mini map
+First Responder,lib/features/responder/requests/widgets/case_timeline.dart,lib/features/responder/requests/widgets/case_timeline.dart,Widget,Requests,Case history
+First Responder,lib/features/responder/maps/tactical_map_screen.dart,lib/features/responder/maps/tactical_map_screen.dart,Screen,Maps,Full-screen tactical map
+First Responder,lib/features/responder/maps/road_report_screen.dart,lib/features/responder/maps/road_report_screen.dart,Screen,Maps,Report road status
+First Responder,lib/features/responder/maps/widgets/hotspot_layer.dart,lib/features/responder/maps/widgets/hotspot_layer.dart,Widget,Maps,Hotspots layer
+First Responder,lib/features/responder/maps/widgets/suggested_route_panel.dart,lib/features/responder/maps/widgets/suggested_route_panel.dart,Widget,Maps,Route avoiding impassable roads
+First Responder,lib/features/responder/maps/widgets/nearby_shelters_sheet.dart,lib/features/responder/maps/widgets/nearby_shelters_sheet.dart,Widget,Maps,Shelters with capacity
+First Responder,lib/features/responder/maps/widgets/road_detail_sheet.dart,lib/features/responder/maps/widgets/road_detail_sheet.dart,Widget,Maps,Road details and verify
+First Responder,lib/features/responder/teams/teams_screen.dart,lib/features/responder/teams/teams_screen.dart,Screen,Teams,Teams and resources tab
+First Responder,lib/features/responder/teams/widgets/team_card.dart,lib/features/responder/teams/widgets/team_card.dart,Widget,Teams,Team status card
+First Responder,lib/features/responder/teams/widgets/equipment_inventory_list.dart,lib/features/responder/teams/widgets/equipment_inventory_list.dart,Widget,Teams,Equipment inventory
+First Responder,lib/features/responder/reports/reports_screen.dart,lib/features/responder/reports/reports_screen.dart,Screen,Reports,Reports tab
+First Responder,lib/features/responder/reports/shift_briefing_screen.dart,lib/features/responder/reports/shift_briefing_screen.dart,Screen,Reports,AI shift briefing
+First Responder,lib/features/responder/reports/widgets/activity_summary_card.dart,lib/features/responder/reports/widgets/activity_summary_card.dart,Widget,Reports,Received versus completed
+First Responder,lib/features/responder/reports/widgets/operational_quality_card.dart,lib/features/responder/reports/widgets/operational_quality_card.dart,Widget,Reports,"Unassigned, pending, offline-origin"
+First Responder,lib/features/responder/reports/widgets/area_performance_table.dart,lib/features/responder/reports/widgets/area_performance_table.dart,Widget,Reports,Performance by zone
+First Responder,lib/features/responder/reports/widgets/team_performance_table.dart,lib/features/responder/reports/widgets/team_performance_table.dart,Widget,Reports,Performance by team
+First Responder,lib/features/responder/offline/sector_map_pack_screen.dart,lib/features/responder/offline/sector_map_pack_screen.dart,Screen,Offline,Download sector map
+First Responder,supabase/migrations/002_responder_schema.sql,supabase/migrations/005_responder_schema.sql,Backend,Foundation,"Responder tables, RLS and Realtime"
+First Responder,supabase/seed_responder.sql,supabase/seed_responder.sql,Backend,Foundation,"Sample stations, members, teams, cases"
+First Responder,supabase/functions/admin_create_member/index.ts,supabase/functions/admin_create_member/index.ts,Backend,Auth,Admin creates and deactivates members
+First Responder,supabase/functions/member_login/index.ts,supabase/functions/member_login/index.ts,Backend,Auth,PIN login with lockout
+First Responder,supabase/functions/recommend_dispatch/index.ts,supabase/functions/recommend_dispatch/index.ts,Backend,Home,AI team and equipment recommendation
+First Responder,supabase/functions/shift_briefing/index.ts,supabase/functions/shift_briefing/index.ts,Backend,Reports,AI shift briefing
+First Responder,supabase/functions/sms_inbound/index.ts,supabase/functions/sms_inbound/index.ts,Backend,Offline,Inbound SMS to cases
+First Responder,supabase/functions/notify_responders/index.ts,supabase/functions/notify_responders/index.ts,Backend,Offline,Push notification trigger
+First Responder,test/responder/pin_lockout_test.dart,test/responder/pin_lockout_test.dart,Test,Testing,PIN lockout tests
+First Responder,test/responder/mission_status_order_test.dart,test/responder/mission_status_order_test.dart,Test,Testing,Status order tests
+First Responder,test/responder/hotspot_cluster_test.dart,test/responder/hotspot_cluster_test.dart,Test,Testing,Hotspot clustering tests
+First Responder,test/responder/dispatch_score_test.dart,test/responder/dispatch_score_test.dart,Test,Testing,Dispatch scoring tests
+First Responder,test/responder/priority_sort_test.dart,test/responder/priority_sort_test.dart,Test,Testing,Queue sort tests
+Shelter Manager,lib/main.dart,lib/main.dart,Core,Core,App start and Supabase init
+Shelter Manager,lib/core/auth_gate.dart,lib/core/auth_gate.dart,Core,Core,Routes managers to ShelterShell
+Shelter Manager,lib/core/app_routes.dart,lib/core/app_routes.dart,Core,Core,Shelter manager routes
+Shelter Manager,lib/core/theme.dart,lib/core/theme.dart,Core,Core,Colours and styles
+Shelter Manager,pubspec.yaml,pubspec.yaml,Config,Core,"Add mobile_scanner, signature, fl_chart"
+Shelter Manager,lib/models/shelter.dart,lib/models/shelter.dart,Model,Foundation,Shelter with capacity and status
+Shelter Manager,lib/models/area_need.dart,lib/models/area_need.dart,Model,Needs,Aggregated area need
+Shelter Manager,lib/models/stock_item.dart,lib/models/stock_item.dart,Model,Stock,Inventory item
+Shelter Manager,lib/models/aid_pledge.dart,lib/models/aid_pledge.dart,Model,Pledge,Aid pledge
+Shelter Manager,lib/models/convoy.dart,lib/models/convoy.dart,Model,Deliver,"Convoy, drivers and steps"
+Shelter Manager,lib/models/chat_message.dart,lib/models/chat_message.dart,Model,Chat,Chat channel and message
+Shelter Manager,lib/models/household.dart,lib/models/household.dart,Model,Check-in,Anonymous household
+Shelter Manager,lib/services/phone_auth_service.dart,lib/services/phone_auth_service.dart,Service,Auth,Send and verify OTP
+Shelter Manager,lib/services/connectivity_service.dart,lib/services/connectivity_service.dart,Service,Offline,Online and offline stream
+Shelter Manager,lib/services/announcement_service.dart,lib/services/announcement_service.dart,Service,Home,Command alerts and announcements
+Shelter Manager,lib/services/osrm_route_service.dart,lib/services/osrm_route_service.dart,Service,Deliver,Route and avoid list
+Shelter Manager,lib/services/local_database.dart,lib/services/local_database.dart,Service,Offline,SQLite database
+Shelter Manager,lib/services/offline_queue_service.dart,lib/services/offline_queue_service.dart,Service,Offline,Queue for offline items
+Shelter Manager,lib/services/sync_service.dart,lib/services/sync_service.dart,Service,Offline,Send queue when online
+Shelter Manager,lib/services/dashboard_metrics_service.dart,lib/services/dashboard_metrics_service.dart,Service,Home,Four dashboard counts
+Shelter Manager,lib/services/dispatch_match_service.dart,lib/services/dispatch_match_service.dart,Service,Home,AI top need call
+Shelter Manager,lib/services/needs_service.dart,lib/services/needs_service.dart,Service,Needs,Read area needs
+Shelter Manager,lib/services/stock_service.dart,lib/services/stock_service.dart,Service,Stock,Inventory read and update
+Shelter Manager,lib/services/stock_forecast_service.dart,lib/services/stock_forecast_service.dart,Service,Stock,Forecast and restock order
+Shelter Manager,lib/services/convoy_service.dart,lib/services/convoy_service.dart,Service,Deliver,Convoy and step updates
+Shelter Manager,lib/services/pod_service.dart,lib/services/pod_service.dart,Service,Deliver,Proof of delivery
+Shelter Manager,lib/services/chat_service.dart,lib/services/chat_service.dart,Service,Chat,Channels and messages
+Shelter Manager,lib/services/thread_summary_service.dart,lib/services/thread_summary_service.dart,Service,Chat,AI summary and quick replies
+Shelter Manager,lib/services/pledge_service.dart,lib/services/pledge_service.dart,Service,Pledge,Create and follow pledges
+Shelter Manager,lib/services/household_service.dart,lib/services/household_service.dart,Service,Check-in,Household lookup and manual add
+Shelter Manager,lib/services/occupancy_service.dart,lib/services/occupancy_service.dart,Service,Check-in,"Check in, check out, status"
+Shelter Manager,lib/services/intake_forecast_service.dart,lib/services/intake_forecast_service.dart,Service,Occupancy,AI intake forecast and redirect
+Shelter Manager,lib/services/org_profile_service.dart,lib/services/org_profile_service.dart,Service,Profile,Organisation profile
+Shelter Manager,lib/services/impact_report_service.dart,lib/services/impact_report_service.dart,Service,Profile,AI mission impact report
+Shelter Manager,lib/features/auth/role_selection_screen.dart,lib/features/auth/role_selection_screen.dart,Screen,Auth,Role cards (shared by all roles)
+Shelter Manager,lib/features/resident/auth/otp_verify_screen.dart,lib/features/resident/auth/otp_verify_screen.dart,Screen,Auth,6-digit OTP entry
+Shelter Manager,lib/features/shelter/auth/phone_login_screen.dart,lib/features/shelter/auth/phone_login_screen.dart,Screen,Auth,+60 phone login
+Shelter Manager,lib/features/shelter/auth/manager_pending_approval_screen.dart,lib/features/shelter/auth/manager_pending_approval_screen.dart,Screen,Auth,Waiting for approval
+Shelter Manager,lib/features/shelter/shelter_shell.dart,lib/features/shelter/shelter_shell.dart,Screen,Navigation,5 tabs and + button
+Shelter Manager,lib/features/shelter/home/home_screen.dart,lib/features/shelter/home/home_screen.dart,Screen,Home,Main dashboard
+Shelter Manager,lib/features/shelter/home/widgets/alert_banner.dart,lib/features/shelter/home/widgets/alert_banner.dart,Widget,Home,Operational alert
+Shelter Manager,lib/features/shelter/home/widgets/summary_metrics_grid.dart,lib/features/shelter/home/widgets/summary_metrics_grid.dart,Widget,Home,Four summary counts
+Shelter Manager,lib/features/shelter/home/widgets/top_need_card.dart,lib/features/shelter/home/widgets/top_need_card.dart,Widget,Home,AI top need now
+Shelter Manager,lib/features/shelter/home/widgets/active_delivery_card.dart,lib/features/shelter/home/widgets/active_delivery_card.dart,Widget,Home,Active convoy
+Shelter Manager,lib/features/shelter/home/widgets/quick_launchpad.dart,lib/features/shelter/home/widgets/quick_launchpad.dart,Widget,Home,Three quick actions
+Shelter Manager,lib/features/shelter/needs/needs_screen.dart,lib/features/shelter/needs/needs_screen.dart,Screen,Needs,Area needs tab
+Shelter Manager,lib/features/shelter/needs/widgets/need_filter_chips.dart,lib/features/shelter/needs/widgets/need_filter_chips.dart,Widget,Needs,Filter chips
+Shelter Manager,lib/features/shelter/needs/widgets/demand_inundation_map.dart,lib/features/shelter/needs/widgets/demand_inundation_map.dart,Widget,Needs,"Zones, pins and stock match"
+Shelter Manager,lib/features/shelter/needs/widgets/area_need_card.dart,lib/features/shelter/needs/widgets/area_need_card.dart,Widget,Needs,Area card
+Shelter Manager,lib/features/shelter/stock/stock_screen.dart,lib/features/shelter/stock/stock_screen.dart,Screen,Stock,Inventory tab
+Shelter Manager,lib/features/shelter/stock/widgets/stock_forecast_card.dart,lib/features/shelter/stock/widgets/stock_forecast_card.dart,Widget,Stock,Items running out soon
+Shelter Manager,lib/features/shelter/stock/widgets/emergency_restock_sheet.dart,lib/features/shelter/stock/widgets/emergency_restock_sheet.dart,Widget,Stock,Emergency restock order
+Shelter Manager,lib/features/shelter/stock/widgets/inventory_filter_bar.dart,lib/features/shelter/stock/widgets/inventory_filter_bar.dart,Widget,Stock,"Search, categories, toggle"
+Shelter Manager,lib/features/shelter/stock/widgets/inventory_item_tile.dart,lib/features/shelter/stock/widgets/inventory_item_tile.dart,Widget,Stock,Item with LOW STOCK tag
+Shelter Manager,lib/features/shelter/stock/widgets/quantity_adjuster.dart,lib/features/shelter/stock/widgets/quantity_adjuster.dart,Widget,Stock,"-10, +10 and manual quantity"
+Shelter Manager,lib/features/shelter/deliver/deliver_screen.dart,lib/features/shelter/deliver/deliver_screen.dart,Screen,Deliver,Deliver tab
+Shelter Manager,lib/features/shelter/deliver/widgets/route_comparison_card.dart,lib/features/shelter/deliver/widgets/route_comparison_card.dart,Widget,Deliver,Original and safe route
+Shelter Manager,lib/features/shelter/deliver/widgets/dropoff_team_card.dart,lib/features/shelter/deliver/widgets/dropoff_team_card.dart,Widget,Deliver,"PPS, radio, drivers, cargo"
+Shelter Manager,lib/features/shelter/deliver/widgets/delivery_stepper.dart,lib/features/shelter/deliver/widgets/delivery_stepper.dart,Widget,Deliver,5-step stepper
+Shelter Manager,lib/features/shelter/deliver/widgets/proof_of_delivery_form.dart,lib/features/shelter/deliver/widgets/proof_of_delivery_form.dart,Widget,Deliver,"Photo, officer, signature"
+Shelter Manager,lib/features/shelter/chat/chat_screen.dart,lib/features/shelter/chat/chat_screen.dart,Screen,Chat,Chat tab
+Shelter Manager,lib/features/shelter/chat/widgets/channel_selector.dart,lib/features/shelter/chat/widgets/channel_selector.dart,Widget,Chat,Channels with badges
+Shelter Manager,lib/features/shelter/chat/widgets/message_list.dart,lib/features/shelter/chat/widgets/message_list.dart,Widget,Chat,Messages
+Shelter Manager,lib/features/shelter/chat/widgets/thread_summary_card.dart,lib/features/shelter/chat/widgets/thread_summary_card.dart,Widget,Chat,AI thread summary
+Shelter Manager,lib/features/shelter/chat/widgets/quick_replies_bar.dart,lib/features/shelter/chat/widgets/quick_replies_bar.dart,Widget,Chat,AI quick replies
+Shelter Manager,lib/features/shelter/pledge/new_aid_pledge_sheet.dart,lib/features/shelter/pledge/new_aid_pledge_sheet.dart,Screen,Pledge,New Aid Pledge form
+Shelter Manager,lib/features/shelter/pledge/my_pledges_screen.dart,lib/features/shelter/pledge/my_pledges_screen.dart,Screen,Pledge,Pledge list and status
+Shelter Manager,lib/features/shelter/pledge/widgets/overlap_check_card.dart,lib/features/shelter/pledge/widgets/overlap_check_card.dart,Widget,Pledge,AI overlap check
+Shelter Manager,lib/features/shelter/checkin/shelter_checkin_sheet.dart,lib/features/shelter/checkin/shelter_checkin_sheet.dart,Screen,Check-in,Scanner and manual modes
+Shelter Manager,lib/features/shelter/checkin/widgets/qr_scanner_view.dart,lib/features/shelter/checkin/widgets/qr_scanner_view.dart,Widget,Check-in,Camera scanner
+Shelter Manager,lib/features/shelter/checkin/widgets/household_result_card.dart,lib/features/shelter/checkin/widgets/household_result_card.dart,Widget,Check-in,Household details
+Shelter Manager,lib/features/shelter/checkin/widgets/checkin_actions_bar.dart,lib/features/shelter/checkin/widgets/checkin_actions_bar.dart,Widget,Check-in,Check in and check out
+Shelter Manager,lib/features/shelter/checkin/widgets/flag_need_sheet.dart,lib/features/shelter/checkin/widgets/flag_need_sheet.dart,Widget,Check-in,Flag need to Command
+Shelter Manager,lib/features/shelter/checkin/widgets/manual_household_form.dart,lib/features/shelter/checkin/widgets/manual_household_form.dart,Widget,Check-in,Household without QR
+Shelter Manager,lib/features/shelter/occupancy/occupancy_sheet.dart,lib/features/shelter/occupancy/occupancy_sheet.dart,Screen,Occupancy,Occupancy control
+Shelter Manager,lib/features/shelter/occupancy/widgets/capacity_status_card.dart,lib/features/shelter/occupancy/widgets/capacity_status_card.dart,Widget,Occupancy,Capacity and status
+Shelter Manager,lib/features/shelter/occupancy/widgets/hourly_arrivals_chart.dart,lib/features/shelter/occupancy/widgets/hourly_arrivals_chart.dart,Widget,Occupancy,Hourly arrivals chart
+Shelter Manager,lib/features/shelter/occupancy/widgets/intake_forecast_card.dart,lib/features/shelter/occupancy/widgets/intake_forecast_card.dart,Widget,Occupancy,AI forecast and redirect
+Shelter Manager,lib/features/shelter/profile/org_profile_sheet.dart,lib/features/shelter/profile/org_profile_sheet.dart,Screen,Profile,Organisation profile
+Shelter Manager,lib/features/shelter/profile/widgets/recognition_card.dart,lib/features/shelter/profile/widgets/recognition_card.dart,Widget,Profile,NADMA status and zones
+Shelter Manager,lib/features/shelter/profile/widgets/volunteers_list.dart,lib/features/shelter/profile/widgets/volunteers_list.dart,Widget,Profile,Active volunteers
+Shelter Manager,lib/features/shelter/profile/widgets/capabilities_equipment_list.dart,lib/features/shelter/profile/widgets/capabilities_equipment_list.dart,Widget,Profile,Capabilities and equipment
+Shelter Manager,lib/features/shelter/profile/widgets/mission_impact_card.dart,lib/features/shelter/profile/widgets/mission_impact_card.dart,Widget,Profile,AI impact report
+Shelter Manager,supabase/migrations/003_shelter_manager_schema.sql,supabase/migrations/006_shelter_manager_schema.sql,Backend,Foundation,"Shelter manager tables, RLS, views"
+Shelter Manager,supabase/seed_shelter_manager.sql,supabase/seed_shelter_manager.sql,Backend,Foundation,Sample data
+Shelter Manager,supabase/functions/approve_manager/index.ts,supabase/functions/approve_manager/index.ts,Backend,Auth,Admin approves managers
+Shelter Manager,supabase/functions/dispatch_match/index.ts,supabase/functions/dispatch_match/index.ts,Backend,Home,AI top need
+Shelter Manager,supabase/functions/stock_forecast/index.ts,supabase/functions/stock_forecast/index.ts,Backend,Stock,Stock forecast
+Shelter Manager,supabase/functions/thread_summary/index.ts,supabase/functions/thread_summary/index.ts,Backend,Chat,Thread summary and quick replies
+Shelter Manager,supabase/functions/pledge_overlap_check/index.ts,supabase/functions/pledge_overlap_check/index.ts,Backend,Pledge,Overlap check
+Shelter Manager,supabase/functions/intake_forecast/index.ts,supabase/functions/intake_forecast/index.ts,Backend,Occupancy,Intake forecast
+Shelter Manager,supabase/functions/mission_impact_report/index.ts,supabase/functions/mission_impact_report/index.ts,Backend,Profile,Impact report
+Shelter Manager,test/shelter/occupancy_status_test.dart,test/shelter/occupancy_status_test.dart,Test,Testing,85% and 100% status tests
+Shelter Manager,test/shelter/stock_low_flag_test.dart,test/shelter/stock_low_flag_test.dart,Test,Testing,Low stock flag tests
+Shelter Manager,test/shelter/burn_rate_forecast_test.dart,test/shelter/burn_rate_forecast_test.dart,Test,Testing,Burn rate tests
+Shelter Manager,test/shelter/overlap_check_test.dart,test/shelter/overlap_check_test.dart,Test,Testing,Overlap rule tests
+Shelter Manager,test/shelter/household_id_test.dart,test/shelter/household_id_test.dart,Test,Testing,Household ID tests
