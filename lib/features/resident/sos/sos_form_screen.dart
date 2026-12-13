@@ -1,15 +1,25 @@
-import 'package:flutter/material.dart';
+import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../../../l10n/app_localizations.dart';
+import '../../../models/household_profile.dart';
 import '../../../models/sos_request.dart';
 import '../../../services/ai_service.dart';
+import '../../../services/depth_estimator.dart';
 import '../../../services/location_service.dart';
+import '../../../services/profile_service.dart';
 import 'widgets/ai_summary_card.dart';
+import 'widgets/depth_photo_capture.dart';
 import 'widgets/voice_text_input.dart';
 import 'widgets/send_options_bar.dart';
 import 'widgets/gps_location_tile.dart';
 
 class SosFormScreen extends StatefulWidget {
-  const SosFormScreen({super.key});
+  const SosFormScreen({super.key, this.recoveredFile});
+
+  final XFile? recoveredFile;
 
   @override
   State<SosFormScreen> createState() => _SosFormScreenState();
@@ -37,12 +47,95 @@ class _SosFormScreenState extends State<SosFormScreen> {
   // GPS result shared with SendOptionsBar.
   LocationResult? _gpsResult;
 
+  // Flood photo and manual/AI water depth state (RQF-312).
+  Uint8List? _floodPhoto;
+  FloodDepthLevel? _waterDepth;
+
   // AI extraction state.
   bool _isAnalyzing = false;
   SosAiExtraction? _aiExtraction;
   bool _aiConfirmed = false;
   String? _aiFallbackMessage;
   bool _showManualFields = true;
+
+  // Household details from the resident profile (RQF-333).
+  HouseholdProfile? _profileHousehold;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfileHousehold();
+  }
+
+  // Shows the saved household in the form. If the profile cannot be loaded
+  // (offline, not signed in), the form works exactly as before.
+  Future<void> _loadProfileHousehold() async {
+    try {
+      final profile = await ProfileService().loadResidentProfile();
+      if (!mounted || profile == null) return;
+      setState(() {
+        _profileHousehold = profile.householdProfile;
+      });
+    } catch (_) {
+      // Keep the manual form only.
+    }
+  }
+
+  void _useHouseholdCount(int count) {
+    setState(() {
+      _peopleController.text = count.toString();
+    });
+  }
+
+  Widget _buildProfileHouseholdCard(HouseholdProfile household) {
+    final t = AppLocalizations.of(context)!;
+    final count = ProfileService.householdPeopleCount(household);
+    final medical = household.medicalNotes.trim();
+    final mobility = household.mobilityNotes.trim();
+
+    return Card(
+      key: const Key('sos_profile_household_card'),
+      margin: const EdgeInsets.only(top: 16),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              t.sosProfileCardTitle,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 6),
+            Text(t.sosHouseholdPeople(count)),
+            Text(
+              '${t.householdAdults}: ${household.adults}, '
+              '${t.householdElderly}: ${household.elderly}, '
+              '${t.householdChildren}: ${household.children}, '
+              '${t.householdDisabled}: ${household.disabled}',
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${t.profileMedicalNotes}: '
+              '${medical.isEmpty ? t.profileNoNotes : medical}',
+            ),
+            Text(
+              '${t.profileMobilityNotes}: '
+              '${mobility.isEmpty ? t.profileNoNotes : mobility}',
+            ),
+            if (count > 0) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const Key('sos_use_household_count_button'),
+                onPressed: () => _useHouseholdCount(count),
+                icon: const Icon(Icons.people_outline),
+                label: Text(t.sosUseHouseholdCount(count)),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 
   Future<void> _analyzeWithAi() async {
     final description = _descriptionController.text.trim();
@@ -125,7 +218,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
         const SnackBar(
           content: Text(
             'Please confirm the AI summary details or switch to manual form '
-            'before submitting.',
+                'before submitting.',
           ),
         ),
       );
@@ -136,7 +229,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
 
     final finalDescription = (_aiConfirmed && _aiExtraction != null)
         ? '${_aiExtraction!.summary}\n\n'
-              'Original note: ${_descriptionController.text.trim()}'
+        'Original note: ${_descriptionController.text.trim()}'
         : _descriptionController.text.trim();
 
     return SosRequest(
@@ -145,6 +238,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
       location: _locationController.text.trim(),
       peopleAffected: int.parse(_peopleController.text.trim()),
       medicalEmergency: _medicalEmergency,
+      waterDepth: _waterDepth?.value,
       createdAt: DateTime.now(),
     );
   }
@@ -182,7 +276,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
                 const SizedBox(height: 8),
                 const Text(
                   'Describe your situation in Bahasa Melayu or English. '
-                  'AI can auto-fill the help type and number of people for you.',
+                      'AI can auto-fill the help type and number of people for you.',
                 ),
                 const SizedBox(height: 20),
 
@@ -190,7 +284,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
                   controller: _descriptionController,
                   labelText: 'Describe your situation',
                   hintText:
-                      'e.g. Air naik paras pinggang, ada 4 orang termasuk '
+                  'e.g. Air naik paras pinggang, ada 4 orang termasuk '
                       'warga emas perlukan bantuan pindah',
                 ),
                 const SizedBox(height: 12),
@@ -201,10 +295,10 @@ class _SosFormScreenState extends State<SosFormScreen> {
                     onPressed: _isAnalyzing ? null : _analyzeWithAi,
                     icon: _isAnalyzing
                         ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
                         : const Icon(Icons.auto_awesome),
                     label: Text(
                       _isAnalyzing
@@ -297,8 +391,8 @@ class _SosFormScreenState extends State<SosFormScreen> {
                     items: _helpTypes
                         .map(
                           (type) =>
-                              DropdownMenuItem(value: type, child: Text(type)),
-                        )
+                          DropdownMenuItem(value: type, child: Text(type)),
+                    )
                         .toList(),
                     onChanged: (value) {
                       if (value != null) {
@@ -334,6 +428,9 @@ class _SosFormScreenState extends State<SosFormScreen> {
                   ),
                 ],
 
+                if (_profileHousehold != null)
+                  _buildProfileHouseholdCard(_profileHousehold!),
+
                 const SizedBox(height: 12),
 
                 CheckboxListTile(
@@ -351,12 +448,25 @@ class _SosFormScreenState extends State<SosFormScreen> {
                   },
                 ),
 
+                const SizedBox(height: 16),
+
+                DepthPhotoCapture(
+                  initialFile: widget.recoveredFile,
+                  onChanged: (photo, depth) {
+                    setState(() {
+                      _floodPhoto = photo;
+                      _waterDepth = depth;
+                    });
+                  },
+                ),
+
                 const SizedBox(height: 24),
-                const SizedBox(height: 8),
 
                 SendOptionsBar(
                   buildRequest: _buildReviewedRequest,
                   locationResult: _gpsResult,
+                  externalPhoto: _floodPhoto,
+                  useExternalPhoto: true,
                 ),
               ],
             ),

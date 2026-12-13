@@ -3,5 +3,72 @@
   "appTitle": "ResQFlood",
   "welcomeTagline": "Flood help when you need it",
   "signUp": "Sign Up",
-  "signIn": "Sign In"
+  "signIn": "Sign In",
+  "profileTitle": "Profile",
+  "profileBasicInfoTitle": "Basic information",
+  "profileFullNameLabel": "Full name",
+  "profilePhoneLabel": "Phone number",
+  "profilePhoneHint": "e.g. 012-345 6789",
+  "profilePhoneNote": "Rescuers use this number to contact you. Your sign-in number does not change.",
+  "profileAddressLabel": "Home address",
+  "profileLanguageLabel": "Language",
+  "languageEnglish": "English",
+  "languageMalay": "Bahasa Melayu",
+  "profileLanguageChanged": "Language changed. Tap Save Profile to keep it on your account.",
+  "profileLanguageStoreFailed": "The language could not be stored on this phone. Please try again.",
+  "profileSaveButton": "Save Profile",
+  "profileSaving": "Saving...",
+  "profileSaveSuccess": "Profile saved successfully.",
+  "profileSaveError": "Could not save your profile. Check your connection and try again.",
+  "profileLoadError": "Could not load your profile. Check your connection and try again.",
+  "profileNotFound": "No profile was found for this account.",
+  "profileRetry": "Retry",
+  "profileFixErrors": "Please fix the highlighted fields.",
+  "validationNameRequired": "Please enter your full name.",
+  "validationNameLength": "Name must be 2 to 100 characters.",
+  "validationPhoneInvalid": "Enter a valid Malaysian mobile number (e.g. 012-345 6789).",
+  "validationAddressRequired": "Please enter your home address.",
+  "validationAddressLength": "Address must be 5 to 300 characters.",
+  "validationLanguageInvalid": "Choose English or Bahasa Melayu.",
+  "validationNotesTooLong": "Medical and mobility notes must be 500 characters or fewer.",
+  "validationHouseholdEmpty": "Add at least one person to your household.",
+  "profileHouseholdTitle": "Household and medical notes",
+  "householdAdults": "Adults",
+  "householdElderly": "Elderly",
+  "householdChildren": "Children",
+  "householdDisabled": "Disabled",
+  "profileMedicalNotes": "Medical notes",
+  "profileMobilityNotes": "Mobility notes",
+  "profileNoNotes": "None",
+  "profileEditHousehold": "Edit household",
+  "ppsQrShortcutTitle": "PPS Registration QR",
+  "ppsQrShortcutSubtitle": "Show this QR at the relief centre (PPS) to register your household.",
+  "signOutTitle": "Sign out",
+  "signOutConfirmTitle": "Sign out?",
+  "signOutConfirmBody": "You will need your phone number and an OTP to sign in again. Unsent SOS requests stay saved for the original resident account.",
+  "signOutCancel": "Cancel",
+  "signOutFailed": "Sign out could not finish. Please retry.",
+  "signInRequired": "Please sign in first.",
+  "householdEditTitle": "Edit household",
+  "householdEditIntro": "Keep your household, medical and mobility details up to date. Your SOS form shows them so you can send the right number of people.",
+  "householdSaveButton": "Save household",
+  "householdSaveSuccess": "Household saved successfully.",
+  "householdSaveError": "Could not save your household. Check your connection and try again.",
+  "sosProfileCardTitle": "From your profile",
+  "sosHouseholdPeople": "Household: {count} people",
+  "@sosHouseholdPeople": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sosUseHouseholdCount": "Use {count} as number of people",
+  "@sosUseHouseholdCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

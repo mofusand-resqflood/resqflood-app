@@ -17,6 +17,8 @@ class SendOptionsBar extends StatefulWidget {
     super.key,
     required this.buildRequest,
     this.locationResult,
+    this.externalPhoto,
+    this.useExternalPhoto = false,
   });
 
   /// Validate the existing form and return its reviewed request.
@@ -26,6 +28,12 @@ class SendOptionsBar extends StatefulWidget {
 
   /// GPS result received from the form's GpsLocationTile.
   final LocationResult? locationResult;
+
+  /// Compressed JPEG photo managed by DepthPhotoCapture.
+  final Uint8List? externalPhoto;
+
+  /// When true, photo capture is handled externally by DepthPhotoCapture.
+  final bool useExternalPhoto;
 
   @override
   State<SendOptionsBar> createState() => _SendOptionsBarState();
@@ -48,6 +56,9 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
   PreparedSos? _prepared;
 
   bool get _locked => _prepared != null;
+
+  Uint8List? get _effectivePhoto =>
+      widget.useExternalPhoto ? widget.externalPhoto : _photo;
 
   double? get _effectiveLatitude =>
       widget.locationResult?.location?.latitude ?? _latitude;
@@ -102,7 +113,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
 
       setState(() {
         _message =
-            'GPS unavailable. You can still submit using your written '
+        'GPS unavailable. You can still submit using your written '
             'location; the SMS will state GPS is unavailable.';
       });
     } finally {
@@ -146,7 +157,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
       if (mounted) {
         setState(() {
           _message =
-              'Could not attach this photo. Choose another image or '
+          'Could not attach this photo. Choose another image or '
               'continue without a photo.';
         });
       }
@@ -166,7 +177,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
       request,
       latitude: _effectiveLatitude,
       longitude: _effectiveLongitude,
-      jpegPhoto: _photo,
+      jpegPhoto: _effectivePhoto,
     );
 
     setState(() => _prepared = prepared);
@@ -197,7 +208,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
       if (mounted) {
         setState(() {
           _message =
-              'Could not confirm that this request was saved locally. '
+          'Could not confirm that this request was saved locally. '
               'Keep this screen open and retry. Do not assume rescue '
               'services received it.';
         });
@@ -215,7 +226,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
       if (online) {
         setState(() {
           _message =
-              'A network connection is now available. Use Send Rescue '
+          'A network connection is now available. Use Send Rescue '
               'Request instead. No SMS application was opened.';
         });
         return false;
@@ -226,7 +237,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
       if (mounted) {
         setState(() {
           _message =
-              'Could not check connectivity. Retry after the connection '
+          'Could not check connectivity. Retry after the connection '
               'status is known. No SMS application was opened.';
         });
       }
@@ -275,8 +286,8 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
       final localStatus = savedLocally
           ? 'Case ${prepared.id} was saved locally for internet sync.'
           : 'Could not confirm a local save for case ${prepared.id}. '
-                'No automatic internet retry is confirmed. Keep this '
-                'screen open and retain the case ID.';
+          'No automatic internet retry is confirmed. Keep this '
+          'screen open and retain the case ID.';
 
       setState(() {
         _message = '$localStatus No SMS has been sent by this app.';
@@ -285,7 +296,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
       if (!_sms.isConfigured) {
         setState(() {
           _message =
-              '$localStatus No approved rescue SMS number is configured, '
+          '$localStatus No approved rescue SMS number is configured, '
               'so no SMS application was opened.';
         });
         return;
@@ -297,9 +308,9 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
           title: const Text('Open SMS application?'),
           content: Text(
             '$localStatus\n\n'
-            'You must press Send in your SMS app. SMS charges may apply. '
-            'Cellular service is required. This app cannot confirm SMS '
-            'sending or delivery. The SMS will use the same case ID.',
+                'You must press Send in your SMS app. SMS charges may apply. '
+                'Cellular service is required. This app cannot confirm SMS '
+                'sending or delivery. The SMS will use the same case ID.',
           ),
           actions: [
             TextButton(
@@ -331,7 +342,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
         setState(() {
           _smsOpened = true;
           _message =
-              'SMS application opened for case ${prepared.id}. Sending '
+          'SMS application opened for case ${prepared.id}. Sending '
               'and delivery are not confirmed. $localStatus';
         });
       }
@@ -340,7 +351,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
         setState(() {
           final caseId = _prepared?.id;
           _message =
-              'Could not complete the SMS handoff. '
+          'Could not complete the SMS handoff. '
               '${caseId == null ? '' : 'Case ID: $caseId. '}'
               'Keep this screen open and verify the local save status. '
               'Do not assume an SMS was sent.';
@@ -376,20 +387,22 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
                   icon: const Icon(Icons.my_location),
                   label: Text(hasGps ? 'GPS attached' : 'Add GPS'),
                 ),
-                OutlinedButton.icon(
-                  onPressed: _busy || _locked ? null : _pickPhoto,
-                  icon: const Icon(Icons.add_a_photo_outlined),
-                  label: Text(
-                    _photo == null ? 'Optional photo' : 'Photo attached',
+                if (!widget.useExternalPhoto) ...[
+                  OutlinedButton.icon(
+                    onPressed: _busy || _locked ? null : _pickPhoto,
+                    icon: const Icon(Icons.add_a_photo_outlined),
+                    label: Text(
+                      _photo == null ? 'Optional photo' : 'Photo attached',
+                    ),
                   ),
-                ),
-                if (_photo != null && !_locked)
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () => setState(() => _photo = null),
-                    child: const Text('Remove photo'),
-                  ),
+                  if (_photo != null && !_locked)
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() => _photo = null),
+                      child: const Text('Remove photo'),
+                    ),
+                ],
               ],
             ),
             if (hasGps) ...[
@@ -399,7 +412,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
-            if (_photo != null)
+            if (!widget.useExternalPhoto && _photo != null)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Image.memory(_photo!, height: 120, fit: BoxFit.contain),
@@ -412,7 +425,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
               ),
               const Text(
                 'This case is locked to the reviewed contents for safe '
-                'retry. Later form edits will not change this case.',
+                    'retry. Later form edits will not change this case.',
               ),
             ],
             const SizedBox(height: 12),
@@ -438,7 +451,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
               ),
               const Text(
                 'No network connection detected. SMS still requires '
-                'cellular service and a configured agency recipient.',
+                    'cellular service and a configured agency recipient.',
               ),
             ],
             if (_message != null) ...[

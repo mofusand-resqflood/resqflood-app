@@ -1,11 +1,13 @@
-
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/session_service.dart';
 import 'auth/biometric_unlock_screen.dart';
+import 'home/widgets/live_alerts_feed.dart';
+import 'shell/panic_button.dart';
 import 'shell/profile_sheet.dart';
 import 'requests/requests_screen.dart';
+import 'home/command_center_screen.dart';
 
 class ResponderShell extends StatefulWidget {
   const ResponderShell({super.key, this.onSignOut});
@@ -64,7 +66,7 @@ class _ResponderShellState extends State<ResponderShell> {
       case 0:
         return const RequestsScreen();
       case 1:
-        return const Center(child: Text('Command Center (Map)'));
+        return const CommandCenterScreen();
       case 2:
         return const Center(child: Text('Active Missions'));
       case 3:
@@ -94,6 +96,7 @@ class _ResponderShellState extends State<ResponderShell> {
           _selectedIndex == 0 ? 'Priority Queue' : 'Responder Command',
         ),
         actions: [
+          const PanicButton(),
           IconButton(
             tooltip: 'Lock screen',
             icon: const Icon(Icons.lock_outline),
@@ -118,12 +121,19 @@ class _ResponderShellState extends State<ResponderShell> {
           ),
         ],
       ),
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: List.generate(
-          _pages.length,
-              (index) => _pages[index] ?? const SizedBox.shrink(),
-        ),
+      body: Column(
+        children: [
+          const LiveAlertsFeed(),
+          Expanded(
+            child: IndexedStack(
+              index: _selectedIndex,
+              children: List.generate(
+                _pages.length,
+                (index) => _pages[index] ?? const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         backgroundColor: colors.surfaceContainerHighest,
