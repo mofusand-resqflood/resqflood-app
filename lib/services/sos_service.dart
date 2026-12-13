@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -12,9 +12,9 @@ import 'sync_service.dart';
 typedef SosCurrentUserId = String? Function();
 
 typedef SosQueueAdd = Future<int> Function({
-required String requestType,
-required String payload,
-String? clientId,
+  required String requestType,
+  required String payload,
+  String? clientId,
 });
 
 typedef SosQueueRead = Future<List<OfflineItem>> Function();
@@ -81,10 +81,10 @@ class SosSubmissionResult {
 
 class SosService {
   SosService._()
-      : _currentUserId = _defaultCurrentUserId,
-        _addToQueue = _defaultAddToQueue,
-        _getAllItems = _defaultGetAllItems,
-        _syncPendingItems = _defaultSyncPendingItems;
+    : _currentUserId = _defaultCurrentUserId,
+      _addToQueue = _defaultAddToQueue,
+      _getAllItems = _defaultGetAllItems,
+      _syncPendingItems = _defaultSyncPendingItems;
 
   SosService.forTesting({
     required this._currentUserId,
@@ -122,11 +122,11 @@ class SosService {
   final SosSyncPending _syncPendingItems;
 
   PreparedSos prepare(
-      SosRequest request, {
-        double? latitude,
-        double? longitude,
-        Uint8List? jpegPhoto,
-      }) {
+    SosRequest request, {
+    double? latitude,
+    double? longitude,
+    Uint8List? jpegPhoto,
+  }) {
     final actor = _currentUserId();
 
     if (actor == null) {
@@ -292,9 +292,9 @@ class SosService {
   }
 
   Future<SosSubmissionResult> submit(
-      PreparedSos prepared, {
-        bool queueOnly = false,
-      }) async {
+    PreparedSos prepared, {
+    bool queueOnly = false,
+  }) async {
     if (prepared.serverConfirmed) {
       return SosSubmissionResult(id: prepared.id, isQueued: false);
     }
@@ -326,6 +326,60 @@ class SosService {
     // Pending, syncing, failed, or an unreadable queue status must not
     // be represented as a confirmed server receipt.
     return SosSubmissionResult(id: prepared.id, isQueued: true);
+  }
+
+  /// Closes the resident's active request and releases its assignment.
+  ///
+  /// Returns a one-time-use shelter pass token when [arrivedAtPps] is true.
+  /// [rpc] is only for tests; the app uses the Supabase client.
+  Future<String?> closeActiveRequest({
+    required String requestId,
+    required bool arrivedAtPps,
+    Future<dynamic> Function(String function, Map<String, dynamic> params)? rpc,
+  }) async {
+    final actor = _currentUserId();
+
+    if (actor == null) {
+      throw StateError('Sign in before closing your rescue request.');
+    }
+
+    if (requestId.trim().isEmpty) {
+      throw ArgumentError('A valid request ID is required.');
+    }
+
+    final params = <String, dynamic>{
+      'p_request_id': requestId,
+      'p_destination': arrivedAtPps ? 'pps' : 'home',
+    };
+
+    final dynamic response = rpc != null
+        ? await rpc('resident_close_request', params)
+        : await Supabase.instance.client.rpc(
+            'resident_close_request',
+            params: params,
+          );
+
+    if (response is! Map) {
+      throw StateError('The server returned an invalid closure response.');
+    }
+
+    final expectedStatus = arrivedAtPps ? 'closed' : 'cancelled';
+
+    if (response['status'] != expectedStatus) {
+      throw StateError('The server did not confirm the request closure.');
+    }
+
+    if (!arrivedAtPps) {
+      return null;
+    }
+
+    final token = response['pass_token']?.toString();
+
+    if (token == null || token.isEmpty) {
+      throw StateError('The shelter pass could not be created.');
+    }
+
+    return token;
   }
 
   /// Compatibility for existing callers.
