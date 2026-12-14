@@ -3,7 +3,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/session_service.dart';
 import 'auth/biometric_unlock_screen.dart';
-import 'home/widgets/live_alerts_feed.dart';
 import 'shell/panic_button.dart';
 import 'shell/profile_sheet.dart';
 import 'requests/requests_screen.dart';
@@ -53,10 +52,9 @@ class _ResponderShellState extends State<ResponderShell> {
     }
   }
 
-  // The 5 tabs for the Responder Shell
   List<Widget> get _pages => [
     const RequestsScreen(), // Tab 0: Priority Queue
-    const CommandCenterScreen(), // Tab 1: Command Center
+    const CommandCenterScreen(), // Tab 1: Command Center (Contains your feed now)
     const Center(child: Text('Active Missions')), // Tab 2
     const Center(child: Text('Team Roster')), // Tab 3
     const Center(child: Text('Reports')), // Tab 4
@@ -71,7 +69,6 @@ class _ResponderShellState extends State<ResponderShell> {
       appBar: AppBar(
         title: Text(_selectedIndex == 0 ? 'Priority Queue' : 'Responder Command'),
         actions: [
-          // RQF-361: press and hold 2 s to send a panic alert.
           const PanicButton(),
           IconButton(
             tooltip: 'Lock screen',
@@ -97,17 +94,9 @@ class _ResponderShellState extends State<ResponderShell> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          // RQF-361: station panic alerts (Realtime), hidden when none.
-          const LiveAlertsFeed(),
-          Expanded(
-            child: IndexedStack(
-              index: _selectedIndex,
-              children: _pages,
-            ),
-          ),
-        ],
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: _pages,
       ),
       bottomNavigationBar: NavigationBar(
         backgroundColor: colors.surfaceContainerHighest,

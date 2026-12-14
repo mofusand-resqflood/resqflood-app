@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../services/location_broadcast_service.dart';
 import '../shell/profile_sheet.dart';
 import 'widgets/current_mission_card.dart';
+import 'widgets/live_alerts_feed.dart';
 
 class CommandCenterScreen extends StatefulWidget {
   const CommandCenterScreen({
@@ -67,26 +68,20 @@ class _CommandCenterScreenState extends State<CommandCenterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Command Center'),
-        actions: [
-          IconButton(
-            tooltip: 'Responder Profile & Duty',
-            icon: const Icon(Icons.account_circle_outlined),
-            onPressed: _openProfileSheet,
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          CurrentMissionCard(
-            broadcastService: _broadcastService,
-            requestId: widget.activeRequestId,
-          ),
-        ],
-      ),
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        // Live Alerts at the top
+        const LiveAlertsFeed(),
+
+        const SizedBox(height: 16),
+
+        // Current Mission below
+        CurrentMissionCard(
+          broadcastService: _broadcastService,
+          requestId: widget.activeRequestId,
+        ),
+      ],
     );
   }
 }
