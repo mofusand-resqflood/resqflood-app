@@ -1,60 +1,79 @@
 // ResQFlood | First Responder | Home: Real-time alerts feed
-// RQF-361: Shows active panic alerts from my station in real time
-// (Supabase Realtime on public.panic_alerts). Hidden when there are none.
-import 'dart:async';
-
+// RQF-361: Panic alerts from my station (Supabase Realtime on
+// public.panic_alerts).
+// RQF-366: Also shows resident quick updates (Water Rising, Medical Need,
+// We Have Moved) and new verified road closures, newest first.
+// The feed is hidden when there are no alerts.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
-
+ 
+import '../../../../models/live_alert.dart';
 import '../../../../models/panic_alert.dart';
+import '../../../../services/live_alerts_service.dart';
 import '../../../../services/panic_alert_service.dart';
-
+ 
 class LiveAlertsFeed extends StatefulWidget {
   const LiveAlertsFeed({
     super.key,
     this.service,
     this.alerts,
+    this.caseUpdates,
+    this.roadReports,
     this.currentUserId,
+    this.onOpenCase,
   });
-
+ 
   /// Defaults to [PanicAlertService.instance].
   final PanicAlertService? service;
-
-  /// Test hook: a fixed stream instead of Supabase Realtime.
+ 
+  /// Test hook: a fixed panic alert stream instead of Supabase Realtime.
   final Stream<List<PanicAlert>>? alerts;
-
+ 
+  /// Test hook: fixed `case_updates` rows instead of Supabase Realtime.
+  final LiveRowStream? caseUpdates;
+ 
+  /// Test hook: fixed `blocked_roads` rows instead of Supabase Realtime.
+  final LiveRowStream? roadReports;
+ 
   /// Test hook: the signed-in member id.
   final String? currentUserId;
-
+ 
+  /// Called when a responder taps a resident update. The shell uses this to
+  /// open the case.
+  final void Function(LiveAlert alert)? onOpenCase;
+ 
   @override
   State<LiveAlertsFeed> createState() => _LiveAlertsFeedState();
 }
-
+ 
 class _LiveAlertsFeedState extends State<LiveAlertsFeed> {
   late final PanicAlertService _service =
       widget.service ?? PanicAlertService.instance;
-  late final Stream<List<PanicAlert>> _stream =
-      widget.alerts ?? _service.watchStationAlerts();
-
+  late final Stream<List<LiveAlert>> _stream = LiveAlertsService(
+    caseUpdates: widget.caseUpdates,
+    roadReports: widget.roadReports,
+    panicAlerts: widget.alerts ?? _service.watchStationAlerts(),
+  ).watch();
+ 
   final Set<String> _seen = <String>{};
   bool _firstData = true;
   final Set<String> _cancelling = <String>{};
-
+ 
   String? get _me => widget.currentUserId ?? _service.currentUserId;
-
-  void _notifyNew(List<PanicAlert> alerts) {
+ 
+  void _notifyNew(List<LiveAlert> alerts) {
     final fresh = alerts.where((a) => !_seen.contains(a.id)).toList();
     _seen.addAll(alerts.map((a) => a.id));
     if (_firstData) {
       _firstData = false;
       return;
     }
-    if (fresh.any((a) => a.createdBy != _me)) {
+    if (fresh.any((a) => a.panic != null && a.panic!.createdBy != _me)) {
       HapticFeedback.vibrate();
     }
   }
-
+ 
   Future<void> _openMap(PanicAlert alert) async {
     final uri = Uri.parse(
       'https://www.google.com/maps/search/?api=1&query='
@@ -75,7 +94,7 @@ class _LiveAlertsFeedState extends State<LiveAlertsFeed> {
       }
     }
   }
-
+ 
   Future<void> _cancel(PanicAlert alert) async {
     setState(() => _cancelling.add(alert.id));
     String message;
@@ -92,19 +111,19 @@ class _LiveAlertsFeedState extends State<LiveAlertsFeed> {
     ScaffoldMessenger.maybeOf(context)
         ?.showSnackBar(SnackBar(content: Text(message)));
   }
-
+ 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<List<PanicAlert>>(
+    return StreamBuilder<List<LiveAlert>>(
       stream: _stream,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return _ErrorStrip(error: snapshot.error);
         }
-        final alerts = snapshot.data ?? const <PanicAlert>[];
+        final alerts = snapshot.data ?? const <LiveAlert>[];
         if (snapshot.hasData) _notifyNew(alerts);
         if (alerts.isEmpty) return const SizedBox.shrink();
-
+ 
         return ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 240),
           child: ListView.builder(
@@ -114,13 +133,23 @@ class _LiveAlertsFeedState extends State<LiveAlertsFeed> {
             itemCount: alerts.length,
             itemBuilder: (context, index) {
               final alert = alerts[index];
-              final mine = alert.createdBy == _me;
-              return _PanicAlertCard(
+              final panic = alert.panic;
+              if (panic != null) {
+                final mine = panic.createdBy == _me;
+                return _PanicAlertCard(
+                  alert: panic,
+                  mine: mine,
+                  cancelling: _cancelling.contains(panic.id),
+                  onOpenMap: panic.hasLocation ? () => _openMap(panic) : null,
+                  onCancel: mine ? () => _cancel(panic) : null,
+                );
+              }
+              final open = widget.onOpenCase;
+              return _AlertTile(
                 alert: alert,
-                mine: mine,
-                cancelling: _cancelling.contains(alert.id),
-                onOpenMap: alert.hasLocation ? () => _openMap(alert) : null,
-                onCancel: mine ? () => _cancel(alert) : null,
+                onTap: open != null && alert.requestId != null
+                    ? () => open(alert)
+                    : null,
               );
             },
           ),
@@ -129,7 +158,47 @@ class _LiveAlertsFeedState extends State<LiveAlertsFeed> {
     );
   }
 }
-
+ 
+String _timeAgo(DateTime time) {
+  final diff = DateTime.now().toUtc().difference(time.toUtc());
+  if (diff.inMinutes < 1) return 'just now';
+  if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
+  if (diff.inHours < 24) return '${diff.inHours} h ago';
+  return '${diff.inDays} d ago';
+}
+ 
+/// A resident update or a road closure.
+class _AlertTile extends StatelessWidget {
+  const _AlertTile({required this.alert, this.onTap});
+ 
+  final LiveAlert alert;
+  final VoidCallback? onTap;
+ 
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+ 
+    return Card(
+      key: Key('live_alert_${alert.id}'),
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        dense: true,
+        onTap: onTap,
+        leading: CircleAvatar(
+          backgroundColor: alert.color.withAlpha(40),
+          child: Icon(alert.icon, color: alert.color),
+        ),
+        title: Text(
+          alert.title,
+          style: text.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+        ),
+        subtitle: Text(alert.message, maxLines: 2),
+        trailing: Text(_timeAgo(alert.timestamp), style: text.labelSmall),
+      ),
+    );
+  }
+}
+ 
 class _PanicAlertCard extends StatelessWidget {
   const _PanicAlertCard({
     required this.alert,
@@ -138,38 +207,31 @@ class _PanicAlertCard extends StatelessWidget {
     this.onOpenMap,
     this.onCancel,
   });
-
+ 
   final PanicAlert alert;
   final bool mine;
   final bool cancelling;
   final VoidCallback? onOpenMap;
   final VoidCallback? onCancel;
-
-  String _ago(DateTime time) {
-    final diff = DateTime.now().toUtc().difference(time.toUtc());
-    if (diff.inMinutes < 1) return 'just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
-    return '${diff.inHours} h ago';
-  }
-
+ 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-
+ 
     final who = mine
         ? 'You sent a panic alert'
         : '${alert.displayName}'
               '${(alert.memberCode ?? '').isNotEmpty ? ' (${alert.memberCode})' : ''}'
               ' needs backup';
-
+ 
     final where = alert.hasLocation
         ? '${alert.latitude!.toStringAsFixed(5)}, '
               '${alert.longitude!.toStringAsFixed(5)}'
               '${alert.accuracyMeters != null ? ' (±${alert.accuracyMeters!.round()} m)' : ''}'
               '${alert.isLastKnownLocation ? ' · last known' : ''}'
         : 'Location not available';
-
+ 
     return Card(
       key: Key('panic_alert_${alert.id}'),
       color: colors.errorContainer,
@@ -193,7 +255,7 @@ class _PanicAlertCard extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  _ago(alert.triggeredAt),
+                  _timeAgo(alert.triggeredAt),
                   style: text.labelSmall?.copyWith(
                     color: colors.onErrorContainer,
                   ),
@@ -238,12 +300,12 @@ class _PanicAlertCard extends StatelessWidget {
     );
   }
 }
-
+ 
 class _ErrorStrip extends StatelessWidget {
   const _ErrorStrip({required this.error});
-
+ 
   final Object? error;
-
+ 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -259,3 +321,4 @@ class _ErrorStrip extends StatelessWidget {
     );
   }
 }
+ 
