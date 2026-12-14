@@ -34,9 +34,10 @@ class _CounterPageState extends State<_CounterPage> {
   }
 }
 
-Widget _buildShell({Widget? requestsPage, Widget? mapsPage}) {
+Widget _buildShell({Widget? homePage, Widget? requestsPage, Widget? mapsPage}) {
   return MaterialApp(
     home: ResponderShell(
+      homePage: homePage ?? const Text('Test Home Page'),
       requestsPage: requestsPage ?? const Text('Test Requests Page'),
       mapsPage: mapsPage ?? const Text('Test Maps Page'),
       liveAlertsFeed: const SizedBox.shrink(),
@@ -68,10 +69,7 @@ void main() {
     testWidgets('switches between all five tabs', (tester) async {
       await tester.pumpWidget(_buildShell());
 
-      expect(
-        find.text('Welcome to the Responder Home dashboard.'),
-        findsOneWidget,
-      );
+      expect(find.text('Test Home Page'), findsOneWidget);
 
       await tester.tap(_navigationLabel('Requests'));
       await tester.pumpAndSettle();
@@ -97,10 +95,7 @@ void main() {
 
       await tester.tap(_navigationLabel('Home'));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Welcome to the Responder Home dashboard.'),
-        findsOneWidget,
-      );
+      expect(find.text('Test Home Page'), findsOneWidget);
     });
 
     testWidgets('retains tab state when switching tabs', (tester) async {

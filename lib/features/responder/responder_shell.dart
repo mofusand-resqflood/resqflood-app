@@ -1,6 +1,7 @@
 // ResQFlood | First Responder | Responder Shell
 //
 // RQF-358: five persistent tabs: Home, Requests, Maps, Teams and Reports.
+// Home shows the current mission and dispatch card; Maps shows the map.
 //
 // The global header (RQF-359) and live alerts feed stay visible while
 // navigating. IndexedStack keeps each tab mounted so its state is retained.
@@ -16,11 +17,13 @@ import 'shell/panic_button.dart';
 import 'shell/profile_sheet.dart';
 import 'requests/requests_screen.dart';
 import 'home/command_center_screen.dart';
+import 'home/widgets/mini_operational_map.dart';
 
 class ResponderShell extends StatefulWidget {
   const ResponderShell({
     super.key,
     this.onSignOut,
+    this.homePage,
     this.requestsPage,
     this.mapsPage,
     this.liveAlertsFeed,
@@ -31,6 +34,7 @@ class ResponderShell extends StatefulWidget {
   final Future<void> Function()? onSignOut;
 
   // Optional widget overrides, used by isolated widget tests.
+  final Widget? homePage;
   final Widget? requestsPage;
   final Widget? mapsPage;
   final Widget? liveAlertsFeed;
@@ -78,13 +82,10 @@ class _ResponderShellState extends State<ResponderShell> {
 
   // All five responder destinations stay mounted in the IndexedStack.
   late final List<Widget> _pages = [
-    const _ResponderPlaceholderScreen(
-      title: 'Home',
-      subtitle: 'Welcome to the Responder Home dashboard.',
-      icon: Icons.home_outlined,
-    ),
+    widget.homePage ??
+        const CommandCenterScreen(showAppBar: false, showMiniMap: false),
     widget.requestsPage ?? const RequestsScreen(),
-    widget.mapsPage ?? const CommandCenterScreen(showAppBar: false),
+    widget.mapsPage ?? const _ResponderMapsScreen(),
     const _ResponderPlaceholderScreen(
       title: 'Teams',
       subtitle: 'Team information and coordination will appear here.',
@@ -225,6 +226,18 @@ class _ResponderPlaceholderScreen extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ResponderMapsScreen extends StatelessWidget {
+  const _ResponderMapsScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [MiniOperationalMap(data: MiniOperationalMapData.sample())],
     );
   }
 }

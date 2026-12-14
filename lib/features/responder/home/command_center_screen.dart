@@ -31,6 +31,7 @@ class CommandCenterScreen extends StatefulWidget {
     this.mapData,
     this.showMapTiles = true,
     this.showAppBar = true,
+    this.showMiniMap = true,
   });
 
   final LocationBroadcastService? broadcastService;
@@ -45,6 +46,11 @@ class CommandCenterScreen extends StatefulWidget {
   /// Set to false when this screen is embedded inside ResponderShell,
   /// which already provides the global header.
   final bool showAppBar;
+
+  /// Whether to display the mini operational map below the cards.
+  ///
+  /// ResponderShell sets this to false because the map has its own Maps tab.
+  final bool showMiniMap;
 
   /// Passed to [CurrentMissionCard]. Defaults to a Supabase-backed service.
   final MissionService? missionService;
@@ -126,11 +132,13 @@ class _CommandCenterScreenState extends State<CommandCenterScreen> {
           ),
           const SizedBox(height: 12),
           const DispatchCommandCard(),
-          const SizedBox(height: 12),
-          MiniOperationalMap(
-            data: widget.mapData ?? MiniOperationalMapData.sample(),
-            showTiles: widget.showMapTiles,
-          ),
+          if (widget.showMiniMap) ...[
+            const SizedBox(height: 12),
+            MiniOperationalMap(
+              data: widget.mapData ?? MiniOperationalMapData.sample(),
+              showTiles: widget.showMapTiles,
+            ),
+          ],
         ],
       ),
     );
