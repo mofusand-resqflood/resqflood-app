@@ -1,3 +1,4 @@
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -16,6 +17,8 @@ import 'services/sync_service.dart';
 const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const _supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
+// App language. Owned by SettingsService so the profile language selector
+// (RQF-333) can change it and store it on the device.
 final ValueNotifier<Locale> appLocale = SettingsService.instance.locale;
 
 Future<void> main() async {
@@ -40,6 +43,7 @@ Future<void> main() async {
     }
 
     debugPrint('STARTUP 2: Creating secure session storage...');
+
     final storage = SecureSessionStorage(
       legacySessionKey: 'sb-${uri.host.split('.').first}-auth-token',
     );
@@ -112,67 +116,66 @@ class ResQFloodApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: SessionService.instance,
-        builder: (context, _) => ValueListenableBuilder<Locale>(
-          valueListenable: appLocale,
-          builder: (context, locale, _) => MaterialApp(
-            key: ValueKey(SessionService.instance.navigationEpoch),
-            title: 'ResQFlood',
-            debugShowCheckedModeBanner: false,
-            theme: AppTheme.light,
-            locale: locale,
-            supportedLocales: const [Locale('en'), Locale('ms')],
-            localizationsDelegates: const [
-              AppLocalizations.delegate,
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
-            home: const AuthGate(),
-            routes: AppRoutes.routes,
-            builder: (context, child) {
-              final service = SessionService.instance;
-              if (!service.blocking) return child!;
+    listenable: SessionService.instance,
+    builder: (context, _) => ValueListenableBuilder<Locale>(
+      valueListenable: appLocale,
+      builder: (context, locale, _) => MaterialApp(
+        key: ValueKey(SessionService.instance.navigationEpoch),
+        title: 'ResQFlood',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        locale: locale,
+        supportedLocales: const [Locale('en'), Locale('ms')],
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: const AuthGate(),
+        routes: AppRoutes.routes,
+        builder: (context, child) {
+          final service = SessionService.instance;
+          if (!service.blocking) return child!;
 
-              return Scaffold(
-                body: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: service.error == null
-                        ? const Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              CircularProgressIndicator(),
-                              SizedBox(height: 16),
-                              Text('Signing out and clearing local account data…'),
-                            ],
-                          )
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                service.error!,
-                                textAlign: TextAlign.center,
-                              ),
-                              const SizedBox(height: 16),
-                              FilledButton(
-                                onPressed: () async {
-                                  try {
-                                    await service.signOut();
-                                  } catch (error, stackTrace) {
-                                    debugPrint('CLEANUP ERROR: $error');
-                                    debugPrintStack(stackTrace: stackTrace);
-                                  }
-                                },
-                                child: const Text('Retry cleanup'),
-                              ),
-                            ],
+          return Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: service.error == null
+                    ? const Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircularProgressIndicator(),
+                          SizedBox(height: 16),
+                          Text(
+                            'Signing out and clearing local account dataâ€¦',
                           ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      );
+                        ],
+                      )
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            service.error!,
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton(
+                            onPressed: () async {
+                              try {
+                                await service.signOut();
+                              } catch (_) {}
+                            },
+                            child: const Text('Retry cleanup'),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          );
+        },
+      ),
+    ),
+  );
 }

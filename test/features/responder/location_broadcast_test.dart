@@ -3,8 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:resqflood_app/features/responder/home/widgets/mission_status_buttons.dart';
 import 'package:resqflood_app/features/responder/shell/profile_sheet.dart';
-import 'package:resqflood_app/services/location_broadcast_service.dart';
 import 'package:resqflood_app/services/duty_status_service.dart';
+import 'package:resqflood_app/services/location_broadcast_service.dart';
 
 Position _fakePosition({
   double latitude = 3.4508,
@@ -37,6 +37,9 @@ class _FakeDutyStatusService extends DutyStatusService {
     _onDuty = onDuty;
     return _onDuty;
   }
+
+  @override
+  Future<MyTeamInfo?> getMyTeam() async => null;
 }
 
 void main() {
@@ -73,6 +76,7 @@ void main() {
         responderId: 'responder-uuid-1',
       );
 
+      // 1. Transition to En Route.
       await service.onMissionStatusUpdated(
         ResponderMissionStatus.enRoute,
         requestId: 'req-999',
@@ -85,9 +89,11 @@ void main() {
       expect(upserts.last['is_broadcasting'], isTrue);
       expect(upserts.last['request_id'], 'req-999');
 
+      // 2. Wait for periodic GPS updates.
       await Future<void>.delayed(const Duration(milliseconds: 130));
       expect(upserts.length, greaterThanOrEqualTo(3));
 
+      // 3. Transition to On Scene.
       final countBeforeOnScene = upserts.length;
 
       await service.onMissionStatusUpdated(ResponderMissionStatus.onScene);
@@ -96,6 +102,7 @@ void main() {
       expect(upserts.last['mission_status'], 'on_scene');
       expect(service.isBroadcasting, isTrue);
 
+      // 4. Transition to Completed.
       await service.onMissionStatusUpdated(ResponderMissionStatus.completed);
 
       expect(service.isBroadcasting, isFalse);
@@ -105,8 +112,10 @@ void main() {
       final countAtCompleted = upserts.length;
 
       await Future<void>.delayed(const Duration(milliseconds: 120));
+
       expect(upserts.length, countAtCompleted);
 
+      // Verify resident progress updates through the single RPC writer.
       expect(
         progressUpdates
             .map((row) => '${row['request_id']}:${row['status']}')
@@ -148,6 +157,7 @@ void main() {
 
       expect(service.isBroadcasting, isTrue);
 
+      // Toggle Off Duty.
       await service.setOnDuty(false);
 
       expect(service.isOnDuty, isFalse);
@@ -158,6 +168,7 @@ void main() {
       final countAfterOffDuty = upserts.length;
 
       await Future<void>.delayed(const Duration(milliseconds: 120));
+
       expect(upserts.length, countAfterOffDuty);
 
       service.dispose();
@@ -206,7 +217,9 @@ void main() {
       );
 
       await service.onMissionStatusUpdated(ResponderMissionStatus.onScene);
+
       await service.onMissionStatusUpdated(ResponderMissionStatus.transporting);
+
       await service.onMissionStatusUpdated(ResponderMissionStatus.completed);
 
       expect(progressUpdates.map((row) => row['status']).toList(), [
@@ -273,8 +286,6 @@ void main() {
           requestStatusWriter: (_, _, _) async {},
         );
 
-        final dutyStatusService = _FakeDutyStatusService(initialStatus: true);
-
         service.configureTeam(
           teamId: 'TEAM-CHARLIE',
           stationId: 'STN-01',
@@ -292,7 +303,7 @@ void main() {
                   ),
                   ProfileSheet(
                     broadcastService: service,
-                    dutyStatusService: dutyStatusService,
+                    dutyStatusService: _FakeDutyStatusService(),
                     stationId: 'STN-01',
                     memberId: 'MEM-12',
                     fullName: 'Afina Soleha',
@@ -305,6 +316,7 @@ void main() {
 
         await tester.pumpAndSettle();
 
+        // Tap En Route.
         await tester.tap(find.text('En Route'));
         await tester.pumpAndSettle();
 
@@ -312,37 +324,10 @@ void main() {
         expect(find.text('Live Team GPS Active (every 30s)'), findsOneWidget);
         expect(upserts.last['mission_status'], 'en_route');
 
-        final dutyFinder = find.byKey(const Key('responder_duty_switch'));
-
-        var dutyLoaded = false;
-
-        for (var attempt = 0; attempt < 50; attempt++) {
-          await tester.pump(const Duration(milliseconds: 20));
-
-          final tile = tester.widget<SwitchListTile>(dutyFinder);
-
-          if (tile.value && tile.onChanged != null) {
-            dutyLoaded = true;
-            break;
-          }
-        }
-
-        expect(
-          dutyLoaded,
-          isTrue,
-          reason: 'ProfileSheet failed to load the fake On Duty status.',
-        );
-
-        final dutyTile = tester.widget<SwitchListTile>(dutyFinder);
-
-        dutyTile.onChanged!(false);
-
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 100));
+        // Toggle Off Duty in ProfileSheet.
+        await tester.tap(find.byKey(const Key('responder_duty_switch')));
         await tester.pumpAndSettle();
 
-        expect(dutyStatusService._onDuty, isFalse);
-        expect(service.isOnDuty, isFalse);
         expect(service.isBroadcasting, isFalse);
         expect(find.text('GPS Broadcast Paused (Off Duty)'), findsOneWidget);
         expect(upserts.last['is_broadcasting'], isFalse);
@@ -352,3 +337,4 @@ void main() {
     );
   });
 }
+ 

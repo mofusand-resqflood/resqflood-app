@@ -168,13 +168,8 @@ class LocationBroadcastService extends ChangeNotifier {
   ResponderMissionStatus get status => _status;
   bool get isOnDuty => _isOnDuty;
 
-  bool get hasValidTeam => _teamId != null && _teamId!.trim().isNotEmpty;
-
   bool get isBroadcasting =>
-      _isOnDuty &&
-      hasValidTeam &&
-      _status.isActiveMission &&
-      _periodicTimer != null;
+      _isOnDuty && _status.isActiveMission && _periodicTimer != null;
 
   TeamLocationPayload? get lastBroadcast => _lastBroadcast;
   String? get lastError => _lastError;
@@ -212,35 +207,11 @@ class LocationBroadcastService extends ChangeNotifier {
     String stationId = '',
     String? responderId,
   }) {
-    final normalizedTeamId = teamId.trim();
-
-    if (normalizedTeamId.isEmpty) {
-      throw ArgumentError.value(
-        teamId,
-        'teamId',
-        'A real team ID is required.',
-      );
-    }
-
     _revision++;
     _sessionGeneration = SessionWork.generation;
-    _teamId = normalizedTeamId;
+    _teamId = teamId.trim();
     _stationId = stationId.trim();
     _responderId = responderId ?? _resolveCurrentUserId();
-    _lastError = null;
-    _notify();
-  }
-
-  /// Clears team identity when the signed-in responder has no assignment.
-  ///
-  /// This prevents accidental writes using a fabricated team identifier.
-  void clearTeam() {
-    _revision++;
-    _stopTimer();
-    _teamId = null;
-    _stationId = '';
-    _lastBroadcast = null;
-    _lastError = null;
     _notify();
   }
 
@@ -253,6 +224,7 @@ class LocationBroadcastService extends ChangeNotifier {
       _ => 'Rescue progress updated.',
     };
 
+    // Injected writer is used by unit tests.
     if (_requestStatusWriter != null) {
       await _requestStatusWriter(requestId, status, note);
       return;
@@ -271,12 +243,8 @@ class LocationBroadcastService extends ChangeNotifier {
     String? stationId,
     String? responderId,
   }) async {
-    if (teamId != null) {
-      final normalizedTeamId = teamId.trim();
-
-      if (normalizedTeamId.isNotEmpty) {
-        _teamId = normalizedTeamId;
-      }
+    if (teamId != null && teamId.trim().isNotEmpty) {
+      _teamId = teamId.trim();
     }
 
     if (stationId != null) {
@@ -322,7 +290,7 @@ class LocationBroadcastService extends ChangeNotifier {
       return null;
     }
 
-    final broadcast = _isOnDuty && hasValidTeam && _status.isActiveMission;
+    final broadcast = _isOnDuty && _status.isActiveMission;
 
     if (broadcast) {
       _startTimerIfNeeded();
@@ -330,9 +298,7 @@ class LocationBroadcastService extends ChangeNotifier {
       _stopTimer();
     }
 
-    final payload = hasValidTeam
-        ? await _sendLocationSnapshot(isBroadcastingFlag: broadcast)
-        : null;
+    final payload = await _sendLocationSnapshot(isBroadcastingFlag: broadcast);
 
     if (_status == ResponderMissionStatus.completed) {
       _requestId = null;
@@ -346,34 +312,15 @@ class LocationBroadcastService extends ChangeNotifier {
     return payload;
   }
 
-  /// Updates local GPS broadcasting state.
-  ///
-  /// Persistent duty status must be saved through DutyStatusService.
-  /// This method deliberately does not write to team_locations when the
-  /// responder has no configured team.
   Future<TeamLocationPayload?> setOnDuty(bool onDuty) async {
-    if (_disposed) return null;
-
     _isOnDuty = onDuty;
 
-    if (onDuty && _status == ResponderMissionStatus.offDuty) {
-      _status = ResponderMissionStatus.idle;
-    } else if (!onDuty) {
-      _status = ResponderMissionStatus.offDuty;
-    }
-
-    final broadcast = onDuty && hasValidTeam && _status.isActiveMission;
+    final broadcast = onDuty && _status.isActiveMission;
 
     if (broadcast) {
       _startTimerIfNeeded();
     } else {
       _stopTimer();
-    }
-
-    if (!hasValidTeam) {
-      _lastError = null;
-      _notify();
-      return null;
     }
 
     if (!onDuty || broadcast) {
@@ -411,17 +358,12 @@ class LocationBroadcastService extends ChangeNotifier {
   }
 
   void _startTimerIfNeeded() {
-    if (_disposed ||
-        !hasValidTeam ||
-        !_isOnDuty ||
-        !_status.isActiveMission ||
-        _periodicTimer?.isActive == true) {
+    if (_disposed || _periodicTimer?.isActive == true) {
       return;
     }
 
     _periodicTimer = Timer.periodic(_broadcastInterval, (_) {
       if (!_isOnDuty ||
-          !hasValidTeam ||
           !_status.isActiveMission ||
           !SessionWork.allows(
             _sessionGeneration,
@@ -439,7 +381,7 @@ class LocationBroadcastService extends ChangeNotifier {
   Future<TeamLocationPayload?> _sendLocationSnapshot({
     required bool isBroadcastingFlag,
   }) async {
-    if (_disposed || !hasValidTeam) return null;
+    if (_disposed) return null;
     if (_isSending) return _lastBroadcast;
 
     final generation = _sessionGeneration;
@@ -458,8 +400,7 @@ class LocationBroadcastService extends ChangeNotifier {
     }
 
     if (team == null || responder == null) {
-      _lastError = 'Missing configured team or responder identity.';
-      _notify();
+      _lastError = 'Missing responder team identity for GPS broadcast.';
       return null;
     }
 
@@ -571,13 +512,13 @@ class LocationBroadcastService extends ChangeNotifier {
   }
 
   String? _resolveTeamId() {
-    final id = _teamId?.trim();
-
-    if (id == null || id.isEmpty) {
-      return null;
+    if (_teamId?.isNotEmpty == true) {
+      return _teamId;
     }
 
-    return id;
+    final id = _resolveResponderId();
+
+    return id == null ? null : 'TEAM-$id';
   }
 
   @override

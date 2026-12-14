@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resqflood_app/core/app_routes.dart';
 import 'package:resqflood_app/core/auth_gate.dart';
@@ -6,6 +6,7 @@ import 'package:resqflood_app/features/auth/role_selection_screen.dart';
 import 'package:resqflood_app/features/responder/responder_shell.dart';
 import 'package:resqflood_app/features/shelter/auth/manager_pending_approval_screen.dart';
 import 'package:resqflood_app/features/shelter/shelter_shell.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 Session makeSession() => Session(
@@ -35,281 +36,323 @@ Map<String, dynamic> account(
 };
 
 void main() {
-  // Pump the auth gate without waiting for every animation in the shell.
-  Future<void> pumpAuthGate(WidgetTester tester) async {
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-  }
+  // The responder Requests tab reads cached cases from SharedPreferences.
+  // Without a mock store that read never finishes and pumpAndSettle times out.
+  setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('RQF-408 approved active manager reaches the shelter shell', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: AuthGate(
-          sessionOverride: makeSession(),
-          profileLoader: (_) async => account('shelter_manager'),
-        ),
-      ),
-    );
-
-    await pumpAuthGate(tester);
-
-    expect(find.byType(ShelterShell), findsOneWidget);
-    expect(find.byType(ResponderShell), findsNothing);
-  });
-
-  testWidgets('RQF-357 active responder reaches the responder shell', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: AuthGate(
-          sessionOverride: makeSession(),
-          profileLoader: (_) async => account('first_responder'),
-        ),
-      ),
-    );
-
-    await pumpAuthGate(tester);
-
-    expect(find.byType(ResponderShell), findsOneWidget);
-    expect(find.byType(ShelterShell), findsNothing);
-  });
-
-  for (final role in ['first_responder', 'shelter_manager']) {
-    for (final active in <bool?>[false, null]) {
-      testWidgets('$role is blocked when activation is $active', (
-        tester,
-      ) async {
-        await tester.pumpWidget(
-          MaterialApp(
-            home: AuthGate(
-              sessionOverride: makeSession(),
-              profileLoader: (_) async => account(role, active: active),
-            ),
-          ),
-        );
-
-        await pumpAuthGate(tester);
-
-        expect(find.byType(ResponderShell), findsNothing);
-        expect(find.byType(ShelterShell), findsNothing);
-        expect(
-          find.textContaining('inactive or its activation'),
-          findsOneWidget,
-        );
-      });
-    }
-
-    testWidgets('$role can sign out and sign in again', (tester) async {
-      final sessions = ValueNotifier<Session?>(makeSession());
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: AuthGate(
-            sessionListenable: sessions,
-            profileLoader: (_) async => account(role),
-            onSignOutOverride: () async {
-              sessions.value = null;
-            },
-          ),
-        ),
-      );
-
-      await pumpAuthGate(tester);
-
-      final shellType = role == 'first_responder'
-          ? ResponderShell
-          : ShelterShell;
-
-      expect(find.byType(shellType), findsOneWidget);
-
-      await tester.tap(
-        find.byKey(
-          Key(
-            role == 'first_responder'
-                ? 'responder_logout_button'
-                : 'shelter_logout_button',
-          ),
-        ),
-      );
-
-      await pumpAuthGate(tester);
-
-      if (role == 'first_responder') {
-        expect(find.text('Sign out?'), findsOneWidget);
-
-        await tester.tap(find.widgetWithText(FilledButton, 'Sign Out'));
-
-        await pumpAuthGate(tester);
-      }
-
-      expect(find.byType(RoleSelectionScreen), findsOneWidget);
-      expect(find.byType(shellType), findsNothing);
-
-      sessions.value = makeSession();
-      await pumpAuthGate(tester);
-
-      expect(find.byType(shellType), findsOneWidget);
-
-      await tester.pumpWidget(const SizedBox.shrink());
-      sessions.dispose();
-    });
-  }
-
-  for (final status in ['pending', 'rejected']) {
-    testWidgets('manager $status cannot enter the shell', (tester) async {
+  testWidgets(
+    'RQF-408 approved active manager reaches the shelter shell',
+    (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: AuthGate(
             sessionOverride: makeSession(),
             profileLoader: (_) async =>
-                account('shelter_manager', status: status),
+                account('shelter_manager'),
           ),
         ),
       );
 
-      await pumpAuthGate(tester);
+      await tester.pumpAndSettle();
 
-      expect(find.byType(ManagerPendingApprovalScreen), findsOneWidget);
-      expect(find.byType(ShelterShell), findsNothing);
-    });
-  }
+      expect(find.byType(ShelterShell), findsOneWidget);
+      expect(find.byType(ResponderShell), findsNothing);
+    },
+  );
 
-  testWidgets('approval without tenant IDs is not enough', (tester) async {
-    final profile = account('shelter_manager')..remove('shelter_id');
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: AuthGate(
-          sessionOverride: makeSession(),
-          profileLoader: (_) async => profile,
-        ),
-      ),
-    );
-
-    await pumpAuthGate(tester);
-
-    expect(find.byType(ShelterShell), findsNothing);
-    expect(find.byType(ManagerPendingApprovalScreen), findsOneWidget);
-  });
-
-  for (final requiredRole in ['first_responder', 'shelter_manager']) {
-    testWidgets('other roles cannot mount a $requiredRole protected child', (
-      tester,
-    ) async {
+  testWidgets(
+    'RQF-357 active responder reaches the responder shell',
+    (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: AuthGate(
             sessionOverride: makeSession(),
-            requiredRole: requiredRole,
-            profileLoader: (_) async => account('resident'),
-            child: const Text('protected child'),
+            profileLoader: (_) async =>
+                account('first_responder'),
           ),
         ),
       );
 
-      await pumpAuthGate(tester);
+      await tester.pumpAndSettle();
 
-      expect(find.text('protected child'), findsNothing);
-      expect(
-        find.textContaining('not available to your account role'),
-        findsOneWidget,
+      expect(find.byType(ResponderShell), findsOneWidget);
+      expect(find.byType(ShelterShell), findsNothing);
+    },
+  );
+
+  for (final role in ['first_responder', 'shelter_manager']) {
+    for (final active in <bool?>[false, null]) {
+      testWidgets(
+        '$role is blocked when activation is $active',
+        (tester) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: AuthGate(
+                sessionOverride: makeSession(),
+                profileLoader: (_) async =>
+                    account(role, active: active),
+              ),
+            ),
+          );
+
+          await tester.pumpAndSettle();
+
+          expect(find.byType(ResponderShell), findsNothing);
+          expect(find.byType(ShelterShell), findsNothing);
+          expect(
+            find.textContaining('inactive or its activation'),
+            findsOneWidget,
+          );
+        },
       );
-    });
-  }
-
-  testWidgets('an initial restored session is validated again on a new gate', (
-    tester,
-  ) async {
-    final sessions = ValueNotifier<Session?>(makeSession());
-    var loads = 0;
-
-    Future<ProfileData?> load(String _) async {
-      loads++;
-      return account('first_responder');
     }
 
-    Widget app() => MaterialApp(
-      home: AuthGate(sessionListenable: sessions, profileLoader: load),
+    testWidgets(
+      '$role can sign out and sign in again',
+      (tester) async {
+        final sessions = ValueNotifier<Session?>(makeSession());
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AuthGate(
+              sessionListenable: sessions,
+              profileLoader: (_) async => account(role),
+              onSignOutOverride: () async {
+                sessions.value = null;
+              },
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        final shellType = role == 'first_responder'
+            ? ResponderShell
+            : ShelterShell;
+
+        expect(find.byType(shellType), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(
+            Key(
+              role == 'first_responder'
+                  ? 'responder_logout_button'
+                  : 'shelter_logout_button',
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        expect(find.byType(RoleSelectionScreen), findsOneWidget);
+        expect(find.byType(shellType), findsNothing);
+
+        sessions.value = makeSession();
+        await tester.pumpAndSettle();
+
+        expect(find.byType(shellType), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        sessions.dispose();
+      },
     );
+  }
 
-    await tester.pumpWidget(app());
-    await pumpAuthGate(tester);
+  for (final status in ['pending', 'rejected']) {
+    testWidgets(
+      'manager $status cannot enter the shell',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AuthGate(
+              sessionOverride: makeSession(),
+              profileLoader: (_) async => account(
+                'shelter_manager',
+                status: status,
+              ),
+            ),
+          ),
+        );
 
-    expect(find.byType(ResponderShell), findsOneWidget);
+        await tester.pumpAndSettle();
 
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpWidget(app());
-    await pumpAuthGate(tester);
+        expect(
+          find.byType(ManagerPendingApprovalScreen),
+          findsOneWidget,
+        );
+        expect(find.byType(ShelterShell), findsNothing);
+      },
+    );
+  }
 
-    expect(loads, 2);
-    expect(find.byType(ResponderShell), findsOneWidget);
+  testWidgets(
+    'approval without tenant IDs is not enough',
+    (tester) async {
+      final profile = account('shelter_manager')
+        ..remove('shelter_id');
 
-    await tester.pumpWidget(const SizedBox.shrink());
-    sessions.dispose();
-  });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthGate(
+            sessionOverride: makeSession(),
+            profileLoader: (_) async => profile,
+          ),
+        ),
+      );
 
-  testWidgets('resuming rechecks a manager who has been deactivated', (
-    tester,
-  ) async {
-    var active = true;
+      await tester.pumpAndSettle();
 
-    await tester.pumpWidget(
-      MaterialApp(
+      expect(find.byType(ShelterShell), findsNothing);
+      expect(
+        find.byType(ManagerPendingApprovalScreen),
+        findsOneWidget,
+      );
+    },
+  );
+
+  for (final requiredRole in [
+    'first_responder',
+    'shelter_manager',
+  ]) {
+    testWidgets(
+      'other roles cannot mount a $requiredRole protected child',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AuthGate(
+              sessionOverride: makeSession(),
+              requiredRole: requiredRole,
+              profileLoader: (_) async => account('resident'),
+              child: const Text('protected child'),
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        expect(find.text('protected child'), findsNothing);
+        expect(
+          find.textContaining(
+            'not available to your account role',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+  }
+
+  testWidgets(
+    'an initial restored session is validated again on a new gate',
+    (tester) async {
+      final sessions = ValueNotifier<Session?>(makeSession());
+      var loads = 0;
+
+      Future<ProfileData?> load(String _) async {
+        loads++;
+        return account('first_responder');
+      }
+
+      Widget app() => MaterialApp(
         home: AuthGate(
-          sessionOverride: makeSession(),
-          profileLoader: (_) async =>
-              account('shelter_manager', active: active),
+          sessionListenable: sessions,
+          profileLoader: load,
         ),
-      ),
-    );
+      );
 
-    await pumpAuthGate(tester);
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
 
-    expect(find.byType(ShelterShell), findsOneWidget);
+      expect(find.byType(ResponderShell), findsOneWidget);
 
-    active = false;
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(app());
+      await tester.pumpAndSettle();
 
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      expect(loads, 2);
+      expect(find.byType(ResponderShell), findsOneWidget);
 
-    await pumpAuthGate(tester);
+      await tester.pumpWidget(const SizedBox.shrink());
+      sessions.dispose();
+    },
+  );
 
-    expect(find.byType(ShelterShell), findsNothing);
-    expect(find.textContaining('inactive or its activation'), findsOneWidget);
-  });
+  testWidgets(
+    'resuming rechecks a manager who has been deactivated',
+    (tester) async {
+      var active = true;
 
-  testWidgets('named operational routes are guarded', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) {
-            for (final route in [
-              AppRoutes.responder,
-              AppRoutes.responderRequests,
-              AppRoutes.shelter,
-              AppRoutes.shelterStock,
-            ]) {
-              final guarded = AppRoutes.routes[route]!(context);
-
-              expect(guarded, isA<AuthGate>());
-              expect(
-                (guarded as AuthGate).requiredRole,
-                route.startsWith('/responder')
-                    ? 'first_responder'
-                    : 'shelter_manager',
-              );
-            }
-
-            return const SizedBox.shrink();
-          },
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthGate(
+            sessionOverride: makeSession(),
+            profileLoader: (_) async => account(
+              'shelter_manager',
+              active: active,
+            ),
+          ),
         ),
-      ),
-    );
-  });
+      );
+
+      await tester.pumpAndSettle();
+      expect(find.byType(ShelterShell), findsOneWidget);
+
+      active = false;
+
+      // Go to the background and back in the order Flutter allows
+      // (resumed > inactive > hidden > paused, then back again).
+      // Jumping straight from paused to resumed fails an assert in
+      // AppLifecycleListener.
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ShelterShell), findsNothing);
+      expect(
+        find.textContaining('inactive or its activation'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'named operational routes are guarded',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) {
+              for (final route in [
+                AppRoutes.responder,
+                AppRoutes.responderRequests,
+                AppRoutes.shelter,
+                AppRoutes.shelterStock,
+              ]) {
+                final guarded =
+                    AppRoutes.routes[route]!(context);
+
+                expect(guarded, isA<AuthGate>());
+                expect(
+                  (guarded as AuthGate).requiredRole,
+                  route.startsWith('/responder')
+                      ? 'first_responder'
+                      : 'shelter_manager',
+                );
+              }
+
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+    },
+  );
 }

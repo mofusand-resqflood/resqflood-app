@@ -1,76 +1,82 @@
+// ResQFlood | First Responder | Teams: Teams and resources tab
+//
+// RQF-360: shows the responder's saved duty status and team.
 import 'package:flutter/material.dart';
-
+ 
 import '../../../services/duty_status_service.dart';
-
+ 
 class TeamsScreen extends StatefulWidget {
   const TeamsScreen({super.key, this.dutyStatusService});
-
+ 
   final DutyStatusService? dutyStatusService;
-
+ 
   @override
   State<TeamsScreen> createState() => _TeamsScreenState();
 }
-
+ 
 class _TeamsScreenState extends State<TeamsScreen> {
   late final DutyStatusService _dutyService =
       widget.dutyStatusService ?? DutyStatusService();
-
+ 
   bool _loading = true;
   bool? _onDuty;
   String? _error;
-
+  MyTeamInfo? _team;
+ 
   @override
   void initState() {
     super.initState();
-    _loadDutyStatus();
+    _load();
   }
-
-  Future<void> _loadDutyStatus() async {
-    if (mounted) {
+ 
+  Future<void> _load() async {
+    if (mounted && !_loading) {
       setState(() {
         _loading = true;
         _error = null;
       });
     }
-
+ 
+    bool? duty;
+    String? error;
+    MyTeamInfo? team;
+ 
     try {
-      final status = await _dutyService.getMyDutyStatus();
-
-      if (!mounted) return;
-
-      setState(() {
-        _onDuty = status;
-        _loading = false;
-        _error = null;
-      });
+      duty = await _dutyService.getMyDutyStatus();
     } catch (_) {
-      if (!mounted) return;
-
-      setState(() {
-        _onDuty = null;
-        _loading = false;
-        _error = 'Unable to load your saved duty status.';
-      });
+      error = 'Unable to load your saved duty status.';
     }
+ 
+    try {
+      team = await _dutyService.getMyTeam();
+    } catch (_) {
+      // The team card shows "not assigned" when it cannot be loaded.
+    }
+ 
+    if (!mounted) return;
+    setState(() {
+      _onDuty = duty;
+      _error = error;
+      _team = team;
+      _loading = false;
+    });
   }
-
+ 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-
+    final textTheme = Theme.of(context).textTheme;
+ 
     return RefreshIndicator(
-      onRefresh: _loadDutyStatus,
+      onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Text(
-            'Team Overview',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
+          Text('Team Overview', style: textTheme.headlineSmall),
           const SizedBox(height: 8),
           Text(
-            'Your responder availability and team information.',
-            style: Theme.of(context).textTheme.bodyMedium,
+            'Your responder availability and team.',
+            style: textTheme.bodyMedium,
           ),
           const SizedBox(height: 24),
           Card(
@@ -83,14 +89,11 @@ class _TeamsScreenState extends State<TeamsScreen> {
                     children: [
                       const Icon(Icons.badge_outlined),
                       const SizedBox(width: 10),
-                      Text(
-                        'My Duty Status',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
+                      Text('My Duty Status', style: textTheme.titleMedium),
                       const Spacer(),
                       IconButton(
-                        tooltip: 'Refresh duty status',
-                        onPressed: _loading ? null : _loadDutyStatus,
+                        tooltip: 'Refresh',
+                        onPressed: _loading ? null : _load,
                         icon: const Icon(Icons.refresh),
                       ),
                     ],
@@ -110,7 +113,7 @@ class _TeamsScreenState extends State<TeamsScreen> {
                         Text(_error!, style: TextStyle(color: colors.error)),
                         const SizedBox(height: 8),
                         OutlinedButton.icon(
-                          onPressed: _loadDutyStatus,
+                          onPressed: _load,
                           icon: const Icon(Icons.refresh),
                           label: const Text('Retry'),
                         ),
@@ -129,19 +132,22 @@ class _TeamsScreenState extends State<TeamsScreen> {
                           size: 32,
                         ),
                         const SizedBox(width: 12),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _onDuty == true ? 'On Duty' : 'Off Duty',
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                            Text(
-                              _onDuty == true
-                                  ? 'Available for responder assignments'
-                                  : 'Currently unavailable for assignments',
-                            ),
-                          ],
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _onDuty == true ? 'On Duty' : 'Off Duty',
+                                key: const Key('teams_duty_text'),
+                                style: textTheme.titleLarge,
+                              ),
+                              Text(
+                                _onDuty == true
+                                    ? 'Available for assignments'
+                                    : 'Not available for assignments',
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -160,46 +166,22 @@ class _TeamsScreenState extends State<TeamsScreen> {
                     children: [
                       const Icon(Icons.groups_outlined),
                       const SizedBox(width: 10),
-                      Text(
-                        'Team Membership',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
+                      Text('My Team', style: textTheme.titleMedium),
                     ],
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Your team assignment is not available yet. '
-                    'A responder-to-team membership record must be '
-                    'configured before team details can be displayed.',
+                  Text(
+                    _loading
+                        ? 'Loading...'
+                        : _team == null
+                            ? 'You are not assigned to a team yet.'
+                            : _team!.teamName,
+                    key: const Key('teams_team_text'),
                   ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.info_outline),
-                      const SizedBox(width: 10),
-                      Text(
-                        'Availability Information',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Your duty status is saved to your responder account. '
-                    'Team dispatch and AI recommendation rules must use '
-                    'this saved status before availability can be enforced '
-                    'across team recommendations.',
-                  ),
+                  if (!_loading &&
+                      _team != null &&
+                      _team!.stationName.isNotEmpty)
+                    Text(_team!.stationName),
                 ],
               ),
             ),
@@ -209,3 +191,4 @@ class _TeamsScreenState extends State<TeamsScreen> {
     );
   }
 }
+ 

@@ -16,8 +16,8 @@ import 'shell/global_header.dart';
 import 'shell/panic_button.dart';
 import 'shell/profile_sheet.dart';
 import 'requests/requests_screen.dart';
-import 'home/command_center_screen.dart';
 import 'teams/teams_screen.dart';
+import 'home/command_center_screen.dart';
 import 'home/widgets/mini_operational_map.dart';
 import 'maps/tactical_map_screen.dart';
 
@@ -28,6 +28,7 @@ class ResponderShell extends StatefulWidget {
     this.homePage,
     this.requestsPage,
     this.mapsPage,
+    this.teamsPage,
     this.liveAlertsFeed,
     this.panicButton,
     this.networkIndicator,
@@ -39,6 +40,7 @@ class ResponderShell extends StatefulWidget {
   final Widget? homePage;
   final Widget? requestsPage;
   final Widget? mapsPage;
+  final Widget? teamsPage;
   final Widget? liveAlertsFeed;
   final Widget? panicButton;
   final Widget? networkIndicator;
@@ -49,15 +51,6 @@ class ResponderShell extends StatefulWidget {
 
 class _ResponderShellState extends State<ResponderShell> {
   int _selectedIndex = 0;
-  bool _signingOut = false;
-
-  static const _tabTitles = [
-    'Priority Queue',
-    'Responder Command',
-    'Active Missions',
-    'Teams',
-    'Reports',
-  ];
 
   void _openProfileSheet(BuildContext context) {
     final user = Supabase.instance.client.auth.currentUser;
@@ -78,32 +71,6 @@ class _ResponderShellState extends State<ResponderShell> {
   }
 
   Future<void> _logout(BuildContext context) async {
-    if (_signingOut) return;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Sign out?'),
-        content: const Text(
-          'Are you sure you want to sign out of your responder account?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Sign Out'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true || !context.mounted) return;
-
-    setState(() => _signingOut = true);
-
     try {
       await (widget.onSignOut?.call() ?? SessionService.instance.signOut());
     } catch (_) {
@@ -114,32 +81,16 @@ class _ResponderShellState extends State<ResponderShell> {
           ),
         );
       }
-    } finally {
-      if (mounted) {
-        setState(() => _signingOut = false);
-      }
     }
   }
 
-  // Keep all five responder destinations mounted.
-  List<Widget> get _pages => [
-        const RequestsScreen(),
-        const CommandCenterScreen(),
-        const Center(child: Text('Active Missions')),
-        const TeamsScreen(),
-        const Center(child: Text('Reports')),
-      ];
   // All five responder destinations stay mounted in the IndexedStack.
   late final List<Widget> _pages = [
     widget.homePage ??
         const CommandCenterScreen(showAppBar: false, showMiniMap: false),
     widget.requestsPage ?? const RequestsScreen(),
     widget.mapsPage ?? const TacticalMapScreen(),
-    const _ResponderPlaceholderScreen(
-      title: 'Teams',
-      subtitle: 'Team information and coordination will appear here.',
-      icon: Icons.groups_outlined,
-    ),
+    widget.teamsPage ?? const TeamsScreen(),
     const _ResponderPlaceholderScreen(
       title: 'Reports',
       subtitle: 'Responder reports and activity summaries will appear here.',
@@ -189,7 +140,7 @@ class _ResponderShellState extends State<ResponderShell> {
             key: const Key('responder_logout_button'),
             tooltip: 'Sign Out',
             icon: const Icon(Icons.logout),
-            onPressed: _signingOut ? null : () => _logout(context),
+            onPressed: () => _logout(context),
           ),
         ],
       ),
