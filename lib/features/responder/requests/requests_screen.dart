@@ -123,6 +123,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
             builder: (context) => AssignTeamSheet(
               caseId: rescueCase.id,
               caseRef: rescueCase.caseRef,
+              rescueCase: rescueCase,
             ),
           );
         },

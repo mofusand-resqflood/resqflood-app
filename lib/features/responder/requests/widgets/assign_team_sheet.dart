@@ -1,13 +1,21 @@
-// ResQFlood | First Responder | Requests: Confirm or override assignment
+﻿// ResQFlood | First Responder | Requests: Confirm or override assignment
 import 'package:flutter/material.dart';
+import '../../../../models/rescue_case.dart';
 import '../../../../models/team.dart';
 import '../../../../services/case_service.dart';
+import 'team_suggestion_card.dart';
 
 class AssignTeamSheet extends StatefulWidget {
   final String caseId;
   final String caseRef;
+  final RescueCase? rescueCase;
 
-  const AssignTeamSheet({super.key, required this.caseId, required this.caseRef});
+  const AssignTeamSheet({
+    super.key,
+    required this.caseId,
+    required this.caseRef,
+    this.rescueCase,
+  });
 
   @override
   State<AssignTeamSheet> createState() => _AssignTeamSheetState();
@@ -55,7 +63,7 @@ class _AssignTeamSheetState extends State<AssignTeamSheet> {
       await _service.assignTeam(caseId: widget.caseId, teamId: team.id);
 
       if (mounted) {
-        Navigator.pop(context, true); // Close sheet and return success
+        Navigator.pop(context, true);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('${team.name} assigned to ${widget.caseRef}'),
@@ -73,11 +81,24 @@ class _AssignTeamSheetState extends State<AssignTeamSheet> {
     }
   }
 
+  RescueCase get _effectiveCase =>
+      widget.rescueCase ??
+      RescueCase(
+        id: widget.caseId,
+        caseRef: widget.caseRef,
+        title: widget.caseRef,
+        priority: 'P2',
+        status: 'pending',
+        isDuplicate: false,
+        isOfflineSync: false,
+        createdAt: DateTime.now(),
+      );
+
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(16),
-      height: 400,
+      height: MediaQuery.of(context).size.height * 0.72,
       decoration: const BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -89,7 +110,20 @@ class _AssignTeamSheetState extends State<AssignTeamSheet> {
             'Assign Team to ${widget.caseRef}',
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          TeamSuggestionCard(
+            rescueCase: _effectiveCase,
+            availableTeams: _teams,
+            onAcceptTeam: _isAssigning
+                ? null
+                : (teamId) {
+                    final match = _teams.where((t) => t.id == teamId).firstOrNull;
+                    if (match != null) {
+                      _assign(match);
+                    }
+                  },
+          ),
+          const SizedBox(height: 12),
 
           if (_errorMessage != null)
             Container(
@@ -102,6 +136,12 @@ class _AssignTeamSheetState extends State<AssignTeamSheet> {
               ),
               child: Text(_errorMessage!, style: const TextStyle(color: Colors.red)),
             ),
+
+          const Text(
+            'Available Teams',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.black54),
+          ),
+          const SizedBox(height: 6),
 
           if (_isLoading)
             const Expanded(child: Center(child: CircularProgressIndicator()))
@@ -120,11 +160,15 @@ class _AssignTeamSheetState extends State<AssignTeamSheet> {
                       title: Text(team.name),
                       subtitle: Text('Zone: ${team.zoneName}'),
                       trailing: _isAssigning
-                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
                           : FilledButton(
-                        onPressed: _isAssigning ? null : () => _assign(team),
-                        child: const Text('Assign'),
-                      ),
+                              onPressed: _isAssigning ? null : () => _assign(team),
+                              child: const Text('Assign'),
+                            ),
                     ),
                   );
                 },
