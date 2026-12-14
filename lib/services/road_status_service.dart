@@ -1,7 +1,49 @@
-// ResQFlood | First Responder | Maps
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../models/blocked_road.dart';
+import 'offline_queue_service.dart';
 
-/// Scaffold only: Verify and report roads.
-///
-/// TODO: Implement this type in its assigned feature story.
-/// This abstract placeholder has no fields, persistence, or working API.
-abstract class RoadStatusService {}
+class RoadStatusService {
+  // 1. Verify a resident report
+  Future<void> verifyRoad(String roadId) async {
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null) throw Exception('User not logged in.');
+
+    await Supabase.instance.client.from('blocked_roads').update({
+      'status': 'verified',
+      'verified_by': userId,
+      'verified_at': DateTime.now().toIso8601String(),
+    }).eq('id', roadId);
+  }
+
+  // 2. Report a new road (with offline fallback)
+  Future<void> reportRoad({
+    required String roadName,
+    required String note,
+    required double lat,
+    required double lng,
+    String? photoUrl,
+  }) async {
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null) throw Exception('User not logged in.');
+
+    final payload = {
+      'reporter_id': userId,
+      'road_name': roadName,
+      'note': note,
+      'status': 'pending',
+      'latitude': lat,
+      'longitude': lng,
+      'photo_url': photoUrl,
+    };
+
+    try {
+      // Try online first
+      await Supabase.instance.client.from('blocked_roads').insert(payload);
+    } catch (e) {
+      // If it fails, save to offline queue
+      print("Saving road report to offline queue: $e");
+      await OfflineQueueService.instance.queueRoadReport(payload);
+      rethrow;
+    }
+  }
+}
