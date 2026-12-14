@@ -34,12 +34,18 @@ class _CounterPageState extends State<_CounterPage> {
   }
 }
 
-Widget _buildShell({Widget? homePage, Widget? requestsPage, Widget? mapsPage}) {
+Widget _buildShell({
+  Widget? homePage,
+  Widget? requestsPage,
+  Widget? mapsPage,
+  Widget? teamsPage,
+}) {
   return MaterialApp(
     home: ResponderShell(
       homePage: homePage ?? const Text('Test Home Page'),
       requestsPage: requestsPage ?? const Text('Test Requests Page'),
       mapsPage: mapsPage ?? const Text('Test Maps Page'),
+      teamsPage: teamsPage ?? const Text('Test Teams Page'),
       liveAlertsFeed: const SizedBox.shrink(),
       panicButton: const SizedBox.shrink(),
       networkIndicator: const SizedBox.shrink(),
@@ -81,10 +87,7 @@ void main() {
 
       await tester.tap(_navigationLabel('Teams'));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Team information and coordination will appear here.'),
-        findsOneWidget,
-      );
+      expect(find.text('Test Teams Page'), findsOneWidget);
 
       await tester.tap(_navigationLabel('Reports'));
       await tester.pumpAndSettle();
