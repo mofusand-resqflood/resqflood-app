@@ -1,6 +1,6 @@
 ﻿// ResQFlood | First Responder | Requests: Headcount, tags, depth, description (RQF-371)
 import 'package:flutter/material.dart';
-
+ 
 class IncidentInfoSection extends StatelessWidget {
   const IncidentInfoSection({
     super.key,
@@ -11,14 +11,14 @@ class IncidentInfoSection extends StatelessWidget {
     this.waterDepthCategory,
     this.description = '',
   });
-
+ 
   final int headcount;
   final List<String> vulnerableTags;
   final double? aiDepthMinMeters;
   final double? aiDepthMaxMeters;
   final String? waterDepthCategory;
   final String description;
-
+ 
   static const List<String> knownVulnerableCategories = [
     'Elderly',
     'Child',
@@ -26,7 +26,7 @@ class IncidentInfoSection extends StatelessWidget {
     'Pregnant',
     'Pets',
   ];
-
+ 
   String get formattedDepthRange {
     final min = aiDepthMinMeters;
     final max = aiDepthMaxMeters;
@@ -45,7 +45,7 @@ class IncidentInfoSection extends StatelessWidget {
     }
     return 'Not estimated';
   }
-
+ 
   static String _formatMeters(double value) {
     if (value == value.roundToDouble()) {
       return value.toStringAsFixed(1);
@@ -53,7 +53,7 @@ class IncidentInfoSection extends StatelessWidget {
     final fixed = value.toStringAsFixed(2);
     return fixed.endsWith('0') ? value.toStringAsFixed(1) : fixed;
   }
-
+ 
   List<String> get normalizedTags {
     final seen = <String>{};
     final result = <String>[];
@@ -65,7 +65,7 @@ class IncidentInfoSection extends StatelessWidget {
     }
     return result;
   }
-
+ 
   static String _normalizeTag(String raw) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) return '';
@@ -87,13 +87,13 @@ class IncidentInfoSection extends StatelessWidget {
         return trimmed[0].toUpperCase() + trimmed.substring(1);
     }
   }
-
+ 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tags = normalizedTags;
     final cleanDescription = description.trim();
-
+ 
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -202,7 +202,7 @@ class IncidentInfoSection extends StatelessWidget {
     );
   }
 }
-
+ 
 class _MetricTile extends StatelessWidget {
   const _MetricTile({
     required this.icon,
@@ -210,12 +210,12 @@ class _MetricTile extends StatelessWidget {
     required this.value,
     required this.accentColor,
   });
-
+ 
   final IconData icon;
   final String label;
   final String value;
   final Color accentColor;
-
+ 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -258,12 +258,12 @@ class _MetricTile extends StatelessWidget {
     );
   }
 }
-
+ 
 class _VulnerableTagChip extends StatelessWidget {
   const _VulnerableTagChip({required this.tag});
-
+ 
   final String tag;
-
+ 
   @override
   Widget build(BuildContext context) {
     final config = _styleForTag(tag);
@@ -291,7 +291,7 @@ class _VulnerableTagChip extends StatelessWidget {
       ),
     );
   }
-
+ 
   static ({IconData icon, Color color}) _styleForTag(String tag) {
     switch (tag.toLowerCase()) {
       case 'elderly':
@@ -309,3 +309,4 @@ class _VulnerableTagChip extends StatelessWidget {
     }
   }
 }
+ 

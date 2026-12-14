@@ -3,30 +3,30 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-
+ 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
+ 
 typedef IncidentPhotoLoader = Future<Uint8List> Function(String storagePath);
-
+ 
 /// In-memory + temporary-disk cache for Supabase Storage incident evidence photos.
 class IncidentPhotoCache {
   IncidentPhotoCache._();
-
+ 
   static final IncidentPhotoCache instance = IncidentPhotoCache._();
-
+ 
   final Map<String, Uint8List> _memoryCache = <String, Uint8List>{};
-
+ 
   @visibleForTesting
   void clearMemory() => _memoryCache.clear();
-
+ 
   @visibleForTesting
   void putMemory(String key, Uint8List bytes) => _memoryCache[key] = bytes;
-
+ 
   Uint8List? getFromMemory(String key) => _memoryCache[key];
-
+ 
   Future<Uint8List?> getFromDisk(String key) async {
     try {
       final file = await _cacheFileFor(key);
@@ -42,7 +42,7 @@ class IncidentPhotoCache {
     }
     return null;
   }
-
+ 
   Future<void> save(String key, Uint8List bytes) async {
     if (bytes.isEmpty) return;
     _memoryCache[key] = bytes;
@@ -55,10 +55,10 @@ class IncidentPhotoCache {
       // Ignore disk cache write errors in restricted/test environments.
     }
   }
-
+ 
   /// Optional override for disk directory (set in tests to avoid platform channels).
   Future<Directory?> Function()? diskDirectoryProvider;
-
+ 
   Future<File?> _cacheFileFor(String key) async {
     final provider = diskDirectoryProvider;
     final Directory? dir;
@@ -75,7 +75,7 @@ class IncidentPhotoCache {
     return File('${dir.path}/incident_evidence_cache/$safeName.bin');
   }
 }
-
+ 
 class VisualEvidenceGallery extends StatelessWidget {
   const VisualEvidenceGallery({
     super.key,
@@ -85,13 +85,13 @@ class VisualEvidenceGallery extends StatelessWidget {
     this.loadTimeout = const Duration(seconds: 20),
     this.cache,
   });
-
+ 
   final List<String> photoPaths;
   final String bucketName;
   final IncidentPhotoLoader? photoLoader;
   final Duration loadTimeout;
   final IncidentPhotoCache? cache;
-
+ 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -99,7 +99,7 @@ class VisualEvidenceGallery extends StatelessWidget {
         .map((p) => p.trim())
         .where((p) => p.isNotEmpty)
         .toList();
-
+ 
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -172,7 +172,7 @@ class VisualEvidenceGallery extends StatelessWidget {
       ),
     );
   }
-
+ 
   void _openFullScreen(
     BuildContext context, {
     required List<String> paths,
@@ -181,7 +181,7 @@ class VisualEvidenceGallery extends StatelessWidget {
   }) {
     final activeCache = cache ?? IncidentPhotoCache.instance;
     activeCache.putMemory('$bucketName:${paths[initialIndex]}', initialBytes);
-
+ 
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
@@ -197,12 +197,12 @@ class VisualEvidenceGallery extends StatelessWidget {
     );
   }
 }
-
+ 
 class _EmptyEvidenceState extends StatelessWidget {
   const _EmptyEvidenceState({required this.theme});
-
+ 
   final ThemeData theme;
-
+ 
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -236,7 +236,7 @@ class _EmptyEvidenceState extends StatelessWidget {
     );
   }
 }
-
+ 
 class _EvidenceThumbnailTile extends StatefulWidget {
   const _EvidenceThumbnailTile({
     required this.storagePath,
@@ -246,33 +246,33 @@ class _EvidenceThumbnailTile extends StatefulWidget {
     required this.cache,
     required this.onTapLoaded,
   });
-
+ 
   final String storagePath;
   final String bucketName;
   final IncidentPhotoLoader? photoLoader;
   final Duration loadTimeout;
   final IncidentPhotoCache cache;
   final ValueChanged<Uint8List> onTapLoaded;
-
+ 
   @override
   State<_EvidenceThumbnailTile> createState() => _EvidenceThumbnailTileState();
 }
-
+ 
 class _EvidenceThumbnailTileState extends State<_EvidenceThumbnailTile> {
   Uint8List? _bytes;
   bool _isLoading = true;
   bool _isSlowNetwork = false;
   String? _errorMessage;
   Timer? _slowTimer;
-
+ 
   String get _cacheKey => '${widget.bucketName}:${widget.storagePath}';
-
+ 
   @override
   void initState() {
     super.initState();
     _loadPhoto();
   }
-
+ 
   @override
   void didUpdateWidget(covariant _EvidenceThumbnailTile oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -281,16 +281,16 @@ class _EvidenceThumbnailTileState extends State<_EvidenceThumbnailTile> {
       _loadPhoto();
     }
   }
-
+ 
   @override
   void dispose() {
     _slowTimer?.cancel();
     super.dispose();
   }
-
+ 
   Future<void> _loadPhoto() async {
     _slowTimer?.cancel();
-
+ 
     final memHit = widget.cache.getFromMemory(_cacheKey);
     if (memHit != null) {
       setState(() {
@@ -301,14 +301,14 @@ class _EvidenceThumbnailTileState extends State<_EvidenceThumbnailTile> {
       });
       return;
     }
-
+ 
     setState(() {
       _bytes = null;
       _isLoading = true;
       _isSlowNetwork = false;
       _errorMessage = null;
     });
-
+ 
     final diskHit = await widget.cache.getFromDisk(_cacheKey);
     if (!mounted) return;
     if (diskHit != null) {
@@ -319,20 +319,20 @@ class _EvidenceThumbnailTileState extends State<_EvidenceThumbnailTile> {
       });
       return;
     }
-
+ 
     _slowTimer = Timer(const Duration(seconds: 2), () {
       if (mounted && _isLoading) {
         setState(() => _isSlowNetwork = true);
       }
     });
-
+ 
     try {
       final fetched = await _fetchBytesFromStorage(
         storagePath: widget.storagePath,
         bucketName: widget.bucketName,
         customLoader: widget.photoLoader,
       ).timeout(widget.loadTimeout);
-
+ 
       await widget.cache.save(_cacheKey, fetched);
       _slowTimer?.cancel();
       if (!mounted) return;
@@ -360,11 +360,11 @@ class _EvidenceThumbnailTileState extends State<_EvidenceThumbnailTile> {
       });
     }
   }
-
+ 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-
+ 
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
       child: Container(
@@ -377,7 +377,7 @@ class _EvidenceThumbnailTileState extends State<_EvidenceThumbnailTile> {
       ),
     );
   }
-
+ 
   Widget _buildBody(ThemeData theme) {
     if (_bytes != null) {
       return InkWell(
@@ -422,7 +422,7 @@ class _EvidenceThumbnailTileState extends State<_EvidenceThumbnailTile> {
         ),
       );
     }
-
+ 
     if (_isLoading) {
       return Center(
         child: Padding(
@@ -450,7 +450,7 @@ class _EvidenceThumbnailTileState extends State<_EvidenceThumbnailTile> {
         ),
       );
     }
-
+ 
     return InkWell(
       onTap: _loadPhoto,
       child: Center(
@@ -480,7 +480,7 @@ class _EvidenceThumbnailTileState extends State<_EvidenceThumbnailTile> {
     );
   }
 }
-
+ 
 Future<Uint8List> _fetchBytesFromStorage({
   required String storagePath,
   required String bucketName,
@@ -489,7 +489,7 @@ Future<Uint8List> _fetchBytesFromStorage({
   if (customLoader != null) {
     return customLoader(storagePath);
   }
-
+ 
   if (storagePath.startsWith('http://') || storagePath.startsWith('https://')) {
     final response = await http.get(Uri.parse(storagePath));
     if (response.statusCode >= 200 && response.statusCode < 300) {
@@ -497,7 +497,7 @@ Future<Uint8List> _fetchBytesFromStorage({
     }
     throw HttpException('HTTP ${response.statusCode}');
   }
-
+ 
   final client = Supabase.instance.client;
   final bucket = client.storage.from(bucketName);
   try {
@@ -511,7 +511,7 @@ Future<Uint8List> _fetchBytesFromStorage({
   }
   return bucket.download(storagePath);
 }
-
+ 
 class FullScreenEvidenceViewer extends StatefulWidget {
   const FullScreenEvidenceViewer({
     super.key,
@@ -522,40 +522,40 @@ class FullScreenEvidenceViewer extends StatefulWidget {
     this.loadTimeout = const Duration(seconds: 20),
     this.cache,
   });
-
+ 
   final List<String> photoPaths;
   final int initialIndex;
   final String bucketName;
   final IncidentPhotoLoader? photoLoader;
   final Duration loadTimeout;
   final IncidentPhotoCache? cache;
-
+ 
   @override
   State<FullScreenEvidenceViewer> createState() =>
       _FullScreenEvidenceViewerState();
 }
-
+ 
 class _FullScreenEvidenceViewerState extends State<FullScreenEvidenceViewer> {
   late final PageController _pageController;
   late int _currentIndex;
-
+ 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
     _pageController = PageController(initialPage: widget.initialIndex);
   }
-
+ 
   @override
   void dispose() {
     _pageController.dispose();
     super.dispose();
   }
-
+ 
   @override
   Widget build(BuildContext context) {
     final total = widget.photoPaths.length;
-
+ 
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -591,7 +591,7 @@ class _FullScreenEvidenceViewerState extends State<FullScreenEvidenceViewer> {
     );
   }
 }
-
+ 
 class _ZoomableFullScreenPage extends StatefulWidget {
   const _ZoomableFullScreenPage({
     required this.storagePath,
@@ -600,39 +600,39 @@ class _ZoomableFullScreenPage extends StatefulWidget {
     required this.loadTimeout,
     required this.cache,
   });
-
+ 
   final String storagePath;
   final String bucketName;
   final IncidentPhotoLoader? photoLoader;
   final Duration loadTimeout;
   final IncidentPhotoCache cache;
-
+ 
   @override
   State<_ZoomableFullScreenPage> createState() =>
       _ZoomableFullScreenPageState();
 }
-
+ 
 class _ZoomableFullScreenPageState extends State<_ZoomableFullScreenPage> {
   final TransformationController _transformController =
       TransformationController();
   Uint8List? _bytes;
   bool _isLoading = true;
   String? _error;
-
+ 
   String get _cacheKey => '${widget.bucketName}:${widget.storagePath}';
-
+ 
   @override
   void initState() {
     super.initState();
     _load();
   }
-
+ 
   @override
   void dispose() {
     _transformController.dispose();
     super.dispose();
   }
-
+ 
   Future<void> _load() async {
     final memHit = widget.cache.getFromMemory(_cacheKey);
     if (memHit != null) {
@@ -642,12 +642,12 @@ class _ZoomableFullScreenPageState extends State<_ZoomableFullScreenPage> {
       });
       return;
     }
-
+ 
     setState(() {
       _isLoading = true;
       _error = null;
     });
-
+ 
     try {
       final diskHit = await widget.cache.getFromDisk(_cacheKey);
       final bytes = diskHit ??
@@ -656,7 +656,7 @@ class _ZoomableFullScreenPageState extends State<_ZoomableFullScreenPage> {
             bucketName: widget.bucketName,
             customLoader: widget.photoLoader,
           ).timeout(widget.loadTimeout);
-
+ 
       await widget.cache.save(_cacheKey, bytes);
       if (!mounted) return;
       setState(() {
@@ -671,7 +671,7 @@ class _ZoomableFullScreenPageState extends State<_ZoomableFullScreenPage> {
       });
     }
   }
-
+ 
   void _toggleDoubleTapZoom() {
     final currentScale = _transformController.value.getMaxScaleOnAxis();
     if (currentScale > 1.2) {
@@ -680,7 +680,7 @@ class _ZoomableFullScreenPageState extends State<_ZoomableFullScreenPage> {
       _transformController.value = Matrix4.diagonal3Values(2.5, 2.5, 1.0);
     }
   }
-
+ 
   @override
   Widget build(BuildContext context) {
     if (_bytes != null) {
@@ -699,13 +699,13 @@ class _ZoomableFullScreenPageState extends State<_ZoomableFullScreenPage> {
         ),
       );
     }
-
+ 
     if (_isLoading) {
       return const Center(
         child: CircularProgressIndicator(color: Colors.white),
       );
     }
-
+ 
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -725,5 +725,4 @@ class _ZoomableFullScreenPageState extends State<_ZoomableFullScreenPage> {
     );
   }
 }
-
-
+ 
