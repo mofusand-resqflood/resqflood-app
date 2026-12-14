@@ -195,7 +195,9 @@ class _ResponderShellState extends State<ResponderShell> {
       ),
       body: Column(
         children: [
-          widget.liveAlertsFeed ?? const LiveAlertsFeed(),
+          // RQF-366: tapping a resident update opens the Requests tab.
+          widget.liveAlertsFeed ??
+              LiveAlertsFeed(onOpenCase: (_) => _selectTab(1)),
           Expanded(
             child: IndexedStack(index: _selectedIndex, children: _pages),
           ),
