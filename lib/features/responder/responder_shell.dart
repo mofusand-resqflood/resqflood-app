@@ -5,10 +5,10 @@
 //
 // The global header (RQF-359) and live alerts feed stay visible while
 // navigating. IndexedStack keeps each tab mounted so its state is retained.
- 
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
- 
+
 import '../../services/session_service.dart';
 import 'auth/biometric_unlock_screen.dart';
 import 'home/widgets/live_alerts_feed.dart';
@@ -19,7 +19,7 @@ import 'requests/requests_screen.dart';
 import 'home/command_center_screen.dart';
 import 'home/widgets/mini_operational_map.dart';
 import 'maps/tactical_map_screen.dart';
- 
+
 class ResponderShell extends StatefulWidget {
   const ResponderShell({
     super.key,
@@ -31,9 +31,9 @@ class ResponderShell extends StatefulWidget {
     this.panicButton,
     this.networkIndicator,
   });
- 
+
   final Future<void> Function()? onSignOut;
- 
+
   // Optional widget overrides, used by isolated widget tests.
   final Widget? homePage;
   final Widget? requestsPage;
@@ -41,19 +41,19 @@ class ResponderShell extends StatefulWidget {
   final Widget? liveAlertsFeed;
   final Widget? panicButton;
   final Widget? networkIndicator;
- 
+
   @override
   State<ResponderShell> createState() => _ResponderShellState();
 }
- 
+
 class _ResponderShellState extends State<ResponderShell> {
   int _selectedIndex = 0;
- 
+
   void _openProfileSheet(BuildContext context) {
     final user = Supabase.instance.client.auth.currentUser;
     final meta = user?.appMetadata ?? const <String, dynamic>{};
     final userMeta = user?.userMetadata ?? const <String, dynamic>{};
- 
+
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -66,7 +66,7 @@ class _ResponderShellState extends State<ResponderShell> {
       ),
     );
   }
- 
+
   Future<void> _logout(BuildContext context) async {
     try {
       await (widget.onSignOut?.call() ?? SessionService.instance.signOut());
@@ -80,7 +80,7 @@ class _ResponderShellState extends State<ResponderShell> {
       }
     }
   }
- 
+
   // All five responder destinations stay mounted in the IndexedStack.
   late final List<Widget> _pages = [
     widget.homePage ??
@@ -98,7 +98,7 @@ class _ResponderShellState extends State<ResponderShell> {
       icon: Icons.bar_chart_outlined,
     ),
   ];
- 
+
   static const List<String> _tabTitles = [
     'Home',
     'Requests',
@@ -106,18 +106,18 @@ class _ResponderShellState extends State<ResponderShell> {
     'Teams',
     'Reports',
   ];
- 
+
   void _selectTab(int index) {
     if (index < 0 || index >= _pages.length) return;
     setState(() {
       _selectedIndex = index;
     });
   }
- 
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
- 
+
     return Scaffold(
       key: const Key('responder_shell'),
       appBar: GlobalHeader(
@@ -191,22 +191,22 @@ class _ResponderShellState extends State<ResponderShell> {
     );
   }
 }
- 
+
 class _ResponderPlaceholderScreen extends StatelessWidget {
   const _ResponderPlaceholderScreen({
     required this.title,
     required this.subtitle,
     required this.icon,
   });
- 
+
   final String title;
   final String subtitle;
   final IconData icon;
- 
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
- 
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -232,10 +232,10 @@ class _ResponderPlaceholderScreen extends StatelessWidget {
     );
   }
 }
- 
+
 class _ResponderMapsScreen extends StatelessWidget {
   const _ResponderMapsScreen();
- 
+
   @override
   Widget build(BuildContext context) {
     return ListView(
