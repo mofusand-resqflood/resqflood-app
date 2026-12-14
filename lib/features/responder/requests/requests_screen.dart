@@ -3,6 +3,7 @@ import '../../../models/rescue_case.dart';
 import '../../../services/case_service.dart';
 import 'widgets/priority_filter_bar.dart';
 import 'widgets/assign_team_sheet.dart';
+import 'case_details_screen.dart';
 
 class RequestsScreen extends StatefulWidget {
   const RequestsScreen({super.key});
@@ -112,16 +113,10 @@ class _RequestsScreenState extends State<RequestsScreen> {
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: () {
-          if (rescueCase.assignedTeamId != null) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Case is already assigned.')));
-            return;
-          }
-          showModalBottomSheet(
-            context: context,
-            isScrollControlled: true,
-            builder: (context) => AssignTeamSheet(
-              caseId: rescueCase.id,
-              caseRef: rescueCase.caseRef,
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => CaseDetailsScreen(caseId: rescueCase.id),
             ),
           );
         },
