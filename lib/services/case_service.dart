@@ -8,8 +8,16 @@ class CaseService {
   static const _cacheKey = 'cached_rescue_cases';
 
   // --- RQF-368: Stream and Cache Cases ---
+  // Returns an error stream (not a crash) when Supabase is not started,
+  // for example in widget tests. RequestsScreen then shows cached cases.
   Stream<List<RescueCase>> getCases() {
-    return Supabase.instance.client
+    final SupabaseClient client;
+    try {
+      client = Supabase.instance.client;
+    } catch (_) {
+      return Stream.error(StateError('Supabase is not initialised.'));
+    }
+    return client
         .from('cases')
         .stream(primaryKey: ['id'])
         .order('created_at', ascending: false)

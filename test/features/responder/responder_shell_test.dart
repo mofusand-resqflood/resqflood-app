@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resqflood_app/features/responder/responder_shell.dart';
+import 'package:resqflood_app/features/responder/shell/global_header.dart';
 
 class _CounterPage extends StatefulWidget {
   const _CounterPage({required this.title});
@@ -40,6 +41,7 @@ Widget _buildShell({Widget? requestsPage, Widget? mapsPage}) {
       mapsPage: mapsPage ?? const Text('Test Maps Page'),
       liveAlertsFeed: const SizedBox.shrink(),
       panicButton: const SizedBox.shrink(),
+      networkIndicator: const SizedBox.shrink(),
     ),
   );
 }
@@ -138,9 +140,12 @@ void main() {
         await tester.tap(_navigationLabel(tab));
         await tester.pumpAndSettle();
 
-        expect(find.byType(AppBar), findsOneWidget);
+        expect(find.byType(GlobalHeader), findsOneWidget);
         expect(
-          find.descendant(of: find.byType(AppBar), matching: find.text(tab)),
+          find.descendant(
+            of: find.byType(GlobalHeader),
+            matching: find.text(tab),
+          ),
           findsOneWidget,
         );
 

@@ -1,10 +1,9 @@
 // ResQFlood | First Responder | Responder Shell
 //
-// RQF-358: five persistent tabs:
-// Home, Requests, Maps, Teams and Reports.
+// RQF-358: five persistent tabs: Home, Requests, Maps, Teams and Reports.
 //
-// The global header and live alerts feed remain visible while navigating.
-// IndexedStack keeps each tab mounted so its state is retained.
+// The global header (RQF-359) and live alerts feed stay visible while
+// navigating. IndexedStack keeps each tab mounted so its state is retained.
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -12,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../services/session_service.dart';
 import 'auth/biometric_unlock_screen.dart';
 import 'home/widgets/live_alerts_feed.dart';
+import 'shell/global_header.dart';
 import 'shell/panic_button.dart';
 import 'shell/profile_sheet.dart';
 import 'requests/requests_screen.dart';
@@ -25,15 +25,17 @@ class ResponderShell extends StatefulWidget {
     this.mapsPage,
     this.liveAlertsFeed,
     this.panicButton,
+    this.networkIndicator,
   });
 
   final Future<void> Function()? onSignOut;
 
-  // Optional widget overrides for isolated widget tests.
+  // Optional widget overrides, used by isolated widget tests.
   final Widget? requestsPage;
   final Widget? mapsPage;
   final Widget? liveAlertsFeed;
   final Widget? panicButton;
+  final Widget? networkIndicator;
 
   @override
   State<ResponderShell> createState() => _ResponderShellState();
@@ -41,34 +43,6 @@ class ResponderShell extends StatefulWidget {
 
 class _ResponderShellState extends State<ResponderShell> {
   int _selectedIndex = 0;
-
-  late final List<Widget> _pages = [
-    const _ResponderPlaceholderScreen(
-      title: 'Home',
-      subtitle: 'Welcome to the Responder Home dashboard.',
-      icon: Icons.home_outlined,
-    ),
-    widget.requestsPage ?? const RequestsScreen(),
-    widget.mapsPage ?? const CommandCenterScreen(showAppBar: false),
-    const _ResponderPlaceholderScreen(
-      title: 'Teams',
-      subtitle: 'Team information and coordination will appear here.',
-      icon: Icons.groups_outlined,
-    ),
-    const _ResponderPlaceholderScreen(
-      title: 'Reports',
-      subtitle: 'Responder reports and activity summaries will appear here.',
-      icon: Icons.bar_chart_outlined,
-    ),
-  ];
-
-  static const List<String> _tabTitles = [
-    'Home',
-    'Requests',
-    'Maps',
-    'Teams',
-    'Reports',
-  ];
 
   void _openProfileSheet(BuildContext context) {
     final user = Supabase.instance.client.auth.currentUser;
@@ -102,9 +76,37 @@ class _ResponderShellState extends State<ResponderShell> {
     }
   }
 
+  // All five responder destinations stay mounted in the IndexedStack.
+  late final List<Widget> _pages = [
+    const _ResponderPlaceholderScreen(
+      title: 'Home',
+      subtitle: 'Welcome to the Responder Home dashboard.',
+      icon: Icons.home_outlined,
+    ),
+    widget.requestsPage ?? const RequestsScreen(),
+    widget.mapsPage ?? const CommandCenterScreen(showAppBar: false),
+    const _ResponderPlaceholderScreen(
+      title: 'Teams',
+      subtitle: 'Team information and coordination will appear here.',
+      icon: Icons.groups_outlined,
+    ),
+    const _ResponderPlaceholderScreen(
+      title: 'Reports',
+      subtitle: 'Responder reports and activity summaries will appear here.',
+      icon: Icons.bar_chart_outlined,
+    ),
+  ];
+
+  static const List<String> _tabTitles = [
+    'Home',
+    'Requests',
+    'Maps',
+    'Teams',
+    'Reports',
+  ];
+
   void _selectTab(int index) {
     if (index < 0 || index >= _pages.length) return;
-
     setState(() {
       _selectedIndex = index;
     });
@@ -116,10 +118,12 @@ class _ResponderShellState extends State<ResponderShell> {
 
     return Scaffold(
       key: const Key('responder_shell'),
-      appBar: AppBar(
-        title: Text(_tabTitles[_selectedIndex]),
-        actions: [
-          widget.panicButton ?? const PanicButton(),
+      appBar: GlobalHeader(
+        title: _tabTitles[_selectedIndex],
+        panicButton: widget.panicButton ?? const PanicButton(),
+        networkIndicator: widget.networkIndicator,
+        onProfilePressed: () => _openProfileSheet(context),
+        additionalActions: [
           IconButton(
             tooltip: 'Lock screen',
             icon: const Icon(Icons.lock_outline),
@@ -130,11 +134,6 @@ class _ResponderShellState extends State<ResponderShell> {
                 ),
               );
             },
-          ),
-          IconButton(
-            tooltip: 'Responder Profile',
-            icon: const Icon(Icons.account_circle_outlined),
-            onPressed: () => _openProfileSheet(context),
           ),
           IconButton(
             key: const Key('responder_logout_button'),
