@@ -301,7 +301,7 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
               const SizedBox(height: 20),
 
               // Safety guidance for the resident.
-              const SafetyGuidanceCard(),
+              SafetyGuidanceCard(request: request),
 
               const SizedBox(height: 16),
 
