@@ -11,6 +11,10 @@ const DUPLICATE_RADIUS_M = 75;
 const DUPLICATE_WINDOW_MS = 3 * 60 * 60 * 1000;
 const MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 
+// An overloaded model can hang. Give each model this long, then try the
+// next one and finally the rule-based reason.
+const MODEL_TIMEOUT_MS = 10000;
+
 export interface DispatchCaseInput {
   id: string;
   case_ref?: string;
@@ -285,6 +289,7 @@ Do not invent facts; use only the metrics below:
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: { temperature: 0.2, maxOutputTokens: 90 },
           }),
+          signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
         },
       );
       if (!res.ok) continue;
@@ -434,13 +439,37 @@ export async function handleRequest(request: Request): Promise<Response> {
         ? mappedCases.find((c) => c.id === requestedId)
         : undefined) ?? mappedCases[0];
 
-    const { data: availableTeams, error: teamErr } = await supabase
-      .from("teams")
-      .select("id, name, station_id, zone_name, status")
-      .eq("status", "available");
+    // RQF-360: only teams with at least one On Duty member can be recommended.
+    const { data: dutyTeams, error: dutyErr } = await supabase.rpc(
+      "get_available_duty_teams",
+    );
 
-    if (teamErr) {
-      return jsonResponse({ error: teamErr.message }, 500);
+    if (dutyErr) {
+      return jsonResponse({ error: dutyErr.message }, 500);
+    }
+
+    const dutyTeamIds = ((dutyTeams ?? []) as { id: string }[]).map((t) => t.id);
+
+    let availableTeams: {
+      id: string;
+      name: string;
+      station_id: string | null;
+      zone_name: string | null;
+      status: string;
+    }[] = [];
+
+    if (dutyTeamIds.length > 0) {
+      const { data: teamRows, error: teamErr } = await supabase
+        .from("teams")
+        .select("id, name, station_id, zone_name, status")
+        .in("id", dutyTeamIds)
+        .eq("status", "available");
+
+      if (teamErr) {
+        return jsonResponse({ error: teamErr.message }, 500);
+      }
+
+      availableTeams = teamRows ?? [];
     }
 
     const { data: locations } = await supabase
@@ -467,7 +496,7 @@ export async function handleRequest(request: Request): Promise<Response> {
       workloadByTeam.set(tid, (workloadByTeam.get(tid) ?? 0) + 1);
     }
 
-    const teamInputs: DispatchTeamInput[] = (availableTeams ?? []).map((t) => {
+    const teamInputs: DispatchTeamInput[] = availableTeams.map((t) => {
       const loc = latestLocByTeam.get(t.id);
       return {
         id: t.id,
@@ -497,3 +526,4 @@ export async function handleRequest(request: Request): Promise<Response> {
 if (import.meta.main) {
   Deno.serve(handleRequest);
 }
+ 

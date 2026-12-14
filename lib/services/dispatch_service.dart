@@ -422,14 +422,18 @@ class DispatchService {
     }
 
     final client = Supabase.instance.client;
-    final response = await client.functions.invoke(
-      'recommend_dispatch',
-      body: {
-        'target_case': targetCase.toJson(),
-        'teams': teams.map((t) => t.toJson()).toList(),
-        'all_cases': allCases.map((c) => c.toJson()).toList(),
-      },
-    );
+    // A slow AI call must not freeze the card: after 20 seconds the caller
+    // falls back to the rule-based recommendation.
+    final response = await client.functions
+        .invoke(
+          'recommend_dispatch',
+          body: {
+            'target_case': targetCase.toJson(),
+            'teams': teams.map((t) => t.toJson()).toList(),
+            'all_cases': allCases.map((c) => c.toJson()).toList(),
+          },
+        )
+        .timeout(const Duration(seconds: 20));
 
     if (response.status != 200 || response.data is! JsonMap) {
       return null;
@@ -529,10 +533,20 @@ class DispatchService {
       );
     }).toList();
 
-    final teamRows = await client
-        .from('teams')
-        .select('id, name, station_id, zone_name, status')
-        .eq('status', 'available');
+    // RQF-360: only teams with at least one On Duty member can be recommended.
+    final dutyRows = await client.rpc('get_available_duty_teams');
+    final dutyTeamIds = (dutyRows as List<dynamic>)
+        .map((raw) => (raw as JsonMap)['id'] as String?)
+        .whereType<String>()
+        .toList();
+
+    final List<dynamic> teamRows = dutyTeamIds.isEmpty
+        ? <dynamic>[]
+        : await client
+            .from('teams')
+            .select('id, name, station_id, zone_name, status')
+            .inFilter('id', dutyTeamIds)
+            .eq('status', 'available');
 
     final latestLoc = <String, ({double lat, double lon})>{};
     try {
@@ -568,7 +582,7 @@ class DispatchService {
       }
     }
 
-    final teams = (teamRows as List<dynamic>).map((raw) {
+    final teams = teamRows.map((raw) {
       final row = raw as JsonMap;
       final id = row['id'] as String? ?? '';
       final loc = latestLoc[id];
