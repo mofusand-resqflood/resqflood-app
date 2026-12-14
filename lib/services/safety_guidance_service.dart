@@ -48,8 +48,8 @@ enum GuidanceWaterDepth {
 
   bool get isHighWater =>
       this == GuidanceWaterDepth.waist ||
-          this == GuidanceWaterDepth.chest ||
-          this == GuidanceWaterDepth.roof;
+      this == GuidanceWaterDepth.chest ||
+      this == GuidanceWaterDepth.roof;
 
   static GuidanceWaterDepth? tryParse(String? raw) {
     if (raw == null || raw.trim().isEmpty) return null;
@@ -202,13 +202,27 @@ class SafetyGuidanceService {
       detected.add(VictimType.medical);
     }
 
+    // RQF-309: categories chosen in the SOS form are the most reliable source.
+    for (final category in request.victimCategories) {
+      switch (category.trim().toLowerCase()) {
+        case 'elderly':
+          detected.add(VictimType.elderly);
+        case 'child':
+          detected.add(VictimType.child);
+        case 'pets':
+          detected.add(VictimType.pet);
+        case 'pregnant':
+        case 'disabled':
+          detected.add(VictimType.medical);
+      }
+    }
+
     final text = '${request.emergencyType} ${request.description}'
         .toLowerCase();
 
     if (_matchesAny(text, const [
       'elderly',
       'senior',
-      'old',
       'grandma',
       'grandpa',
       'wheelchair',
@@ -275,6 +289,9 @@ class SafetyGuidanceService {
 
   GuidanceWaterDepth? detectWaterDepth(SosRequest? request) {
     if (request == null) return null;
+    // RQF-312: the depth chosen in the SOS form is stored in waterDepth.
+    final fromForm = GuidanceWaterDepth.tryParse(request.waterDepth);
+    if (fromForm != null) return fromForm;
     final combined = '${request.emergencyType} ${request.description}';
     return GuidanceWaterDepth.tryParse(combined);
   }
@@ -293,19 +310,15 @@ class SafetyGuidanceService {
               id: 'depth_roof_signal',
               category: 'depth',
               isUrgent: true,
-              textEn:
-              'Stay on the highest sturdy roof/attic point and wave a bright cloth or flashlight for responders.',
-              textMs:
-              'Kekal di bahagian bumbung atau loteng yang paling tinggi dan kukuh serta lambaikan kain cerah atau lampu suluh untuk pasukan penyelamat.',
+              textEn: 'Stay on the highest sturdy roof/attic point and wave a bright cloth or flashlight for responders.',
+              textMs: 'Kekal di bahagian bumbung atau loteng yang paling tinggi dan kukuh serta lambaikan kain cerah atau lampu suluh untuk pasukan penyelamat.',
             ),
             SafetyChecklistItem(
               id: 'depth_roof_escape',
               category: 'depth',
               isUrgent: true,
-              textEn:
-              'Avoid trapped attic spaces without roof access; keep an exit route open if water rises further.',
-              textMs:
-              'Elakkan ruang loteng tertutup tanpa laluan ke bumbung; pastikan laluan keluar sentiasa terbuka jika air terus naik.',
+              textEn: 'Avoid trapped attic spaces without roof access; keep an exit route open if water rises further.',
+              textMs: 'Elakkan ruang loteng tertutup tanpa laluan ke bumbung; pastikan laluan keluar sentiasa terbuka jika air terus naik.',
             ),
           ]);
           break;
@@ -316,19 +329,15 @@ class SafetyGuidanceService {
               id: 'depth_high_move_up',
               category: 'depth',
               isUrgent: true,
-              textEn:
-              'Move immediately to an upper floor or elevated structure. Do not attempt to wade through deep or fast-moving water.',
-              textMs:
-              'Berpindah segera ke tingkat atas atau struktur yang tinggi. Jangan cuba meredah air banjir yang dalam atau berarus deras.',
+              textEn: 'Move immediately to an upper floor or elevated structure. Do not attempt to wade through deep or fast-moving water.',
+              textMs: 'Berpindah segera ke tingkat atas atau struktur yang tinggi. Jangan cuba meredah air banjir yang dalam atau berarus deras.',
             ),
             SafetyChecklistItem(
               id: 'depth_high_power',
               category: 'depth',
               isUrgent: true,
-              textEn:
-              'Switch off the main electrical breaker only if safe and dry to reach; never touch switches while standing in water.',
-              textMs:
-              'Tutup suis utama elektrik hanya jika selamat dan kering; jangan sentuh suis ketika berdiri di dalam air.',
+              textEn: 'Switch off the main electrical breaker only if safe and dry to reach; never touch switches while standing in water.',
+              textMs: 'Tutup suis utama elektrik hanya jika selamat dan kering; jangan sentuh suis ketika berdiri di dalam air.',
             ),
           ]);
           break;
@@ -338,10 +347,8 @@ class SafetyGuidanceService {
               id: 'depth_knee_hazards',
               category: 'depth',
               isUrgent: true,
-              textEn:
-              'Knee-deep water can hide open drains, sharp debris, and strong currents. Stay indoors on elevated surfaces.',
-              textMs:
-              'Air separas lutut boleh menyembunyikan longkang terbuka, serpihan tajam, dan arus deras. Kekal di dalam rumah di tempat tinggi.',
+              textEn: 'Knee-deep water can hide open drains, sharp debris, and strong currents. Stay indoors on elevated surfaces.',
+              textMs: 'Air separas lutut boleh menyembunyikan longkang terbuka, serpihan tajam, dan arus deras. Kekal di dalam rumah di tempat tinggi.',
             ),
           );
           break;
@@ -350,10 +357,8 @@ class SafetyGuidanceService {
             const SafetyChecklistItem(
               id: 'depth_ankle_prep',
               category: 'depth',
-              textEn:
-              'Move essential items, IC/documents, and chargers above floor level in case water continues rising.',
-              textMs:
-              'Alihkan barang penting, kad pengenalan/dokumen, dan pengecas ke tempat lebih tinggi sekiranya air terus naik.',
+              textEn: 'Move essential items, IC/documents, and chargers above floor level in case water continues rising.',
+              textMs: 'Alihkan barang penting, kad pengenalan/dokumen, dan pengecas ke tempat lebih tinggi sekiranya air terus naik.',
             ),
           );
           break;
@@ -366,18 +371,14 @@ class SafetyGuidanceService {
           id: 'victim_elderly_meds',
           category: 'elderly',
           isUrgent: true,
-          textEn:
-          'Keep elderly family members seated in a warm, dry, elevated area with daily medications, spectacles, and mobility aids within reach.',
-          textMs:
-          'Pastikan warga emas duduk di kawasan tinggi yang kering dan selesa bersama ubat harian, cermin mata, dan alat bantuan berjalan.',
+          textEn: 'Keep elderly family members seated in a warm, dry, elevated area with daily medications, spectacles, and mobility aids within reach.',
+          textMs: 'Pastikan warga emas duduk di kawasan tinggi yang kering dan selesa bersama ubat harian, cermin mata, dan alat bantuan berjalan.',
         ),
         SafetyChecklistItem(
           id: 'victim_elderly_id',
           category: 'elderly',
-          textEn:
-          'Place IC, medical card, and emergency contact details in a waterproof bag attached to the elderly person.',
-          textMs:
-          'Simpan kad pengenalan, kad perubatan, dan nombor kecemasan di dalam beg kalis air bersama warga emas.',
+          textEn: 'Place IC, medical card, and emergency contact details in a waterproof bag attached to the elderly person.',
+          textMs: 'Simpan kad pengenalan, kad perubatan, dan nombor kecemasan di dalam beg kalis air bersama warga emas.',
         ),
       ]);
     }
@@ -388,18 +389,14 @@ class SafetyGuidanceService {
           id: 'victim_child_supervision',
           category: 'child',
           isUrgent: true,
-          textEn:
-          'Keep children within arm reach at all times and away from windows, balconies, and floodwater.',
-          textMs:
-          'Sentiasa awasi kanak-kanak dalam jarak capaian tangan dan jauhkan mereka daripada tingkap, balkoni, serta air banjir.',
+          textEn: 'Keep children within arm reach at all times and away from windows, balconies, and floodwater.',
+          textMs: 'Sentiasa awasi kanak-kanak dalam jarak capaian tangan dan jauhkan mereka daripada tingkap, balkoni, serta air banjir.',
         ),
         SafetyChecklistItem(
           id: 'victim_child_essentials',
           category: 'child',
-          textEn:
-          'Pack clean drinking water, baby formula/snacks, dry clothes, and a comfort item in a grab-and-go bag.',
-          textMs:
-          'Sediakan air minuman bersih, susu/makanan ringan kanak-kanak, pakaian kering, dan barang kesayangan di dalam beg kecemasan.',
+          textEn: 'Pack clean drinking water, baby formula/snacks, dry clothes, and a comfort item in a grab-and-go bag.',
+          textMs: 'Sediakan air minuman bersih, susu/makanan ringan kanak-kanak, pakaian kering, dan barang kesayangan di dalam beg kecemasan.',
         ),
       ]);
     }
@@ -409,18 +406,14 @@ class SafetyGuidanceService {
         SafetyChecklistItem(
           id: 'victim_pet_carrier',
           category: 'pet',
-          textEn:
-          'Bring pets indoors to an elevated room; keep a carrier, leash, or harness ready so they do not bolt during rescue.',
-          textMs:
-          'Bawa haiwan peliharaan masuk ke bilik yang tinggi; sediakan sangkar mudah alih atau tali pengikat supaya tidak terlepas semasa penyelamatan.',
+          textEn: 'Bring pets indoors to an elevated room; keep a carrier, leash, or harness ready so they do not bolt during rescue.',
+          textMs: 'Bawa haiwan peliharaan masuk ke bilik yang tinggi; sediakan sangkar mudah alih atau tali pengikat supaya tidak terlepas semasa penyelamatan.',
         ),
         SafetyChecklistItem(
           id: 'victim_pet_water',
           category: 'pet',
-          textEn:
-          'Keep pets away from contaminated floodwater and prepare a small bag of pet food and clean water.',
-          textMs:
-          'Jauhkan haiwan peliharaan daripada air banjir yang tercemar dan sediakan sedikit makanan serta air bersih untuknya.',
+          textEn: 'Keep pets away from contaminated floodwater and prepare a small bag of pet food and clean water.',
+          textMs: 'Jauhkan haiwan peliharaan daripada air banjir yang tercemar dan sediakan sedikit makanan serta air bersih untuknya.',
         ),
       ]);
     }
@@ -431,10 +424,8 @@ class SafetyGuidanceService {
           id: 'victim_medical_kit',
           category: 'medical',
           isUrgent: true,
-          textEn:
-          'Keep critical medical supplies (inhalers, insulin, bandages, medical records) dry and ready to hand to paramedics.',
-          textMs:
-          'Simpan bekalan perubatan penting (inhaler, insulin, pembalut luka, rekod perubatan) dalam keadaan kering untuk diserahkan kepada pasukan perubatan.',
+          textEn: 'Keep critical medical supplies (inhalers, insulin, bandages, medical records) dry and ready to hand to paramedics.',
+          textMs: 'Simpan bekalan perubatan penting (inhaler, insulin, pembalut luka, rekod perubatan) dalam keadaan kering untuk diserahkan kepada pasukan perubatan.',
         ),
       ]);
     }
@@ -443,34 +434,26 @@ class SafetyGuidanceService {
       SafetyChecklistItem(
         id: 'core_phone_battery',
         category: 'general',
-        textEn:
-        'Keep your phone on low-power mode and line open for calls or updates from the rescue team.',
-        textMs:
-        'Aktifkan mod jimat bateri telefon dan pastikan talian sedia menerima panggilan atau maklumat daripada pasukan penyelamat.',
+        textEn: 'Keep your phone on low-power mode and line open for calls or updates from the rescue team.',
+        textMs: 'Aktifkan mod jimat bateri telefon dan pastikan talian sedia menerima panggilan atau maklumat daripada pasukan penyelamat.',
       ),
       SafetyChecklistItem(
         id: 'core_avoid_water',
         category: 'general',
-        textEn:
-        'Avoid walking, swimming, or driving through floodwater—just 15 cm of moving water can knock you down.',
-        textMs:
-        'Elakkan berjalan, berenang, atau memandu meredah air banjir—air bergerak sedalam 15 cm sudah cukup untuk menghanyutkan anda.',
+        textEn: 'Avoid walking, swimming, or driving through floodwater—just 15 cm of moving water can knock you down.',
+        textMs: 'Elakkan berjalan, berenang, atau memandu meredah air banjir—air bergerak sedalam 15 cm sudah cukup untuk menghanyutkan anda.',
       ),
       SafetyChecklistItem(
         id: 'core_electrical',
         category: 'general',
-        textEn:
-        'Stay away from fallen power lines, submerged sockets, and wet electrical appliances.',
-        textMs:
-        'Jauhi talian elektrik yang tumbang, soket yang tenggelam, dan peralatan elektrik yang basah.',
+        textEn: 'Stay away from fallen power lines, submerged sockets, and wet electrical appliances.',
+        textMs: 'Jauhi talian elektrik yang tumbang, soket yang tenggelam, dan peralatan elektrik yang basah.',
       ),
       SafetyChecklistItem(
         id: 'core_responders',
         category: 'general',
-        textEn:
-        'Keep household members together and follow instructions from official emergency responders (JPAM, BOMBA, PDRM).',
-        textMs:
-        'Pastikan ahli keluarga sentiasa berkumpul bersama dan patuhi arahan pasukan penyelamat rasmi (APM, BOMBA, PDRM).',
+        textEn: 'Keep household members together and follow instructions from official emergency responders (JPAM, BOMBA, PDRM).',
+        textMs: 'Pastikan ahli keluarga sentiasa berkumpul bersama dan patuhi arahan pasukan penyelamat rasmi (APM, BOMBA, PDRM).',
       ),
     ]);
 
@@ -519,14 +502,15 @@ class SafetyGuidanceService {
   }
 
   Future<SafetyGuidancePlan> updateSituation(
-      SafetyGuidancePlan current, {
-        Set<VictimType>? victimTypes,
-        GuidanceWaterDepth? waterDepth,
-        bool clearWaterDepth = false,
-      }) async {
+    SafetyGuidancePlan current, {
+    Set<VictimType>? victimTypes,
+    GuidanceWaterDepth? waterDepth,
+    bool clearWaterDepth = false,
+  }) async {
     final nextVictims = victimTypes ?? current.victimTypes;
-    final nextDepth =
-    clearWaterDepth ? null : (waterDepth ?? current.waterDepth);
+    final nextDepth = clearWaterDepth
+        ? null
+        : (waterDepth ?? current.waterDepth);
     final nextItems = buildChecklist(
       victimTypes: nextVictims,
       waterDepth: nextDepth,
@@ -546,9 +530,9 @@ class SafetyGuidanceService {
   }
 
   Future<SafetyGuidancePlan> toggleItem(
-      SafetyGuidancePlan current,
-      String itemId,
-      ) async {
+    SafetyGuidancePlan current,
+    String itemId,
+  ) async {
     final nextChecked = Set<String>.from(current.checkedIds);
     if (nextChecked.contains(itemId)) {
       nextChecked.remove(itemId);
@@ -561,9 +545,9 @@ class SafetyGuidanceService {
   }
 
   Future<SafetyGuidancePlan> setLanguage(
-      SafetyGuidancePlan current,
-      String languageCode,
-      ) async {
+    SafetyGuidancePlan current,
+    String languageCode,
+  ) async {
     final normalized = languageCode == 'ms' ? 'ms' : 'en';
     final updated = current.copyWith(languageCode: normalized);
     await savePlan(updated);
@@ -579,8 +563,11 @@ class SafetyGuidanceService {
   }
 
   bool _matchesAny(String text, List<String> keywords) {
+    // Whole words only, so 'cat' does not match 'location' and 'pet' does
+    // not match 'carpet'.
     for (final keyword in keywords) {
-      if (text.contains(keyword)) return true;
+      final pattern = RegExp('(^|[^a-z])${RegExp.escape(keyword)}(\$|[^a-z])');
+      if (pattern.hasMatch(text)) return true;
     }
     return false;
   }
