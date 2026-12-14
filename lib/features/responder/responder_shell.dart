@@ -18,6 +18,7 @@ import 'shell/profile_sheet.dart';
 import 'requests/requests_screen.dart';
 import 'home/command_center_screen.dart';
 import 'home/widgets/mini_operational_map.dart';
+import 'maps/tactical_map_screen.dart';
 
 class ResponderShell extends StatefulWidget {
   const ResponderShell({
@@ -85,7 +86,7 @@ class _ResponderShellState extends State<ResponderShell> {
     widget.homePage ??
         const CommandCenterScreen(showAppBar: false, showMiniMap: false),
     widget.requestsPage ?? const RequestsScreen(),
-    widget.mapsPage ?? const _ResponderMapsScreen(),
+    widget.mapsPage ?? const TacticalMapScreen(),
     const _ResponderPlaceholderScreen(
       title: 'Teams',
       subtitle: 'Team information and coordination will appear here.',
