@@ -211,3 +211,240 @@ class OfflineQueueService {
     await _itemsController.close();
   }
 }
+
+// -------------------------------------------------------------------------
+// RQF-385: First responder offline queue.
+//
+// Mission status updates and road reports reuse the resident queue above
+// (same LocalDatabase table on Android, same browser storage on Chrome),
+// so they are saved first, sent in the order they were made, and retried
+// by SyncService. Panic alerts keep their RQF-361 queue in
+// PanicAlertService, and SyncService flushes that queue too.
+// -------------------------------------------------------------------------
+
+/// Conflict rule: a mission status can only move forward.
+/// The values match MissionStep.requestStatus (RQF-362).
+class ResponderStatusRule {
+  const ResponderStatusRule._();
+
+  /// Statuses a responder may queue, in the only allowed order.
+  static const List<String> forwardStatuses = [
+    'on_the_way',
+    'on_scene',
+    'transporting',
+    'rescued',
+  ];
+
+  /// Statuses that close the case. Nothing can follow them.
+  static const Set<String> finalStatuses = {'rescued', 'closed', 'cancelled'};
+
+  /// Road status values accepted by `road_status.status`.
+  static const Set<String> roadStatuses = {'open', 'caution', 'blocked'};
+
+  /// Position of [status] in the mission order. Statuses before
+  /// "En Route" are 0. Unknown statuses return null.
+  static int? rank(String? status) {
+    switch (status) {
+      case 'pending':
+      case 'acknowledged':
+      case 'assigned':
+        return 0;
+      case 'on_the_way':
+        return 1;
+      case 'on_scene':
+        return 2;
+      case 'transporting':
+        return 3;
+      case 'rescued':
+        return 4;
+      case 'closed':
+      case 'cancelled':
+        return 5;
+      default:
+        return null;
+    }
+  }
+
+  /// True when moving from [current] to [target] is a forward move.
+  /// Same status, backward moves and moves after a final status are false.
+  static bool isForward(String? current, String target) {
+    if (!forwardStatuses.contains(target)) return false;
+    if (finalStatuses.contains(current)) return false;
+
+    final from = rank(current);
+    final to = rank(target);
+    if (from == null || to == null) return false;
+    return to > from;
+  }
+
+  /// The later of two statuses (by [rank]). Unknown values lose.
+  static String? later(String? a, String? b) {
+    final ra = rank(a);
+    final rb = rank(b);
+    if (ra == null) return rb == null ? null : b;
+    if (rb == null) return a;
+    return rb > ra ? b : a;
+  }
+}
+
+/// Added as an extension so existing fakes that implement
+/// [OfflineQueueService] (resident tests) keep compiling unchanged.
+extension ResponderOfflineQueue on OfflineQueueService {
+  static bool _isOpen(OfflineItem item) =>
+      item.status == OfflineItemStatus.pending ||
+      item.status == OfflineItemStatus.failed ||
+      item.status == OfflineItemStatus.syncing;
+
+  Future<OfflineItem> _queueAndRead({
+    required String requestType,
+    required Map<String, dynamic> payload,
+    DateTime? createdAt,
+  }) async {
+    final id = await addToQueue(
+      requestType: requestType,
+      payload: jsonEncode(payload),
+      createdAt: createdAt,
+    );
+
+    if (id <= 0) {
+      throw StateError('Offline item could not be added to the queue.');
+    }
+
+    final items = await getAllItems();
+    return items.firstWhere((item) => item.id == id);
+  }
+
+  /// Queues a mission status change for [requestId].
+  ///
+  /// Conflict rule at queue time: if this phone already queued the same or
+  /// a later status for the same case, nothing new is added and that
+  /// queued item is returned.
+  Future<OfflineItem> queueMissionStatus({
+    required String requestId,
+    required String toStatus,
+    String? note,
+    DateTime? tappedAt,
+  }) async {
+    final id = requestId.trim();
+    if (id.isEmpty) {
+      throw ArgumentError.value(requestId, 'requestId', 'is empty');
+    }
+    if (!ResponderStatusRule.forwardStatuses.contains(toStatus)) {
+      throw ArgumentError.value(toStatus, 'toStatus', 'is not a mission step');
+    }
+
+    final queued = await missionStatusItems(id);
+    for (final item in queued.reversed) {
+      final status = item.decodedPayload['to_status'] as String?;
+      if (!ResponderStatusRule.isForward(status, toStatus)) return item;
+    }
+
+    final time = (tappedAt ?? DateTime.now()).toUtc();
+
+    return _queueAndRead(
+      requestType: LocalDatabase.requestTypeMissionStatus,
+      createdAt: time,
+      payload: {
+        'version': 1,
+        'request_id': id,
+        'to_status': toStatus,
+        'tapped_at': time.toIso8601String(),
+        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      },
+    );
+  }
+
+  /// Queues a road report (open / caution / blocked) for `road_status`.
+  /// [stationId] is optional: when missing, SyncService reads the
+  /// responder's station from `members` before sending.
+  Future<OfflineItem> queueResponderRoadReport({
+    required String roadName,
+    required String status,
+    double? latitude,
+    double? longitude,
+    String? note,
+    String? stationId,
+    String? zone,
+    DateTime? reportedAt,
+  }) {
+    final road = roadName.trim();
+    if (road.isEmpty) {
+      throw ArgumentError.value(roadName, 'roadName', 'is empty');
+    }
+    if (!ResponderStatusRule.roadStatuses.contains(status)) {
+      throw ArgumentError.value(status, 'status', 'must be open/caution/blocked');
+    }
+
+    final hasLocation = latitude != null && longitude != null;
+    final time = (reportedAt ?? DateTime.now()).toUtc();
+
+    return _queueAndRead(
+      requestType: LocalDatabase.requestTypeResponderRoadReport,
+      createdAt: time,
+      payload: {
+        'version': 1,
+        'road_name': road,
+        'status': status,
+        if (hasLocation) 'latitude': latitude,
+        if (hasLocation) 'longitude': longitude,
+        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+        if (stationId != null && stationId.trim().isNotEmpty)
+          'station_id': stationId.trim(),
+        if (zone != null && zone.trim().isNotEmpty) 'zone': zone.trim(),
+        'reported_at': time.toIso8601String(),
+      },
+    );
+  }
+
+  /// Unsent mission status items for [requestId], oldest first.
+  Future<List<OfflineItem>> missionStatusItems(String requestId) async {
+    final items = await getAllItems();
+    return items
+        .where(
+          (item) =>
+              item.requestType == LocalDatabase.requestTypeMissionStatus &&
+              _isOpen(item) &&
+              item.decodedPayload['request_id'] == requestId,
+        )
+        .toList();
+  }
+
+  /// The latest status this phone queued for [requestId] and has not sent
+  /// yet, or null when nothing is waiting.
+  Future<String?> latestQueuedMissionStatus(String requestId) async {
+    String? latest;
+    for (final item in await missionStatusItems(requestId)) {
+      latest = ResponderStatusRule.later(
+        latest,
+        item.decodedPayload['to_status'] as String?,
+      );
+    }
+    return latest;
+  }
+
+  /// Status to show on the phone: the server status, moved forward by any
+  /// update that is still waiting in the queue.
+  Future<String> effectiveMissionStatus(
+    String requestId,
+    String serverStatus,
+  ) async {
+    final queued = await latestQueuedMissionStatus(requestId);
+    if (queued != null && ResponderStatusRule.isForward(serverStatus, queued)) {
+      return queued;
+    }
+    return serverStatus;
+  }
+
+  /// Unsent responder items (status updates and road reports), oldest first.
+  Future<List<OfflineItem>> pendingResponderItems() async {
+    final items = await getPendingItemsInOrder();
+    return items
+        .where(
+          (item) => LocalDatabase.isResponderRequestType(item.requestType),
+        )
+        .toList();
+  }
+
+  Future<int> getResponderQueuedCount() async =>
+      (await pendingResponderItems()).length;
+}

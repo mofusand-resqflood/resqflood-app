@@ -6,11 +6,15 @@ class SosRequest {
   final bool medicalEmergency;
   final DateTime createdAt;
 
+  // RQF-309: who needs help (elderly, child, disabled, pregnant, pets).
+  final List<String> victimCategories;
+
   final String? id;
   final String? residentId;
   final String status;
   final int? lastKnownEtaMinutes;
   final DateTime? updatedAt;
+  final String? waterDepth;
 
   // GPS coordinates are read from the server request.
   // They are deliberately excluded from the offline tracking cache.
@@ -27,11 +31,13 @@ class SosRequest {
     required this.peopleAffected,
     required this.medicalEmergency,
     required this.createdAt,
+    this.victimCategories = const [],
     this.id,
     this.residentId,
     this.status = 'pending',
     this.lastKnownEtaMinutes,
     this.updatedAt,
+    this.waterDepth,
     this.latitude,
     this.longitude,
     this.isCached = false,
@@ -103,6 +109,7 @@ class SosRequest {
       status: status,
       lastKnownEtaMinutes: lastKnownEtaMinutes,
       updatedAt: updatedAt,
+      waterDepth: waterDepth,
       latitude: latitude,
       longitude: longitude,
       isCached: false,
@@ -123,6 +130,7 @@ class SosRequest {
       status: status,
       lastKnownEtaMinutes: lastKnownEtaMinutes,
       updatedAt: updatedAt,
+      waterDepth: waterDepth,
       latitude: latitude,
       longitude: longitude,
       isCached: true,
@@ -171,6 +179,7 @@ class SosRequest {
       updatedAt: json['updated_at'] == null
           ? null
           : DateTime.tryParse(json['updated_at'].toString()),
+      waterDepth: json['water_depth']?.toString(),
       latitude: parseDouble(json['latitude']),
       longitude: parseDouble(json['longitude']),
       isCached: fromCache || json['is_cached'] == true,

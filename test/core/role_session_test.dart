@@ -6,6 +6,7 @@ import 'package:resqflood_app/features/auth/role_selection_screen.dart';
 import 'package:resqflood_app/features/responder/responder_shell.dart';
 import 'package:resqflood_app/features/shelter/auth/manager_pending_approval_screen.dart';
 import 'package:resqflood_app/features/shelter/shelter_shell.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 Session makeSession() => Session(
@@ -35,6 +36,10 @@ Map<String, dynamic> account(
 };
 
 void main() {
+  // The responder Requests tab reads cached cases from SharedPreferences.
+  // Without a mock store that read never finishes and pumpAndSettle times out.
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets(
     'RQF-408 approved active manager reaches the shelter shell',
     (tester) async {
@@ -293,12 +298,20 @@ void main() {
 
       active = false;
 
-      tester.binding.handleAppLifecycleStateChanged(
+      // Go to the background and back in the order Flutter allows
+      // (resumed > inactive > hidden > paused, then back again).
+      // Jumping straight from paused to resumed fails an assert in
+      // AppLifecycleListener.
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
         AppLifecycleState.paused,
-      );
-      tester.binding.handleAppLifecycleStateChanged(
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
         AppLifecycleState.resumed,
-      );
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
 
       await tester.pumpAndSettle();
 

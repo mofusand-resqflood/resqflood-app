@@ -1,6 +1,8 @@
 ﻿import 'package:flutter/material.dart';
 
 import '../../services/session_service.dart';
+import 'deliver/deliver_screen.dart';
+import 'home/widgets/active_delivery_card.dart';
 import 'stock/stock_screen.dart';
 
 /// Authenticated shelter entry shell, not the later dashboard feature.
@@ -15,6 +17,15 @@ class ShelterShell extends StatefulWidget {
 
 class _ShelterShellState extends State<ShelterShell> {
   int _selectedIndex = 0;
+
+  // RQF-412: index of the Deliver tab (Live Tracking and POD).
+  static const int _deliverTabIndex = 2;
+
+  void _openDeliverTab() {
+    setState(() {
+      _selectedIndex = _deliverTabIndex;
+    });
+  }
 
   Future<void> _logout(BuildContext context) async {
     try {
@@ -32,17 +43,22 @@ class _ShelterShellState extends State<ShelterShell> {
 
   // Define the tabs for the Shelter Manager app
   List<Widget> get _pages => [
-    const Center(
-      child: Padding(
-        padding: EdgeInsets.all(24),
-        child: Text(
-          'Your shelter manager access is verified.\n'
-              'Dashboard features are coming soon.',
-          textAlign: TextAlign.center,
+    ListView(
+      children: [
+        // RQF-412: active field delivery card on Home.
+        ActiveDeliveryCard(onOpenLiveTracking: _openDeliverTab),
+        const Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Your shelter manager access is verified.\n'
+                'Dashboard features are coming soon.',
+            textAlign: TextAlign.center,
+          ),
         ),
-      ),
+      ],
     ),
     const StockScreen(), // Tab 1: Inventory Screen
+    const DeliverScreen(), // Tab 2: Deliver (Live Tracking and POD)
     const Center(child: Text('Chat Channels Placeholder')),
     const Center(child: Text('Profile Placeholder')),
   ];
@@ -54,7 +70,13 @@ class _ShelterShellState extends State<ShelterShell> {
     return Scaffold(
       key: const Key('shelter_shell'),
       appBar: AppBar(
-        title: Text(_selectedIndex == 1 ? 'Depot Inventory' : 'Shelter Manager'),
+        title: Text(
+          _selectedIndex == 1
+              ? 'Depot Inventory'
+              : _selectedIndex == _deliverTabIndex
+                  ? 'Deliver'
+                  : 'Shelter Manager',
+        ),
         actions: [
           IconButton(
             key: const Key('shelter_logout_button'),
@@ -87,6 +109,11 @@ class _ShelterShellState extends State<ShelterShell> {
             icon: Icon(Icons.inventory_2_outlined),
             selectedIcon: Icon(Icons.inventory_2),
             label: 'Inventory',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.local_shipping_outlined),
+            selectedIcon: Icon(Icons.local_shipping),
+            label: 'Deliver',
           ),
           NavigationDestination(
             icon: Icon(Icons.chat_bubble_outline),

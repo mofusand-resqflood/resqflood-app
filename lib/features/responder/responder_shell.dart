@@ -1,18 +1,45 @@
-﻿import 'package:flutter/material.dart';
+// ResQFlood | First Responder | Responder Shell
+//
+// RQF-358: five persistent tabs: Home, Requests, Maps, Teams and Reports.
+// Home shows the current mission and dispatch card; Maps shows the map.
+//
+// The global header (RQF-359) and live alerts feed stay visible while
+// navigating. IndexedStack keeps each tab mounted so its state is retained.
+
+import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/session_service.dart';
 import 'auth/biometric_unlock_screen.dart';
 import 'home/widgets/live_alerts_feed.dart';
+import 'shell/global_header.dart';
 import 'shell/panic_button.dart';
 import 'shell/profile_sheet.dart';
 import 'requests/requests_screen.dart';
 import 'home/command_center_screen.dart';
+import 'home/widgets/mini_operational_map.dart';
 
 class ResponderShell extends StatefulWidget {
-  const ResponderShell({super.key, this.onSignOut});
+  const ResponderShell({
+    super.key,
+    this.onSignOut,
+    this.homePage,
+    this.requestsPage,
+    this.mapsPage,
+    this.liveAlertsFeed,
+    this.panicButton,
+    this.networkIndicator,
+  });
 
   final Future<void> Function()? onSignOut;
+
+  // Optional widget overrides, used by isolated widget tests.
+  final Widget? homePage;
+  final Widget? requestsPage;
+  final Widget? mapsPage;
+  final Widget? liveAlertsFeed;
+  final Widget? panicButton;
+  final Widget? networkIndicator;
 
   @override
   State<ResponderShell> createState() => _ResponderShellState();
@@ -53,14 +80,38 @@ class _ResponderShellState extends State<ResponderShell> {
     }
   }
 
-  // The 5 tabs for the Responder Shell
-  List<Widget> get _pages => [
-    const RequestsScreen(), // Tab 0: Priority Queue
-    const CommandCenterScreen(), // Tab 1: Command Center
-    const Center(child: Text('Active Missions')), // Tab 2
-    const Center(child: Text('Team Roster')), // Tab 3
-    const Center(child: Text('Reports')), // Tab 4
+  // All five responder destinations stay mounted in the IndexedStack.
+  late final List<Widget> _pages = [
+    widget.homePage ??
+        const CommandCenterScreen(showAppBar: false, showMiniMap: false),
+    widget.requestsPage ?? const RequestsScreen(),
+    widget.mapsPage ?? const _ResponderMapsScreen(),
+    const _ResponderPlaceholderScreen(
+      title: 'Teams',
+      subtitle: 'Team information and coordination will appear here.',
+      icon: Icons.groups_outlined,
+    ),
+    const _ResponderPlaceholderScreen(
+      title: 'Reports',
+      subtitle: 'Responder reports and activity summaries will appear here.',
+      icon: Icons.bar_chart_outlined,
+    ),
   ];
+
+  static const List<String> _tabTitles = [
+    'Home',
+    'Requests',
+    'Maps',
+    'Teams',
+    'Reports',
+  ];
+
+  void _selectTab(int index) {
+    if (index < 0 || index >= _pages.length) return;
+    setState(() {
+      _selectedIndex = index;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -68,11 +119,12 @@ class _ResponderShellState extends State<ResponderShell> {
 
     return Scaffold(
       key: const Key('responder_shell'),
-      appBar: AppBar(
-        title: Text(_selectedIndex == 0 ? 'Priority Queue' : 'Responder Command'),
-        actions: [
-          // RQF-361: press and hold 2 s to send a panic alert.
-          const PanicButton(),
+      appBar: GlobalHeader(
+        title: _tabTitles[_selectedIndex],
+        panicButton: widget.panicButton ?? const PanicButton(),
+        networkIndicator: widget.networkIndicator,
+        onProfilePressed: () => _openProfileSheet(context),
+        additionalActions: [
           IconButton(
             tooltip: 'Lock screen',
             icon: const Icon(Icons.lock_outline),
@@ -85,11 +137,6 @@ class _ResponderShellState extends State<ResponderShell> {
             },
           ),
           IconButton(
-            tooltip: 'Responder Profile',
-            icon: const Icon(Icons.account_circle_outlined),
-            onPressed: () => _openProfileSheet(context),
-          ),
-          IconButton(
             key: const Key('responder_logout_button'),
             tooltip: 'Sign Out',
             icon: const Icon(Icons.logout),
@@ -99,13 +146,9 @@ class _ResponderShellState extends State<ResponderShell> {
       ),
       body: Column(
         children: [
-          // RQF-361: station panic alerts (Realtime), hidden when none.
-          const LiveAlertsFeed(),
+          widget.liveAlertsFeed ?? const LiveAlertsFeed(),
           Expanded(
-            child: IndexedStack(
-              index: _selectedIndex,
-              children: _pages,
-            ),
+            child: IndexedStack(index: _selectedIndex, children: _pages),
           ),
         ],
       ),
@@ -113,12 +156,13 @@ class _ResponderShellState extends State<ResponderShell> {
         backgroundColor: colors.surfaceContainerHighest,
         indicatorColor: colors.secondaryContainer,
         selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) {
-          setState(() {
-            _selectedIndex = index;
-          });
-        },
+        onDestinationSelected: _selectTab,
         destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Home',
+          ),
           NavigationDestination(
             icon: Icon(Icons.list_alt_outlined),
             selectedIcon: Icon(Icons.list_alt),
@@ -127,16 +171,11 @@ class _ResponderShellState extends State<ResponderShell> {
           NavigationDestination(
             icon: Icon(Icons.map_outlined),
             selectedIcon: Icon(Icons.map),
-            label: 'Map',
+            label: 'Maps',
           ),
           NavigationDestination(
-            icon: Icon(Icons.directions_run_outlined),
-            selectedIcon: Icon(Icons.directions_run),
-            label: 'Missions',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.group_outlined),
-            selectedIcon: Icon(Icons.group),
+            icon: Icon(Icons.groups_outlined),
+            selectedIcon: Icon(Icons.groups),
             label: 'Teams',
           ),
           NavigationDestination(
@@ -146,6 +185,59 @@ class _ResponderShellState extends State<ResponderShell> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ResponderPlaceholderScreen extends StatelessWidget {
+  const _ResponderPlaceholderScreen({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 64, color: colors.primary),
+            const SizedBox(height: 16),
+            Text(
+              title,
+              style: Theme.of(context).textTheme.headlineSmall,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              subtitle,
+              style: Theme.of(context).textTheme.bodyMedium,
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ResponderMapsScreen extends StatelessWidget {
+  const _ResponderMapsScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [MiniOperationalMap(data: MiniOperationalMapData.sample())],
     );
   }
 }
