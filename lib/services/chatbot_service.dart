@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/saved_topic.dart';
 import 'topic_repository.dart';
@@ -53,6 +55,10 @@ class ChatbotService {
   }) : _isOnlineChecker = isOnlineChecker ?? _defaultConnectivityCheck,
        _remoteAsker = remoteAsker,
        _topicRepository = topicRepository ?? TopicRepository();
+
+  /// Returned by a [RemoteProcedureAsker] when the AI says the approved
+  /// procedures do not cover the question.
+  static const String notCoveredMarker = '__NOT_COVERED__';
 
   final ConnectivityChecker _isOnlineChecker;
   final RemoteProcedureAsker? _remoteAsker;
@@ -467,6 +473,33 @@ class ChatbotService {
     return _cachedProcedures!;
   }
 
+  /// Returns the steps of a procedure that best match the question.
+  ///
+  /// If no single step shares a word with the question (the topic matched on
+  /// its title or keywords only), all steps are returned.
+  static List<String> _focusSteps(String content, Set<String> queryTokens) {
+    final steps = content
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+
+    final scores = steps
+        .map((step) => _tokenize(step).intersection(queryTokens).length)
+        .toList();
+    var best = 0;
+    for (final score in scores) {
+      if (score > best) best = score;
+    }
+    if (best == 0) return steps;
+
+    final focused = <String>[];
+    for (var i = 0; i < steps.length; i++) {
+      if (scores[i] == best) focused.add(steps[i]);
+    }
+    return focused.take(3).toList();
+  }
+
   static Set<String> _tokenize(String text, {bool dropStopWords = true}) {
     return text
         .toLowerCase()
@@ -489,6 +522,12 @@ class ChatbotService {
     if (malayHits > englishHits) return true;
     if (englishHits > malayHits) return false;
     return defaultBm;
+  }
+
+  static String _outsideProceduresText(bool isBm) {
+    return isBm
+        ? 'Saya hanya boleh menjawab soalan tentang keselamatan banjir. Sila semak Topik Disimpan untuk panduan yang diluluskan, atau hubungi 999 untuk kecemasan.'
+        : 'I can only answer flood-safety questions. Please check Saved Topics for the approved guides, or call 999 in an emergency.';
   }
 
   Future<ChatbotReply> askProcedures(
@@ -533,42 +572,60 @@ class ChatbotService {
 
       scored.sort((a, b) => b.score.compareTo(a.score));
 
+      // Ask the AI first, grounded in ALL approved procedures, so a question
+      // worded in an unexpected way can still be answered. Any failure falls
+      // back to the keyword answer below.
+      final remote = _remoteAsker;
+      if (remote != null) {
+        try {
+          final allContext = procedures
+              .map(
+                (p) =>
+                    '${isBm ? p.titleBm : p.titleEn}:\n'
+                    '${isBm ? p.contentBm : p.contentEn}',
+              )
+              .join('\n\n');
+
+          final remoteAnswer = await remote(question, allContext, isBm);
+          final trimmed = remoteAnswer?.trim() ?? '';
+
+          if (trimmed == notCoveredMarker) {
+            return ChatbotReply(
+              status: ChatbotResponseStatus.outsideProcedures,
+              text: _outsideProceduresText(isBm),
+            );
+          }
+          if (trimmed.isNotEmpty) {
+            return ChatbotReply(
+              status: ChatbotResponseStatus.answered,
+              text: trimmed,
+              // No "Approved Guide" badge: the AI answer may be general guidance.
+              matchedTopics: const [],
+            );
+          }
+        } catch (e) {
+          debugPrint('ChatbotService AI call failed, using local answer: $e');
+        }
+      }
+
       if (scored.isEmpty) {
         return ChatbotReply(
           status: ChatbotResponseStatus.outsideProcedures,
-          text: isBm
-              ? 'Saya hanya boleh menjawab soalan berdasarkan prosedur kecemasan banjir yang diluluskan (Pertolongan Cemas, Panduan Pemindahan, Keselamatan Makanan, dan Haiwan Peliharaan). Sila semak Topik Disimpan atau hubungi 999 untuk kecemasan.'
-              : 'I can only answer questions grounded in ResQFlood\'s approved emergency procedures (First Aid, Evacuation Guide, Food Safety, and Pets During Evacuation). Please check Saved Topics or call 999 in an emergency.',
+          text: _outsideProceduresText(isBm),
         );
       }
 
-      final topMatches = scored.take(2).map((e) => e.procedure).toList();
+      // Only the best-matching topic(s); a weaker topic would add steps
+      // that do not answer the question.
+      final topScore = scored.first.score;
+      final topMatches = scored
+          .where((e) => e.score == topScore)
+          .take(2)
+          .map((e) => e.procedure)
+          .toList();
       final matchedTitles = topMatches
           .map((p) => isBm ? p.titleBm : p.titleEn)
           .toList();
-
-      if (_remoteAsker != null) {
-        final groundedContext = topMatches
-            .map(
-              (p) =>
-                  '${isBm ? p.titleBm : p.titleEn}:\n'
-                  '${isBm ? p.contentBm : p.contentEn}',
-            )
-            .join('\n\n');
-
-        final remoteAnswer = await _remoteAsker(
-          question,
-          groundedContext,
-          isBm,
-        );
-        if (remoteAnswer != null && remoteAnswer.trim().isNotEmpty) {
-          return ChatbotReply(
-            status: ChatbotResponseStatus.answered,
-            text: remoteAnswer.trim(),
-            matchedTopics: matchedTitles,
-          );
-        }
-      }
 
       final buffer = StringBuffer();
       buffer.writeln(
@@ -578,10 +635,21 @@ class ChatbotService {
       );
 
       for (final proc in topMatches) {
+        final steps = _focusSteps(
+          isBm ? proc.contentBm : proc.contentEn,
+          queryTokens,
+        );
         buffer.writeln();
         buffer.writeln('• ${isBm ? proc.titleBm : proc.titleEn}');
-        buffer.writeln(isBm ? proc.contentBm : proc.contentEn);
+        buffer.writeln(steps.join('\n'));
       }
+
+      buffer.writeln();
+      buffer.writeln(
+        isBm
+            ? 'Buka Topik Disimpan untuk panduan penuh.'
+            : 'Open Saved Topics for the full guide.',
+      );
 
       return ChatbotReply(
         status: ChatbotResponseStatus.answered,
@@ -596,5 +664,45 @@ class ChatbotService {
             : 'Sorry, something went wrong while checking the safety procedures. Please try again or open Saved Topics for offline guides.',
       );
     }
+  }
+}
+
+/// Calls the `ask_procedures` Edge Function. The AI answers only from the
+/// approved procedures in [context]. Returns [ChatbotService.notCoveredMarker]
+/// when they do not cover the question, and null on any failure so the caller
+/// can use the local answer.
+Future<String?> askProceduresFunction(
+  String question,
+  String context,
+  bool isBm,
+) async {
+  try {
+    final response = await Supabase.instance.client.functions
+        .invoke(
+          'ask_procedures',
+          body: {
+            'question': question,
+            'context': context,
+            'language': isBm ? 'ms' : 'en',
+          },
+        )
+        .timeout(const Duration(seconds: 60));
+
+    if (response.status != 200) return null;
+
+    final dynamic raw = response.data;
+    final Map<String, dynamic>? data = raw is Map<String, dynamic>
+        ? raw
+        : (raw is String ? jsonDecode(raw) as Map<String, dynamic> : null);
+    if (data == null) return null;
+
+    if (data['covered'] == false) return ChatbotService.notCoveredMarker;
+
+    final answer = data['answer'];
+    if (answer is String && answer.trim().isNotEmpty) return answer.trim();
+    return null;
+  } catch (e) {
+    debugPrint('askProceduresFunction failed: $e');
+    return null;
   }
 }

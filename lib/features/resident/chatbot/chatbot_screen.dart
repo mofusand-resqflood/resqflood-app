@@ -4,11 +4,7 @@ import '../../../services/chatbot_service.dart';
 import 'widgets/message_bubble.dart';
 
 class ChatbotScreen extends StatefulWidget {
-  const ChatbotScreen({
-    super.key,
-    this.chatbotService,
-    this.onOpenSavedTopics,
-  });
+  const ChatbotScreen({super.key, this.chatbotService, this.onOpenSavedTopics});
 
   final ChatbotService? chatbotService;
   final VoidCallback? onOpenSavedTopics;
@@ -43,7 +39,9 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   @override
   void initState() {
     super.initState();
-    _service = widget.chatbotService ?? ChatbotService();
+    _service =
+        widget.chatbotService ??
+        ChatbotService(remoteAsker: askProceduresFunction);
   }
 
   @override
@@ -153,10 +151,10 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                 children: starterPrompts
                     .map(
                       (prompt) => ActionChip(
-                    label: Text(prompt),
-                    onPressed: () => _sendQuestion(prompt),
-                  ),
-                )
+                        label: Text(prompt),
+                        onPressed: () => _sendQuestion(prompt),
+                      ),
+                    )
                     .toList(),
               ),
             ),
@@ -164,101 +162,102 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         Expanded(
           child: _messages.isEmpty
               ? Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.support_agent_rounded,
-                    size: 48,
-                    color: Colors.grey.shade400,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    _isBm
-                        ? 'Pembantu Keselamatan Banjir AI'
-                        : 'AI Flood Safety Assistant',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _isBm
-                        ? 'Tanya dalam Bahasa Melayu atau English tentang pertolongan cemas, pemindahan, makanan, atau haiwan peliharaan.'
-                        : 'Ask in English or Bahasa Melayu about first aid, evacuation, food & water safety, or pets.',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: Colors.grey.shade600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          )
-              : ListView.builder(
-            controller: _scrollController,
-            padding: const EdgeInsets.all(16),
-            itemCount: _messages.length + (_isSending ? 1 : 0),
-            itemBuilder: (context, index) {
-              if (_isSending && index == _messages.length) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        _isBm
-                            ? 'Menyemak prosedur kecemasan...'
-                            : 'Checking approved procedures...',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: Colors.grey.shade600,
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.support_agent_rounded,
+                          size: 48,
+                          color: Colors.grey.shade400,
                         ),
-                      ),
-                    ],
-                  ),
-                );
-              }
-
-              final msg = _messages[index];
-              final showSavedTopicsAction = !msg.isUser &&
-                  (msg.status == ChatbotResponseStatus.offline ||
-                      msg.status ==
-                          ChatbotResponseStatus.outsideProcedures) &&
-                  widget.onOpenSavedTopics != null;
-
-              return Column(
-                crossAxisAlignment: msg.isUser
-                    ? CrossAxisAlignment.end
-                    : CrossAxisAlignment.start,
-                children: [
-                  MessageBubble(message: msg),
-                  if (showSavedTopicsAction)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: OutlinedButton.icon(
-                        onPressed: widget.onOpenSavedTopics,
-                        icon: const Icon(
-                          Icons.menu_book_outlined,
-                          size: 18,
-                        ),
-                        label: Text(
+                        const SizedBox(height: 12),
+                        Text(
                           _isBm
-                              ? 'Buka Topik Disimpan'
-                              : 'Open Saved Topics',
+                              ? 'Pembantu Keselamatan Banjir AI'
+                              : 'AI Flood Safety Assistant',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _isBm
+                              ? 'Tanya dalam Bahasa Melayu atau English tentang pertolongan cemas, pemindahan, makanan, atau haiwan peliharaan.'
+                              : 'Ask in English or Bahasa Melayu about first aid, evacuation, food & water safety, or pets.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
                     ),
-                ],
-              );
-            },
-          ),
+                  ),
+                )
+              : ListView.builder(
+                  controller: _scrollController,
+                  padding: const EdgeInsets.all(16),
+                  itemCount: _messages.length + (_isSending ? 1 : 0),
+                  itemBuilder: (context, index) {
+                    if (_isSending && index == _messages.length) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Row(
+                          children: [
+                            const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              _isBm
+                                  ? 'Menyemak prosedur kecemasan...'
+                                  : 'Checking approved procedures...',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: Colors.grey.shade600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+
+                    final msg = _messages[index];
+                    final showSavedTopicsAction =
+                        !msg.isUser &&
+                        (msg.status == ChatbotResponseStatus.offline ||
+                            msg.status ==
+                                ChatbotResponseStatus.outsideProcedures) &&
+                        widget.onOpenSavedTopics != null;
+
+                    return Column(
+                      crossAxisAlignment: msg.isUser
+                          ? CrossAxisAlignment.end
+                          : CrossAxisAlignment.start,
+                      children: [
+                        MessageBubble(message: msg),
+                        if (showSavedTopicsAction)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: OutlinedButton.icon(
+                              onPressed: widget.onOpenSavedTopics,
+                              icon: const Icon(
+                                Icons.menu_book_outlined,
+                                size: 18,
+                              ),
+                              label: Text(
+                                _isBm
+                                    ? 'Buka Topik Disimpan'
+                                    : 'Open Saved Topics',
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
         ),
         SafeArea(
           top: false,
