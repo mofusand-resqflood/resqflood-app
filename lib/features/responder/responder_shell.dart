@@ -12,6 +12,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../services/session_service.dart';
 import 'auth/biometric_unlock_screen.dart';
 import 'home/widgets/live_alerts_feed.dart';
+import 'maps/tactical_map_screen.dart';
 import 'shell/global_header.dart';
 import 'shell/panic_button.dart';
 import 'shell/profile_sheet.dart';
@@ -85,7 +86,7 @@ class _ResponderShellState extends State<ResponderShell> {
     widget.homePage ??
         const CommandCenterScreen(showAppBar: false, showMiniMap: false),
     widget.requestsPage ?? const RequestsScreen(),
-    widget.mapsPage ?? const _ResponderMapsScreen(),
+    widget.mapsPage ?? const TacticalMapScreen(),
     const _ResponderPlaceholderScreen(
       title: 'Teams',
       subtitle: 'Team information and coordination will appear here.',

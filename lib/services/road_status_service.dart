@@ -1,5 +1,4 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../models/road_status.dart';
 import 'offline_queue_service.dart';
 
 class RoadStatusService {
@@ -33,7 +32,7 @@ class RoadStatusService {
       'reporter_id': userId,
       'road_name': roadName,
       'note': note,
-      'status': 'pending', // New reports from responders need dispatcher verification
+      'status': status, // 'pending' or 'verified'
       'water_level': waterLevel,
       'obstacle': obstacle,
       'latitude': lat,
@@ -48,13 +47,5 @@ class RoadStatusService {
       await OfflineQueueService.instance.queueRoadReport(payload);
       rethrow;
     }
-  }
-
-  // 3. Stream all roads for the map
-  Stream<List<RoadStatus>> watchRoads() {
-    return Supabase.instance.client
-        .from('blocked_roads')
-        .stream(primaryKey: ['id'])
-        .map((data) => data.map((json) => RoadStatus.fromJson(json)).toList());
   }
 }
