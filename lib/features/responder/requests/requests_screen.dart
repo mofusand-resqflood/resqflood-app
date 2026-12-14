@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import '../../../models/rescue_case.dart';
 import '../../../services/case_service.dart';
 import 'widgets/priority_filter_bar.dart';
+import 'case_details_screen.dart';
 import 'widgets/assign_team_sheet.dart';
 
 class RequestsScreen extends StatefulWidget {
@@ -157,17 +158,36 @@ class _RequestsScreenState extends State<RequestsScreen> {
                   if (rescueCase.isDuplicate) const Padding(padding: EdgeInsets.only(left: 8.0), child: Icon(Icons.copy, size: 16, color: Colors.purple)),
                 ],
               ),
-              // Add a visual cue for RQF-365
-              if (rescueCase.assignedTeamId == null) ...[
-                const SizedBox(height: 12),
-                const Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Text('Tap to assign team', style: TextStyle(color: Colors.blue, fontWeight: FontWeight.bold, fontSize: 12)),
-                    Icon(Icons.arrow_forward_ios, size: 10, color: Colors.blue),
-                  ],
-                )
-              ]
+                            const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => CaseDetailsScreen(rescueCase: rescueCase),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.visibility_outlined, size: 16),
+                    label: const Text('Incident Details'),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  ),
+                  if (rescueCase.assignedTeamId == null)
+                    const Row(
+                      children: [
+                        Text('Tap to assign team', style: TextStyle(color: Colors.blue, fontWeight: FontWeight.bold, fontSize: 12)),
+                        SizedBox(width: 4),
+                        Icon(Icons.arrow_forward_ios, size: 10, color: Colors.blue),
+                      ],
+                    ),
+                ],
+              ),
             ],
           ),
         ),
@@ -175,3 +195,5 @@ class _RequestsScreenState extends State<RequestsScreen> {
     );
   }
 }
+
+

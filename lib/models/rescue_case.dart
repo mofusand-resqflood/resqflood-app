@@ -1,4 +1,4 @@
-class RescueCase {
+﻿class RescueCase {
   final String id;
   final String caseRef;
   final String title;
@@ -10,6 +10,15 @@ class RescueCase {
   final bool isDuplicate;
   final bool isOfflineSync;
   final DateTime createdAt;
+
+  // RQF-371: Incident information & photo evidence fields
+  final int headcount;
+  final List<String> vulnerableTags;
+  final double? aiDepthMinMeters;
+  final double? aiDepthMaxMeters;
+  final String? waterDepthCategory;
+  final String description;
+  final List<String> photoPaths;
 
   RescueCase({
     required this.id,
@@ -23,23 +32,70 @@ class RescueCase {
     required this.isDuplicate,
     required this.isOfflineSync,
     required this.createdAt,
+    this.headcount = 1,
+    this.vulnerableTags = const [],
+    this.aiDepthMinMeters,
+    this.aiDepthMaxMeters,
+    this.waterDepthCategory,
+    this.description = '',
+    this.photoPaths = const [],
   });
 
   factory RescueCase.fromJson(Map<String, dynamic> json) {
+    final rawTags = json['victim_categories'] ?? json['vulnerable_tags'];
+    final parsedTags = rawTags is List
+        ? rawTags
+            .map((e) => _formatVulnerableTag(e.toString()))
+            .where((e) => e.isNotEmpty)
+            .toList()
+        : const <String>[];
+
+    final rawPhotos = json['photo_paths'] ?? json['photo_urls'];
+    final parsedPhotos = <String>[];
+    if (rawPhotos is List) {
+      for (final item in rawPhotos) {
+        final str = item?.toString().trim() ?? '';
+        if (str.isNotEmpty) parsedPhotos.add(str);
+      }
+    }
+    final singlePhoto =
+        (json['photo_path'] ?? json['photo_url'])?.toString().trim() ?? '';
+    if (singlePhoto.isNotEmpty && !parsedPhotos.contains(singlePhoto)) {
+      parsedPhotos.add(singlePhoto);
+    }
+
+    final minDepth =
+        (json['ai_depth_min'] ?? json['water_depth_min_m'] as num?)?.toDouble();
+    final maxDepth =
+        (json['ai_depth_max'] ?? json['water_depth_max_m'] as num?)?.toDouble();
+
+    final rawHeadcount = json['people_count'] ?? json['headcount'];
+    final parsedHeadcount =
+        rawHeadcount is num ? rawHeadcount.toInt() : int.tryParse('$rawHeadcount') ?? 1;
+
     return RescueCase(
-      id: json['id'] ?? '',
-      caseRef: json['case_ref'] ?? 'UNKNOWN',
-      title: json['title'] ?? 'No Title',
-      priority: json['priority'] ?? 'P4',
-      status: json['status'] ?? 'pending',
-      assignedTeamId: json['assigned_team_id'],
+      id: json['id']?.toString() ?? '',
+      caseRef: json['case_ref']?.toString() ?? 'UNKNOWN',
+      title: json['title']?.toString() ??
+          json['help_type']?.toString() ??
+          'Rescue Request',
+      priority: json['priority']?.toString() ?? 'P4',
+      status: json['status']?.toString() ?? 'pending',
+      assignedTeamId: json['assigned_team_id']?.toString(),
       latitude: (json['latitude'] as num?)?.toDouble(),
       longitude: (json['longitude'] as num?)?.toDouble(),
-      isDuplicate: json['is_duplicate'] ?? false,
-      isOfflineSync: json['is_offline_sync'] ?? false,
+      isDuplicate: json['is_duplicate'] == true,
+      isOfflineSync: json['is_offline_sync'] == true,
       createdAt: json['created_at'] != null
-          ? DateTime.parse(json['created_at'])
+          ? DateTime.parse(json['created_at'].toString())
           : DateTime.now(),
+      headcount: parsedHeadcount < 1 ? 1 : parsedHeadcount,
+      vulnerableTags: parsedTags,
+      aiDepthMinMeters: minDepth,
+      aiDepthMaxMeters: maxDepth,
+      waterDepthCategory: json['water_depth_category']?.toString(),
+      description: json['description']?.toString() ?? '',
+      photoPaths: parsedPhotos,
     );
   }
 
@@ -56,6 +112,35 @@ class RescueCase {
       'is_duplicate': isDuplicate,
       'is_offline_sync': isOfflineSync,
       'created_at': createdAt.toIso8601String(),
+      'people_count': headcount,
+      'victim_categories': vulnerableTags,
+      'ai_depth_min': aiDepthMinMeters,
+      'ai_depth_max': aiDepthMaxMeters,
+      'water_depth_category': waterDepthCategory,
+      'description': description,
+      'photo_paths': photoPaths,
     };
+  }
+
+  static String _formatVulnerableTag(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    switch (trimmed.toLowerCase()) {
+      case 'elderly':
+        return 'Elderly';
+      case 'child':
+      case 'children':
+        return 'Child';
+      case 'disabled':
+      case 'disability':
+        return 'Disabled';
+      case 'pregnant':
+        return 'Pregnant';
+      case 'pet':
+      case 'pets':
+        return 'Pets';
+      default:
+        return trimmed[0].toUpperCase() + trimmed.substring(1);
+    }
   }
 }
