@@ -1,16 +1,12 @@
-﻿import 'dart:async';
-import 'dart:convert';
+import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show rootBundle;
 
-enum ChatbotResponseStatus {
-  answered,
-  outsideProcedures,
-  offline,
-  error,
-}
+import '../models/saved_topic.dart';
+import 'topic_repository.dart';
+
+enum ChatbotResponseStatus { answered, outsideProcedures, offline, error }
 
 class ChatbotReply {
   const ChatbotReply({
@@ -53,11 +49,14 @@ class ChatbotService {
   ChatbotService({
     ConnectivityChecker? isOnlineChecker,
     RemoteProcedureAsker? remoteAsker,
-  })  : _isOnlineChecker = isOnlineChecker ?? _defaultConnectivityCheck,
-        _remoteAsker = remoteAsker;
+    TopicRepository? topicRepository,
+  }) : _isOnlineChecker = isOnlineChecker ?? _defaultConnectivityCheck,
+       _remoteAsker = remoteAsker,
+       _topicRepository = topicRepository ?? TopicRepository();
 
   final ConnectivityChecker _isOnlineChecker;
   final RemoteProcedureAsker? _remoteAsker;
+  final TopicRepository _topicRepository;
 
   static Future<bool> _defaultConnectivityCheck() async {
     try {
@@ -301,37 +300,162 @@ class ChatbotService {
     'our',
   };
 
+  // Common words that must not count as a match, otherwise any question
+  // (for example "what is the price of ...") would match a procedure.
+  static const Set<String> _stopWords = {
+    'the',
+    'and',
+    'for',
+    'with',
+    'are',
+    'was',
+    'were',
+    'you',
+    'your',
+    'our',
+    'his',
+    'her',
+    'its',
+    'not',
+    'but',
+    'can',
+    'could',
+    'would',
+    'should',
+    'what',
+    'when',
+    'where',
+    'why',
+    'who',
+    'how',
+    'which',
+    'that',
+    'this',
+    'these',
+    'those',
+    'from',
+    'into',
+    'out',
+    'any',
+    'all',
+    'has',
+    'have',
+    'had',
+    'will',
+    'does',
+    'did',
+    'too',
+    'also',
+    'than',
+    'then',
+    'there',
+    'their',
+    'they',
+    'them',
+    'been',
+    'being',
+    'before',
+    'after',
+    'during',
+    'until',
+    'while',
+    'about',
+    'over',
+    'under',
+    'only',
+    'some',
+    'more',
+    'most',
+    'such',
+    'each',
+    'other',
+    'may',
+    'might',
+    'must',
+    'shall',
+    'let',
+    'get',
+    'got',
+    'make',
+    'made',
+    'use',
+    'used',
+    'one',
+    'two',
+    'three',
+    'yang',
+    'dan',
+    'atau',
+    'dengan',
+    'untuk',
+    'dari',
+    'dalam',
+    'pada',
+    'ini',
+    'itu',
+    'ada',
+    'tidak',
+    'jika',
+    'akan',
+    'kepada',
+    'oleh',
+    'sebelum',
+    'selepas',
+    'semasa',
+    'apa',
+    'bagaimana',
+    'bila',
+    'mana',
+    'siapa',
+    'kenapa',
+    'saya',
+    'kami',
+    'kita',
+    'anda',
+    'boleh',
+    'perlu',
+    'cara',
+    'agar',
+    'supaya',
+    'sudah',
+    'telah',
+    'lebih',
+    'semua',
+    'setiap',
+  };
+
   List<_ApprovedProcedure>? _cachedProcedures;
 
+  /// Loads the approved procedures from the same saved topics that the
+  /// resident can open offline. If they cannot be loaded, the built-in copy
+  /// is used so the assistant still answers from approved text.
   Future<List<_ApprovedProcedure>> _loadProcedures() async {
     if (_cachedProcedures != null) return _cachedProcedures!;
 
     try {
-      final raw = await rootBundle.loadString('assets/data/saved_topics.json');
-      final decoded = jsonDecode(raw) as List<dynamic>;
+      final topics = await _topicRepository.getSavedTopics();
+      if (topics.isEmpty) {
+        throw StateError('No saved topics found');
+      }
       final fallbackById = {
         for (final item in _fallbackProcedures) item.id: item,
       };
 
-      _cachedProcedures = decoded.map((entry) {
-        final map = entry as Map<String, dynamic>;
-        final id = map['id'] as String? ?? '';
-        final titleEn = map['title_en'] as String? ?? '';
-        final titleBm = map['title_bm'] as String? ?? '';
-        final contentEn = map['content_en'] as String? ?? '';
-        final contentBm = map['content_bm'] as String? ?? '';
-
+      _cachedProcedures = topics.map((SavedTopic topic) {
         final tokens = <String>{
-          ...?fallbackById[id]?.keywords,
-          ..._tokenize('$titleEn $titleBm $contentEn $contentBm'),
+          ...?fallbackById[topic.id]?.keywords,
+          ..._tokenize(
+            '${topic.titleEn} ${topic.titleBm} '
+            '${topic.contentEn} ${topic.contentBm}',
+          ),
         };
 
         return _ApprovedProcedure(
-          id: id,
-          titleEn: titleEn,
-          titleBm: titleBm,
-          contentEn: contentEn,
-          contentBm: contentBm,
+          id: topic.id,
+          titleEn: topic.titleEn,
+          titleBm: topic.titleBm,
+          contentEn: topic.contentEn,
+          contentBm: topic.contentBm,
           keywords: tokens,
         );
       }).toList();
@@ -343,17 +467,22 @@ class ChatbotService {
     return _cachedProcedures!;
   }
 
-  static Set<String> _tokenize(String text) {
+  static Set<String> _tokenize(String text, {bool dropStopWords = true}) {
     return text
         .toLowerCase()
         .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
         .split(RegExp(r'\s+'))
-        .where((w) => w.length >= 2)
+        .where(
+          (w) =>
+              w.length >= (dropStopWords ? 3 : 2) &&
+              !(dropStopWords && _stopWords.contains(w)),
+        )
         .toSet();
   }
 
   static bool _resolveReplyLanguage(String question, {bool defaultBm = false}) {
-    final tokens = _tokenize(question);
+    // Language words such as "what" or "apa" are stop words, so keep them here.
+    final tokens = _tokenize(question, dropStopWords: false);
     final malayHits = tokens.intersection(_malayMarkers).length;
     final englishHits = tokens.intersection(_englishMarkers).length;
 
@@ -414,19 +543,24 @@ class ChatbotService {
       }
 
       final topMatches = scored.take(2).map((e) => e.procedure).toList();
-      final matchedTitles =
-          topMatches.map((p) => isBm ? p.titleBm : p.titleEn).toList();
+      final matchedTitles = topMatches
+          .map((p) => isBm ? p.titleBm : p.titleEn)
+          .toList();
 
       if (_remoteAsker != null) {
         final groundedContext = topMatches
             .map(
-              (p) => '${isBm ? p.titleBm : p.titleEn}:\n'
+              (p) =>
+                  '${isBm ? p.titleBm : p.titleEn}:\n'
                   '${isBm ? p.contentBm : p.contentEn}',
             )
             .join('\n\n');
 
-        final remoteAnswer =
-            await _remoteAsker(question, groundedContext, isBm);
+        final remoteAnswer = await _remoteAsker(
+          question,
+          groundedContext,
+          isBm,
+        );
         if (remoteAnswer != null && remoteAnswer.trim().isNotEmpty) {
           return ChatbotReply(
             status: ChatbotResponseStatus.answered,

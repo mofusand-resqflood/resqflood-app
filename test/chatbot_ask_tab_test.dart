@@ -24,9 +24,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('RQF-327 ChatbotService.askProcedures (10 questions inside & outside)', () {
-    final onlineService = ChatbotService(
-      isOnlineChecker: () async => true,
-    );
+    final onlineService = ChatbotService(isOnlineChecker: () async => true);
 
     final insideQuestions = <String>[
       'How do I stop bleeding during first aid?',
@@ -62,59 +60,80 @@ void main() {
       });
     }
 
-    test('returns offline fallback message pointing to Saved Topics when offline', () async {
-      final offlineService = ChatbotService(
-        isOnlineChecker: () async => false,
+    test('answers with the same approved text as Saved Topics', () async {
+      final reply = await onlineService.askProcedures(
+        'How do I keep my cat and dog safe during a flood?',
       );
 
-      final reply = await offlineService.askProcedures(
-        'How do I stop bleeding?',
-      );
-
-      expect(reply.status, ChatbotResponseStatus.offline);
-      expect(reply.text.toLowerCase(), contains('offline'));
-      expect(reply.text.toLowerCase(), contains('saved topics'));
+      expect(reply.status, ChatbotResponseStatus.answered);
+      expect(reply.matchedTopics, contains('Pets During Evacuation'));
+      // Sentence from assets/topics/pets.json, not from the built-in copy.
+      expect(reply.text, contains('Bring a pet carrier, leash, and food.'));
     });
+
+    test('does not match a question made only of common words', () async {
+      final reply = await onlineService.askProcedures(
+        'What is the best way to do it?',
+      );
+
+      expect(reply.status, ChatbotResponseStatus.outsideProcedures);
+    });
+
+    test(
+      'returns offline fallback message pointing to Saved Topics when offline',
+      () async {
+        final offlineService = ChatbotService(
+          isOnlineChecker: () async => false,
+        );
+
+        final reply = await offlineService.askProcedures(
+          'How do I stop bleeding?',
+        );
+
+        expect(reply.status, ChatbotResponseStatus.offline);
+        expect(reply.text.toLowerCase(), contains('offline'));
+        expect(reply.text.toLowerCase(), contains('saved topics'));
+      },
+    );
   });
 
-  testWidgets('ChatbotTab switches between Saved Topics and Ask the AI and handles offline link', (
-      tester,
-      ) async {
-    final offlineService = ChatbotService(
-      isOnlineChecker: () async => false,
-    );
+  testWidgets(
+    'ChatbotTab switches between Saved Topics and Ask the AI and handles offline link',
+    (tester) async {
+      final offlineService = ChatbotService(isOnlineChecker: () async => false);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ChatbotTab(
-          chatbotService: offlineService,
-          topicRepository: _FakeTopicRepository(),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChatbotTab(
+            chatbotService: offlineService,
+            topicRepository: _FakeTopicRepository(),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    // Starts on Saved Topics
-    expect(find.text('Available Offline'), findsOneWidget);
+      // Starts on Saved Topics
+      expect(find.text('Available Offline'), findsOneWidget);
 
-    // Switch to Ask the AI
-    await tester.tap(find.text('Ask the AI'));
-    await tester.pumpAndSettle();
+      // Switch to Ask the AI
+      await tester.tap(find.text('Ask the AI'));
+      await tester.pumpAndSettle();
 
-    expect(find.byType(TextField), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
 
-    // Submit a question while offline
-    await tester.enterText(find.byType(TextField), 'How do I stop bleeding?');
-    await tester.tap(find.byIcon(Icons.send));
-    await tester.pumpAndSettle();
+      // Submit a question while offline
+      await tester.enterText(find.byType(TextField), 'How do I stop bleeding?');
+      await tester.tap(find.byIcon(Icons.send));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Offline Mode'), findsOneWidget);
-    expect(find.text('Open Saved Topics'), findsOneWidget);
+      expect(find.text('Offline Mode'), findsOneWidget);
+      expect(find.text('Open Saved Topics'), findsOneWidget);
 
-    // Tap "Open Saved Topics" link to switch back to Saved Topics section
-    await tester.tap(find.text('Open Saved Topics'));
-    await tester.pumpAndSettle();
+      // Tap "Open Saved Topics" link to switch back to Saved Topics section
+      await tester.tap(find.text('Open Saved Topics'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Available Offline'), findsOneWidget);
-  });
+      expect(find.text('Available Offline'), findsOneWidget);
+    },
+  );
 }
