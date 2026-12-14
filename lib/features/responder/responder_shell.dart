@@ -9,6 +9,7 @@ import 'shell/panic_button.dart';
 import 'shell/profile_sheet.dart';
 import 'requests/requests_screen.dart';
 import 'home/command_center_screen.dart';
+import 'teams/teams_screen.dart';
 
 class ResponderShell extends StatefulWidget {
   const ResponderShell({super.key, this.onSignOut});
@@ -21,6 +22,15 @@ class ResponderShell extends StatefulWidget {
 
 class _ResponderShellState extends State<ResponderShell> {
   int _selectedIndex = 0;
+  bool _signingOut = false;
+
+  static const _tabTitles = [
+    'Priority Queue',
+    'Responder Command',
+    'Active Missions',
+    'Teams',
+    'Reports',
+  ];
 
   void _openProfileSheet(BuildContext context) {
     final user = Supabase.instance.client.auth.currentUser;
@@ -41,6 +51,32 @@ class _ResponderShellState extends State<ResponderShell> {
   }
 
   Future<void> _logout(BuildContext context) async {
+    if (_signingOut) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sign out?'),
+        content: const Text(
+          'Are you sure you want to sign out of your responder account?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Sign Out'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !context.mounted) return;
+
+    setState(() => _signingOut = true);
+
     try {
       await (widget.onSignOut?.call() ?? SessionService.instance.signOut());
     } catch (_) {
@@ -51,25 +87,21 @@ class _ResponderShellState extends State<ResponderShell> {
           ),
         );
       }
+    } finally {
+      if (mounted) {
+        setState(() => _signingOut = false);
+      }
     }
   }
 
   // Keep all five responder destinations mounted.
   List<Widget> get _pages => [
-    const RequestsScreen(),
-    const CommandCenterScreen(),
-    const Center(child: Text('Active Missions')),
-    const Center(child: Text('Team Roster')),
-    const Center(child: Text('Reports')),
-  ];
-
-  static const List<String> _tabTitles = [
-    'Priority Queue',
-    'Responder Command',
-    'Active Missions',
-    'Team Roster',
-    'Reports',
-  ];
+        const RequestsScreen(),
+        const CommandCenterScreen(),
+        const Center(child: Text('Active Missions')),
+        const TeamsScreen(),
+        const Center(child: Text('Reports')),
+      ];
 
   @override
   Widget build(BuildContext context) {
@@ -97,7 +129,7 @@ class _ResponderShellState extends State<ResponderShell> {
             key: const Key('responder_logout_button'),
             tooltip: 'Sign Out',
             icon: const Icon(Icons.logout),
-            onPressed: () => _logout(context),
+            onPressed: _signingOut ? null : () => _logout(context),
           ),
         ],
       ),
@@ -114,9 +146,7 @@ class _ResponderShellState extends State<ResponderShell> {
         indicatorColor: colors.secondaryContainer,
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {
-          setState(() {
-            _selectedIndex = index;
-          });
+          setState(() => _selectedIndex = index);
         },
         destinations: const [
           NavigationDestination(

@@ -1,10 +1,8 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
-
-import 'package:resqflood_app/main.dart';
+﻿import 'package:flutter_test/flutter_test.dart';
+import 'package:resqflood_app/services/settings_service.dart';
 
 void main() {
   test('ResQFlood default language is English', () {
-    expect(appLocale.value, const Locale('en'));
+    expect(SettingsService.instance.locale.value.languageCode, 'en');
   });
 }

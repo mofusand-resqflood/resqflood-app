@@ -2,8 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/stock_item.dart';
 
 class StockService {
-  // Returns an error stream (not a crash) when Supabase is not started,
-  // for example in widget tests. StockScreen then shows its error message.
+  // Handles Supabase not being initialised, such as in widget tests.
   Stream<List<StockItem>> getStockStream() {
     final SupabaseClient client;
     try {
@@ -11,6 +10,7 @@ class StockService {
     } catch (_) {
       return Stream.error(StateError('Supabase is not initialised.'));
     }
+
     return client
         .from('stock_items')
         .stream(primaryKey: ['id'])
