@@ -20,6 +20,15 @@ typedef SosQueueAdd = Future<int> Function({
 typedef SosQueueRead = Future<List<OfflineItem>> Function();
 typedef SosSyncPending = Future<void> Function();
 
+/// RQF-309: victim categories the SOS form can send, in storage order.
+const List<String> sosVictimCategories = [
+  'elderly',
+  'child',
+  'disabled',
+  'pregnant',
+  'pets',
+];
+
 String newSosCaseId() {
   final random = Random.secure();
   final bytes = List<int>.generate(16, (_) => random.nextInt(256));
@@ -143,6 +152,8 @@ class SosService {
       throw ArgumentError('Enter a valid emergency type.');
     }
 
+    final victimCategories = _cleanVictimCategories(request.victimCategories);
+
     if ((latitude == null) != (longitude == null)) {
       throw ArgumentError('Both GPS coordinates are required.');
     }
@@ -187,11 +198,33 @@ class SosService {
         'help_type': emergencyType,
         'description': description,
         'people_count': request.peopleAffected,
+        'victim_categories': victimCategories,
         'latitude': latitude,
         'longitude': longitude,
         'photo_path': jpegPhoto == null ? null : '$actor/$id/photo.jpg',
       }),
     );
+  }
+
+  /// RQF-309: only the five known categories are accepted. The list is
+  /// stored in a fixed order so a retry sends exactly the same payload.
+  static List<String> _cleanVictimCategories(List<String> values) {
+    final wanted = <String>{};
+
+    for (final value in values) {
+      final key = value.trim().toLowerCase();
+
+      if (!sosVictimCategories.contains(key)) {
+        throw ArgumentError('Unknown victim category: $value');
+      }
+
+      wanted.add(key);
+    }
+
+    return List<String>.unmodifiable([
+      for (final key in sosVictimCategories)
+        if (wanted.contains(key)) key,
+    ]);
   }
 
   Future<OfflineItem?> _ensureQueued(PreparedSos prepared) async {
