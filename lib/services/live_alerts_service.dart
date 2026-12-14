@@ -11,7 +11,6 @@ class LiveAlertsService {
   Stream<List<LiveAlert>> get alertsStream => _controller.stream;
 
   void startListening() {
-    // 1. Listen to new Cases (Medical, Water, Moved)
     _subscriptions.add(
         Supabase.instance.client
             .from('cases')
@@ -42,7 +41,6 @@ class LiveAlertsService {
         })
     );
 
-    // 2. Listen to Blocked Roads
     _subscriptions.add(
         Supabase.instance.client
             .from('blocked_roads')
@@ -66,7 +64,6 @@ class LiveAlertsService {
         })
     );
 
-    // 3. Listen to real Panic Alerts (Restored from teammate's service)
     _subscriptions.add(
         PanicAlertService.instance.watchStationAlerts().listen((panicAlerts) {
           for (var panic in panicAlerts) {
