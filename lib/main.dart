@@ -1,6 +1,9 @@
-﻿import 'package:flutter/material.dart';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'core/app_routes.dart';
 import 'core/auth_gate.dart';
@@ -8,28 +11,48 @@ import 'core/theme.dart';
 import 'l10n/app_localizations.dart';
 import 'services/secure_session_storage.dart';
 import 'services/session_service.dart';
+import 'services/settings_service.dart';
 import 'services/sync_service.dart';
 
 const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const _supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
-final ValueNotifier<Locale> appLocale = ValueNotifier(const Locale('en'));
+// App language. Owned by SettingsService so the profile language selector
+// (RQF-333) can change it and store it on the device.
+final ValueNotifier<Locale> appLocale = SettingsService.instance.locale;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  debugPrint('STARTUP 0: Initializing database...');
+  if (!kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.linux ||
+          defaultTargetPlatform == TargetPlatform.macOS)) {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    debugPrint('STARTUP: Desktop SQLite FFI initialized.');
+  }
+
   try {
+    debugPrint('STARTUP 1: Checking Supabase configuration...');
+
     final uri = Uri.tryParse(_supabaseUrl);
     if (uri == null || uri.host.isEmpty || _supabaseAnonKey.isEmpty) {
       throw StateError('Missing Supabase configuration.');
     }
 
+    debugPrint('STARTUP 2: Creating secure session storage...');
+
     final storage = SecureSessionStorage(
       legacySessionKey: 'sb-${uri.host.split('.').first}-auth-token',
     );
 
+    debugPrint('STARTUP 3: Preparing secure session storage...');
     await SessionService.prepareStartup(storage);
+    debugPrint('STARTUP 3: Secure session storage prepared.');
 
+    debugPrint('STARTUP 4: Initialising Supabase...');
     await Supabase.initialize(
       url: _supabaseUrl,
       publishableKey: _supabaseAnonKey,
@@ -40,27 +63,51 @@ Future<void> main() async {
         detectSessionInUri: false,
       ),
     );
+    debugPrint('STARTUP 4: Supabase initialised.');
 
-    SessionService.instance.configure(Supabase.instance.client, storage);
+    debugPrint('STARTUP 5: Configuring session service...');
+    SessionService.instance.configure(
+      Supabase.instance.client,
+      storage,
+    );
+    debugPrint('STARTUP 5: Session service configured.');
+
+    debugPrint('STARTUP 6: Starting sync service...');
     await SyncService.instance.start();
+    debugPrint('STARTUP 6: Sync service started.');
 
+    debugPrint('STARTUP 7: Loading settings...');
+    await SettingsService.instance.load();
+    debugPrint('STARTUP 7: Settings loaded.');
+
+    debugPrint('STARTUP 8: Launching ResQFlood...');
     runApp(const ResQFloodApp());
-  } catch (_) {
-    runApp(const MaterialApp(
-      home: Scaffold(
-        body: Center(
-          child: Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              'Secure startup could not finish. Check the app configuration and '
-              'device storage, then close and reopen ResQFlood. '
-              'Do not clear app data if you have unsent SOS requests.',
-              textAlign: TextAlign.center,
+  } catch (error, stackTrace) {
+    debugPrint('');
+    debugPrint('========== RESQFLOOD STARTUP FAILURE ==========');
+    debugPrint('ERROR TYPE: ${error.runtimeType}');
+    debugPrint('ERROR: $error');
+    debugPrint('STACK TRACE:');
+    debugPrintStack(stackTrace: stackTrace);
+    debugPrint('===============================================');
+
+    runApp(
+      const MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'Secure startup could not finish. Check the app configuration and '
+                'device storage, then close and reopen ResQFlood. '
+                'Do not clear app data if you have unsent SOS requests.',
+                textAlign: TextAlign.center,
+              ),
             ),
           ),
         ),
       ),
-    ));
+    );
   }
 }
 
@@ -101,7 +148,9 @@ class ResQFloodApp extends StatelessWidget {
                         children: [
                           CircularProgressIndicator(),
                           SizedBox(height: 16),
-                          Text('Signing out and clearing local account data…'),
+                          Text(
+                            'Signing out and clearing local account data…',
+                          ),
                         ],
                       )
                     : Column(

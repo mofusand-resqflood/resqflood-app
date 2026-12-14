@@ -8,6 +8,33 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/offline_item.dart';
+import 'responder_case_cache.dart';
+
+/// RQF-385: cached assigned and nearby cases for one first responder.
+class ResponderCasesSnapshot {
+  const ResponderCasesSnapshot({
+    required this.assigned,
+    required this.nearby,
+    this.cachedAt,
+  });
+
+  static const ResponderCasesSnapshot empty = ResponderCasesSnapshot(
+    assigned: [],
+    nearby: [],
+  );
+
+  /// Open cases assigned to the responder or their team.
+  final List<Map<String, dynamic>> assigned;
+
+  /// Open cases near the responder (or newest in their station when the
+  /// location is unknown). Never includes an assigned case.
+  final List<Map<String, dynamic>> nearby;
+
+  /// When the cases were downloaded. Null when nothing is cached.
+  final DateTime? cachedAt;
+
+  bool get isEmpty => assigned.isEmpty && nearby.isEmpty;
+}
 
 class LocalDatabase {
   LocalDatabase._();
@@ -19,6 +46,29 @@ class LocalDatabase {
 
   static const String _webQueuePrefix = 'rqf307.offline_queue.item.';
   static const String _webNextIdKey = 'rqf307.offline_queue.next_id';
+
+  // RQF-385: first responder items in the same offline queue.
+  static const String requestTypeMissionStatus = 'mission_status';
+  static const String requestTypeResponderRoadReport = 'responder_road_report';
+
+  /// Queue types used by the first responder role. They are stored in the
+  /// same table / browser storage as the resident items.
+  static const Set<String> responderRequestTypes = {
+    requestTypeMissionStatus,
+    requestTypeResponderRoadReport,
+  };
+
+  static bool isResponderRequestType(String requestType) =>
+      responderRequestTypes.contains(requestType);
+
+  // RQF-385: case cache groups and Last Sync storage.
+  static const String caseGroupAssigned = 'assigned';
+  static const String caseGroupNearby = 'nearby';
+  static const String caseGroupKey = '_rqf_group';
+  static const String caseCachedAtKey = '_rqf_cached_at';
+  static const String _lastSyncPrefix = 'rqf385.last_sync.';
+
+  final ResponderCaseCache _caseCache = ResponderCaseCache();
 
   static Database? _database;
   static Future<Database>? _opening;
@@ -156,6 +206,9 @@ class LocalDatabase {
   }
 
   void _validateRequestType(String requestType) {
+    // RQF-385: responder types are accepted as they are. Every other value
+    // must still be a resident OfflineItemType (unchanged behaviour).
+    if (isResponderRequestType(requestType)) return;
     OfflineItemType.fromString(requestType);
   }
 
@@ -531,5 +584,110 @@ class LocalDatabase {
       where: 'status != ?',
       whereArgs: [OfflineItemStatus.syncing.name],
     );
+  }
+  // ---------------------------------------------------------------------
+  // RQF-385: first responder case cache (assigned + nearby).
+  // Uses ResponderCaseCache (SharedPreferences), so it works on Android and
+  // on Chrome, and it is already cleared on logout by SessionService.
+  // ---------------------------------------------------------------------
+
+  /// Saves the responder's assigned and nearby cases. A nearby case that is
+  /// also assigned is kept only in the assigned list. Returns false when the
+  /// write was skipped because the account changed or is signing out.
+  Future<bool> saveResponderCases({
+    required String userId,
+    required List<Map<String, dynamic>> assigned,
+    required List<Map<String, dynamic>> nearby,
+    DateTime? cachedAt,
+  }) {
+    final time = (cachedAt ?? DateTime.now()).toUtc().toIso8601String();
+    final assignedIds = <String>{};
+    final rows = <Map<String, dynamic>>[];
+
+    for (final row in assigned) {
+      final id = row['id']?.toString();
+      if (id == null || id.isEmpty || !assignedIds.add(id)) continue;
+      rows.add({
+        ...row,
+        caseGroupKey: caseGroupAssigned,
+        caseCachedAtKey: time,
+      });
+    }
+
+    final nearbyIds = <String>{};
+    for (final row in nearby) {
+      final id = row['id']?.toString();
+      if (id == null ||
+          id.isEmpty ||
+          assignedIds.contains(id) ||
+          !nearbyIds.add(id)) {
+        continue;
+      }
+      rows.add({
+        ...row,
+        caseGroupKey: caseGroupNearby,
+        caseCachedAtKey: time,
+      });
+    }
+
+    return _caseCache.save(userId, rows);
+  }
+
+  /// Reads the cached cases of [userId]. Returns an empty snapshot when
+  /// nothing is cached or the cache belongs to another account.
+  Future<ResponderCasesSnapshot> readResponderCases(String userId) async {
+    if (userId.trim().isEmpty) return ResponderCasesSnapshot.empty;
+
+    final rows = await _caseCache.read(userId);
+    if (rows.isEmpty) return ResponderCasesSnapshot.empty;
+
+    final assigned = <Map<String, dynamic>>[];
+    final nearby = <Map<String, dynamic>>[];
+    DateTime? cachedAt;
+
+    for (final row in rows) {
+      final time = DateTime.tryParse('${row[caseCachedAtKey] ?? ''}');
+      if (time != null && (cachedAt == null || time.isAfter(cachedAt))) {
+        cachedAt = time;
+      }
+
+      if (row[caseGroupKey] == caseGroupAssigned) {
+        assigned.add(row);
+      } else if (row[caseGroupKey] == caseGroupNearby) {
+        nearby.add(row);
+      }
+    }
+
+    return ResponderCasesSnapshot(
+      assigned: assigned,
+      nearby: nearby,
+      cachedAt: cachedAt,
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // RQF-385: Last Sync time, one value per account.
+  // ---------------------------------------------------------------------
+
+  Future<void> saveLastSyncAt(String userId, DateTime time) async {
+    if (userId.trim().isEmpty) return;
+
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(
+      '$_lastSyncPrefix$userId',
+      time.toUtc().toIso8601String(),
+    );
+  }
+
+  Future<DateTime?> readLastSyncAt(String userId) async {
+    if (userId.trim().isEmpty) return null;
+
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final raw = preferences.getString('$_lastSyncPrefix$userId');
+      return raw == null ? null : DateTime.tryParse(raw);
+    } catch (_) {
+      return null;
+    }
   }
 }

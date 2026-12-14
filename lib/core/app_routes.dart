@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import 'auth_gate.dart';
 
@@ -10,9 +10,13 @@ import '../features/resident/auth/welcome_screen.dart';
 import '../features/resident/sos/sos_form_screen.dart';
 import '../features/resident/sos/sos_confirmation_screen.dart';
 import '../features/resident/tracking/active_request_screen.dart';
+import '../features/resident/tracking/shelter_qr_pass_screen.dart';
 import '../features/resident/dashboard/dashboard_screen.dart';
+import '../features/resident/offline/sms_update_screen.dart';
+import '../features/resident/profile/emergency_contacts_screen.dart';
 import '../features/resident/resident_shell.dart';
 import '../features/resident/profile/profile_screen.dart';
+import '../features/resident/profile/household_edit_screen.dart';
 import '../features/resident/nearby/report_blocked_road_screen.dart';
 import '../features/auth/role_selection_screen.dart';
 import '../features/responder/auth/biometric_unlock_screen.dart';
@@ -111,7 +115,7 @@ class AppRoutes {
     sosForm: (_) => const SosFormScreen(),
     sosConfirmation: (_) => const SosConfirmationScreen(),
     activeRequest: (_) => const ActiveRequestScreen(),
-    shelterQrPass: _placeholder('Shelter QR pass'),
+    shelterQrPass: (_) => const ShelterQrPassScreen(),
     nearby: _placeholder('Help around you'),
     reportBlockedRoad: (_) => const ReportBlockedRoadScreen(),
     chatbotTab: _placeholder('Ask ResQFlood'),
@@ -119,11 +123,11 @@ class AppRoutes {
     savedTopics: _placeholder('Saved emergency topics'),
     topicDetail: _placeholder('Emergency topic details'),
     syncStatus: _placeholder('Sync status'),
-    smsUpdate: _placeholder('Emergency SMS update'),
+    smsUpdate: (_) => const SmsUpdateScreen(),
     downloadMyArea: _placeholder('Download my area'),
     profile: (_) => const ProfileScreen(),
-    householdEdit: _placeholder('Edit household profile'),
-    emergencyContacts: _placeholder('Emergency contacts'),
+    householdEdit: (_) => const HouseholdEditScreen(),
+    emergencyContacts: (_) => const EmergencyContactsScreen(),
     accessibilitySettings: _placeholder('Accessibility settings'),
 
     responderLogin: (_) => const TacticalLoginScreen(),
