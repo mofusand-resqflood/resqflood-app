@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:resqflood_app/features/responder/home/widgets/mission_status_buttons.dart';
 import 'package:resqflood_app/features/responder/shell/profile_sheet.dart';
+import 'package:resqflood_app/services/duty_status_service.dart';
 import 'package:resqflood_app/services/location_broadcast_service.dart';
 
 Position _fakePosition({
@@ -21,6 +22,24 @@ Position _fakePosition({
     speed: 4.2,
     speedAccuracy: 1.0,
   );
+}
+
+class _FakeDutyStatusService extends DutyStatusService {
+  _FakeDutyStatusService({bool initialStatus = true}) : _onDuty = initialStatus;
+
+  bool _onDuty;
+
+  @override
+  Future<bool> getMyDutyStatus() async => _onDuty;
+
+  @override
+  Future<bool> setMyDutyStatus(bool onDuty) async {
+    _onDuty = onDuty;
+    return _onDuty;
+  }
+
+  @override
+  Future<MyTeamInfo?> getMyTeam() async => null;
 }
 
 void main() {
@@ -284,6 +303,7 @@ void main() {
                   ),
                   ProfileSheet(
                     broadcastService: service,
+                    dutyStatusService: _FakeDutyStatusService(),
                     stationId: 'STN-01',
                     memberId: 'MEM-12',
                     fullName: 'Afina Soleha',
@@ -317,3 +337,4 @@ void main() {
     );
   });
 }
+ 

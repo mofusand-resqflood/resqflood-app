@@ -27,7 +27,6 @@ import '../features/responder/maps/tactical_map_screen.dart';
 import '../features/responder/offline/sector_map_pack_screen.dart';
 import '../features/responder/reports/reports_screen.dart';
 import '../features/responder/reports/shift_briefing_screen.dart';
-import '../features/responder/requests/case_details_screen.dart';
 import '../features/responder/requests/requests_screen.dart';
 import '../features/responder/responder_shell.dart';
 import '../features/responder/teams/teams_screen.dart';
@@ -134,8 +133,7 @@ class AppRoutes {
     responderUnlock: (_) => const BiometricUnlockScreen(),
     responder: (_) => const ResponderShell(),
     responderCommandCenter: (_) => const CommandCenterScreen(),
-    responderRequests: (_) => const RequestsScreen(),
-    responderCaseDetails: (_) => const CaseDetailsScreen(),
+    responderRequests: (_) => const RequestsScreen(), responderCaseDetails: _placeholder('Responder Case Details'),
     responderTacticalMap: (_) => const TacticalMapScreen(),
     responderRoadReport: (_) => const RoadReportScreen(),
     responderTeams: (_) => const TeamsScreen(),

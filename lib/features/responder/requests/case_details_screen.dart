@@ -1,4 +1,4 @@
-﻿// ResQFlood | First Responder | Requests: Case details
+// ResQFlood | First Responder | Requests: Case details
 //
 // RQF-370: a responder opens a case, sees its latest status (Realtime),
 // accepts it when it is still free, and moves it through the mission phases.
