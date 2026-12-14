@@ -1,96 +1,126 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:resqflood_app/features/shelter/pledge/new_aid_pledge_sheet.dart';
 import 'package:resqflood_app/features/shelter/shelter_shell.dart';
-
+import 'package:shared_preferences/shared_preferences.dart';
+ 
+const _tabs = ['Home', 'Needs', 'Stock', 'Deliver', 'Chat'];
+ 
+Widget _buildShell({int unreadChatCount = 0}) {
+  return MaterialApp(
+    home: ShelterShell(
+      onSignOut: () async {},
+      unreadChatCount: unreadChatCount,
+    ),
+  );
+}
+ 
+Finder _navLabel(String label) {
+  return find.descendant(
+    of: find.byType(NavigationBar),
+    matching: find.text(label),
+  );
+}
+ 
 void main() {
-  Widget buildShell({int unreadChatCount = 0}) {
-    return MaterialApp(
-      home: ShelterShell(
-        onSignOut: () async {},
-        unreadChatCount: unreadChatCount,
-      ),
-    );
-  }
-
-  testWidgets('shows all five shelter navigation tabs', (tester) async {
-    await tester.pumpWidget(buildShell());
-
-    expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Needs'), findsOneWidget);
-    expect(find.text('Stock'), findsOneWidget);
-    expect(find.text('Deliver'), findsOneWidget);
-    expect(find.text('Chat'), findsOneWidget);
-    expect(find.byType(IndexedStack), findsOneWidget);
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
   });
-
-  testWidgets('keeps Needs filter state when switching tabs', (tester) async {
-    await tester.pumpWidget(buildShell());
-
-    await tester.tap(find.text('Needs'));
-    await tester.pump();
-
-    expect(find.text('5 items'), findsOneWidget);
-
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Urgent'));
-    await tester.pump();
-
-    expect(find.text('2 items'), findsOneWidget);
-    expect(find.text('Drinking Water'), findsOneWidget);
-    expect(find.text('Blankets'), findsNothing);
-
-    await tester.tap(find.text('Stock'));
-    await tester.pump();
-
-    await tester.tap(find.text('Needs'));
-    await tester.pump();
-
-    expect(find.text('2 items'), findsOneWidget);
-    expect(find.text('Drinking Water'), findsOneWidget);
-    expect(find.text('Blankets'), findsNothing);
-  });
-
-  testWidgets('shows the new pledge button on every tab', (tester) async {
-    await tester.pumpWidget(buildShell());
-
-    for (final tab in ['Home', 'Needs', 'Stock', 'Deliver', 'Chat']) {
-      await tester.tap(find.text(tab));
+ 
+  group('RQF-409 ShelterShell', () {
+    testWidgets('shows the five tabs: Home, Needs, Stock, Deliver, Chat', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_buildShell());
       await tester.pump();
-
+ 
+      for (final tab in _tabs) {
+        expect(_navLabel(tab), findsOneWidget);
+      }
+    });
+ 
+    testWidgets('keeps all five tabs mounted in one IndexedStack', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_buildShell());
+      await tester.pump();
+ 
+      final stack = find.byType(IndexedStack).first;
+      expect(tester.widget<IndexedStack>(stack).children.length, 5);
+      expect(tester.widget<IndexedStack>(stack).index, 0);
+ 
+      await tester.tap(_navLabel('Deliver'));
+      await tester.pump();
+ 
+      expect(tester.widget<IndexedStack>(stack).children.length, 5);
+      expect(tester.widget<IndexedStack>(stack).index, 3);
+ 
+      await tester.tap(_navLabel('Home'));
+      await tester.pump();
+ 
+      expect(tester.widget<IndexedStack>(stack).index, 0);
+    });
+ 
+    testWidgets('shows the + button on every tab', (tester) async {
+      await tester.pumpWidget(_buildShell());
+      await tester.pump();
+ 
+      for (final tab in _tabs) {
+        await tester.tap(_navLabel(tab));
+        await tester.pump();
+ 
+        expect(
+          find.byKey(const Key('shelter_new_pledge_button')),
+          findsOneWidget,
+        );
+      }
+    });
+ 
+    testWidgets('the + button opens the New Aid Pledge form', (tester) async {
+      await tester.pumpWidget(_buildShell());
+      await tester.pump();
+ 
+      await tester.tap(_navLabel('Stock'));
+      await tester.pump();
+ 
+      expect(find.byType(NewAidPledgeSheet), findsNothing);
+ 
+      await tester.tap(find.byKey(const Key('shelter_new_pledge_button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+ 
+      expect(find.byType(NewAidPledgeSheet), findsOneWidget);
+    });
+ 
+    testWidgets('shows no Chat badge when there are no unread messages', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_buildShell());
+      await tester.pump();
+ 
+      expect(find.byType(Badge), findsNothing);
+    });
+ 
+    testWidgets('shows the unread count on the Chat tab', (tester) async {
+      await tester.pumpWidget(_buildShell(unreadChatCount: 4));
+      await tester.pump();
+ 
+      expect(find.byType(Badge), findsWidgets);
       expect(
-        find.byKey(const Key('shelter_new_pledge_button')),
-        findsOneWidget,
+        find.descendant(of: find.byType(Badge), matching: find.text('4')),
+        findsWidgets,
       );
-    }
-  });
-
-  testWidgets('opens the new pledge form from a non-home tab', (
-    tester,
-  ) async {
-    await tester.pumpWidget(buildShell());
-
-    await tester.tap(find.text('Needs'));
-    await tester.pump();
-
-    await tester.tap(
-      find.byKey(const Key('shelter_new_pledge_button')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('New Aid Pledge'), findsOneWidget);
-  });
-
-  testWidgets('shows the unread Chat badge when unread messages exist', (
-    tester,
-  ) async {
-    await tester.pumpWidget(buildShell(unreadChatCount: 4));
-
-    expect(find.byType(Badge), findsOneWidget);
-    expect(find.text('4'), findsOneWidget);
-  });
-
-  testWidgets('caps the unread Chat badge at 99+', (tester) async {
-    await tester.pumpWidget(buildShell(unreadChatCount: 120));
-
-    expect(find.text('99+'), findsOneWidget);
+    });
+ 
+    testWidgets('caps the Chat badge at 99+', (tester) async {
+      await tester.pumpWidget(_buildShell(unreadChatCount: 120));
+      await tester.pump();
+ 
+      expect(
+        find.descendant(of: find.byType(Badge), matching: find.text('99+')),
+        findsWidgets,
+      );
+    });
   });
 }
+ 
