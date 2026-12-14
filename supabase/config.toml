@@ -4,3 +4,6 @@
 
 [functions.member_login]
 verify_jwt = false
+
+[functions.ask_procedures]
+verify_jwt = false
