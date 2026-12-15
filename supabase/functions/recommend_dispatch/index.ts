@@ -1,317 +1,510 @@
-﻿// ResQFlood | First Responder | Requests: AI team and equipment recommendation (RQF-372)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-export type EquipmentType = "Fibre Rescue Boat" | "4WD Truck";
+const DUPLICATE_RADIUS_M = 75;
+const DUPLICATE_WINDOW_MS = 3 * 60 * 60 * 1000;
+const MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 
-export interface EquipmentItemRow {
-  id?: string;
+// An overloaded model can hang. Give each model this long, then try the
+// next one and finally the rule-based reason.
+const MODEL_TIMEOUT_MS = 10000;
+
+export interface DispatchCaseInput {
+  id: string;
+  case_ref?: string;
+  title?: string;
+  description?: string;
+  priority?: string | null; // critical | high | normal | P1..P4
+  water_depth_m?: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  people_count?: number;
+  victim_categories?: string[];
+  created_at: string;
   station_id?: string | null;
   zone?: string | null;
-  team_id?: string | null;
-  name: string;
-  quantity: number;
-  status: string;
 }
 
-export interface TeamRow {
+export interface DispatchTeamInput {
   id: string;
   name: string;
   station_id?: string | null;
-  zone_name?: string | null;
   zone?: string | null;
-  status: string;
+  status?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  active_cases?: number;
 }
 
-export interface DispatchInput {
-  case_id?: string;
-  case_ref?: string;
-  title?: string;
-  priority?: string;
-  headcount?: number;
-  ai_depth_min?: number | null;
-  ai_depth_max?: number | null;
-  water_depth_category?: string | null;
-  vulnerable_tags?: string[];
-  zone?: string | null;
-  station_id?: string | null;
-}
-
-export interface DispatchSuggestion {
-  recommended_team_id: string | null;
-  recommended_team_name: string;
-  recommended_team_zone: string;
-  equipment_type: EquipmentType;
-  equipment_available: boolean;
-  available_quantity: number;
-  reason: string;
-  source: "ai" | "rule_fallback";
-  metrics: {
-    effective_depth_m: number | null;
-    headcount: number;
-    boat_available_qty: number;
-    truck_available_qty: number;
+export interface TeamRecommendationScore {
+  team_id: string;
+  team_name: string;
+  score: number;
+  distance_km: number | null;
+  active_cases: number;
+  breakdown: {
+    criticality_points: number;
+    depth_points: number;
+    distance_points: number;
+    duplicate_points: number;
+    workload_penalty: number;
   };
 }
 
-function classifyEquipmentName(name: string): EquipmentType | null {
-  const lower = name.toLowerCase();
-  if (lower.includes("boat") || lower.includes("bot")) {
-    return "Fibre Rescue Boat";
-  }
-  if (
-    lower.includes("4wd") ||
-    lower.includes("4x4") ||
-    lower.includes("truck") ||
-    lower.includes("trak")
-  ) {
-    return "4WD Truck";
+export interface DispatchRecommendationResult {
+  case_id: string;
+  recommended_team_id: string;
+  recommended_team_name: string;
+  score: number;
+  reason: string;
+  source: "ai" | "rule_fallback";
+  duplicate_cluster_ids: string[];
+  duplicate_count: number;
+  ranked_teams: TeamRecommendationScore[];
+  // RQF-372
+  equipment_type: EquipmentType;
+  equipment_checked: boolean;
+  equipment_available: boolean;
+  equipment_quantity: number;
+  equipment_team_id: string | null;
+  equipment_reason: string;
+}
+
+// RQF-372: equipment type suggestion.
+export type EquipmentType = "Fibre Rescue Boat" | "4WD Truck";
+
+export const BOAT_TYPE: EquipmentType = "Fibre Rescue Boat";
+export const TRUCK_TYPE: EquipmentType = "4WD Truck";
+
+// Water this deep or deeper needs a boat. From 0.5 m a boat is also used when
+// the group is large, because many people wading is unsafe.
+export const BOAT_DEPTH_M = 0.8;
+export const BOAT_DEPTH_WITH_CROWD_M = 0.5;
+export const CROWD_HEADCOUNT = 5;
+
+// Rows of the `equipment` table (RQF-380).
+export interface EquipmentInput {
+  team_id?: string | null;
+  name?: string | null;
+  category?: string | null;
+  quantity?: number | null;
+  is_available?: boolean | null;
+}
+
+export interface EquipmentSuggestion {
+  equipment_type: EquipmentType;
+  equipment_checked: boolean;
+  equipment_available: boolean;
+  equipment_quantity: number;
+  equipment_team_id: string | null;
+  equipment_reason: string;
+}
+
+export function classifyEquipment(item: EquipmentInput): EquipmentType | null {
+  const category = (item.category ?? "").toLowerCase().trim();
+  if (category === "boat") return BOAT_TYPE;
+  if (category === "4wd_truck") return TRUCK_TYPE;
+  const name = (item.name ?? "").toLowerCase();
+  if (name.includes("boat")) return BOAT_TYPE;
+  if (name.includes("4wd") || name.includes("4x4") || name.includes("truck")) {
+    return TRUCK_TYPE;
   }
   return null;
 }
 
-function resolveEffectiveDepth(input: DispatchInput): number | null {
-  const min = typeof input.ai_depth_min === "number" && !Number.isNaN(input.ai_depth_min)
-    ? input.ai_depth_min
-    : null;
-  const max = typeof input.ai_depth_max === "number" && !Number.isNaN(input.ai_depth_max)
-    ? input.ai_depth_max
-    : null;
-
-  if (max !== null) return max;
-  if (min !== null) return min;
-
-  const cat = (input.water_depth_category ?? "").toLowerCase().trim();
-  if (!cat) return null;
-  if (cat.includes("roof") || cat.includes("chest") || cat.includes("deep")) return 1.5;
-  if (cat.includes("waist")) return 1.0;
-  if (cat.includes("knee") || cat.includes("moderate")) return 0.5;
-  if (cat.includes("ankle") || cat.includes("shallow")) return 0.2;
-  return null;
+function isReadyEquipment(item: EquipmentInput): boolean {
+  return item.is_available !== false && (item.quantity ?? 0) > 0;
 }
 
-/**
- * Deterministic rule engine for RQF-372:
- * - Water depth >= 0.8m (waist-deep or higher) requires Fibre Rescue Boat.
- * - Water depth < 0.8m (or unestimated shallow/moderate urban flood) uses 4WD Truck.
- * - Checks live availability in `equipment_items`; if preferred equipment has 0 available
- *   and the alternative is available, falls back gracefully and explains why in `reason`.
- * - Accounts for headcount (>= 5 people) and vulnerable victim groups.
- */
-export function computeRuleBasedSuggestion(
-  input: DispatchInput,
-  teams: TeamRow[],
-  equipmentItems: EquipmentItemRow[],
-): DispatchSuggestion {
-  const headcount =
-    typeof input.headcount === "number" && input.headcount >= 1
-      ? Math.round(input.headcount)
-      : 1;
-  const effectiveDepth = resolveEffectiveDepth(input);
-  const vulnerable = Array.isArray(input.vulnerable_tags) ? input.vulnerable_tags : [];
+export function suggestEquipment(
+  targetCase: DispatchCaseInput,
+  rankedTeams: TeamRecommendationScore[],
+  equipment: EquipmentInput[],
+): EquipmentSuggestion {
+  const headcount = Math.max(1, Math.round(targetCase.people_count ?? 1));
+  const depth = targetCase.water_depth_m ?? null;
 
-  let boatQty = 0;
-  let truckQty = 0;
-  const teamEquipmentMap = new Map<string, Set<EquipmentType>>();
+  const needsBoat = depth != null &&
+    (depth >= BOAT_DEPTH_M ||
+      (depth >= BOAT_DEPTH_WITH_CROWD_M && headcount >= CROWD_HEADCOUNT));
+  const preferred: EquipmentType = needsBoat ? BOAT_TYPE : TRUCK_TYPE;
 
-  for (const item of equipmentItems) {
-    const status = (item.status ?? "").toLowerCase();
-    const isReady = status === "available" || status === "operational";
-    const qty = typeof item.quantity === "number" ? item.quantity : 0;
-    if (!isReady || qty <= 0) continue;
+  let depthReason: string;
+  if (depth == null) {
+    depthReason = "Water depth is unknown, so a 4WD Truck is the default.";
+  } else if (depth >= BOAT_DEPTH_M) {
+    depthReason =
+      `Water depth ${depth.toFixed(1)}m is 0.8m or more, so a boat is needed.`;
+  } else if (needsBoat) {
+    depthReason =
+      `Water depth ${depth.toFixed(1)}m with ${headcount} people, so a boat is safer.`;
+  } else {
+    depthReason =
+      `Water depth ${depth.toFixed(1)}m is under 0.8m, so a 4WD Truck can reach.`;
+  }
+  const crowdReason = headcount >= CROWD_HEADCOUNT
+    ? ` ${headcount} people may need extra trips.`
+    : "";
 
-    const eqType = classifyEquipmentName(item.name ?? "");
-    if (!eqType) continue;
+  if (equipment.length === 0) {
+    return {
+      equipment_type: preferred,
+      equipment_checked: false,
+      equipment_available: false,
+      equipment_quantity: 0,
+      equipment_team_id: null,
+      equipment_reason: `${depthReason}${crowdReason} Stock was not checked.`,
+    };
+  }
 
-    if (eqType === "Fibre Rescue Boat") boatQty += qty;
-    if (eqType === "4WD Truck") truckQty += qty;
+  // Only gear that belongs to a team that can be assigned counts.
+  const candidateIds = new Set(rankedTeams.map((t) => t.team_id));
+  const stock = new Map<EquipmentType, { qty: number; teams: Set<string> }>([
+    [BOAT_TYPE, { qty: 0, teams: new Set<string>() }],
+    [TRUCK_TYPE, { qty: 0, teams: new Set<string>() }],
+  ]);
+  for (const item of equipment) {
+    if (!item.team_id || !candidateIds.has(item.team_id)) continue;
+    if (!isReadyEquipment(item)) continue;
+    const type = classifyEquipment(item);
+    if (!type) continue;
+    const entry = stock.get(type)!;
+    entry.qty += item.quantity ?? 0;
+    entry.teams.add(item.team_id);
+  }
 
-    if (item.team_id) {
-      const set = teamEquipmentMap.get(item.team_id) ?? new Set<EquipmentType>();
-      set.add(eqType);
-      teamEquipmentMap.set(item.team_id, set);
+  let chosen = preferred;
+  let switched = false;
+  if (stock.get(preferred)!.qty <= 0) {
+    const alternative = preferred === BOAT_TYPE ? TRUCK_TYPE : BOAT_TYPE;
+    if (stock.get(alternative)!.qty > 0) {
+      chosen = alternative;
+      switched = true;
     }
   }
 
-  // Rule 1: Depth threshold (>= 0.8m requires Fibre Rescue Boat; < 0.8m or unknown prefers 4WD Truck)
-  const needsBoatByDepth = effectiveDepth !== null && effectiveDepth >= 0.8;
-  const preferredEquipment: EquipmentType = needsBoatByDepth
-    ? "Fibre Rescue Boat"
-    : "4WD Truck";
+  const qty = stock.get(chosen)!.qty;
+  const owners = stock.get(chosen)!.teams;
+  const ownerTeam = rankedTeams.find((t) => owners.has(t.team_id)) ?? null;
 
-  let chosenEquipment: EquipmentType = preferredEquipment;
-  let availableQty = preferredEquipment === "Fibre Rescue Boat" ? boatQty : truckQty;
-  let switchedDueToStock = false;
-
-  if (availableQty <= 0) {
-    const altEquipment: EquipmentType =
-      preferredEquipment === "Fibre Rescue Boat" ? "4WD Truck" : "Fibre Rescue Boat";
-    const altQty = altEquipment === "Fibre Rescue Boat" ? boatQty : truckQty;
-    if (altQty > 0) {
-      chosenEquipment = altEquipment;
-      availableQty = altQty;
-      switchedDueToStock = true;
-    }
-  }
-
-  const equipmentAvailable = availableQty > 0;
-
-  // Rule 2: Pick best available unit/team
-  const availableTeams = teams.filter(
-    (t) => (t.status ?? "").toLowerCase() === "available",
-  );
-  const candidateTeams = availableTeams.length > 0 ? availableTeams : teams;
-
-  let selectedTeam: TeamRow | null = null;
-  if (candidateTeams.length > 0) {
-    const scored = candidateTeams.map((team) => {
-      let score = 0;
-      if ((team.status ?? "").toLowerCase() === "available") score += 10;
-
-      const ownedTypes = teamEquipmentMap.get(team.id);
-      if (ownedTypes?.has(chosenEquipment)) score += 8;
-
-      const tName = (team.name ?? "").toLowerCase();
-      if (chosenEquipment === "Fibre Rescue Boat" && (tName.includes("boat") || tName.includes("water"))) {
-        score += 5;
-      }
-      if (chosenEquipment === "4WD Truck" && (tName.includes("land") || tName.includes("4wd") || tName.includes("truck") || tName.includes("rescue"))) {
-        score += 4;
-      }
-
-      const teamZone = (team.zone_name ?? team.zone ?? "").toLowerCase();
-      const caseZone = (input.zone ?? "").toLowerCase();
-      if (caseZone && teamZone && teamZone.includes(caseZone)) score += 3;
-
-      return { team, score };
-    });
-
-    scored.sort((a, b) => b.score - a.score);
-    selectedTeam = scored[0].team;
-  }
-
-  // Rule 3: Build clear human-readable reason
-  const reasons: string[] = [];
-
-  if (effectiveDepth !== null) {
-    if (needsBoatByDepth) {
-      reasons.push(
-        `Water depth is ${effectiveDepth.toFixed(1)}m (>= 0.8m), requiring watercraft access.`,
-      );
-    } else {
-      reasons.push(
-        `Water depth is ${effectiveDepth.toFixed(1)}m (< 0.8m), suitable for high-clearance ground vehicle access.`,
-      );
-    }
+  let stockReason: string;
+  if (switched) {
+    stockReason =
+      `${preferred} is not available, so ${chosen} is suggested (${qty} available).`;
+  } else if (qty > 0) {
+    stockReason = `${qty} ${chosen} available.`;
   } else {
-    reasons.push(
-      "Water depth is not yet measured; defaulting to versatile 4WD ground response.",
-    );
-  }
-
-  if (switchedDueToStock) {
-    reasons.push(
-      `${preferredEquipment} is currently unavailable in inventory, so ${chosenEquipment} (${availableQty} available) is recommended instead.`,
-    );
-  } else if (equipmentAvailable) {
-    reasons.push(
-      `${chosenEquipment} is in stock (${availableQty} unit${availableQty === 1 ? "" : "s"} available).`,
-    );
-  } else {
-    reasons.push(
-      `No ${chosenEquipment} units are currently marked available in inventory—verify depot readiness before dispatch.`,
-    );
-  }
-
-  if (headcount >= 5) {
-    reasons.push(
-      `High headcount (${headcount} people) may require multi-trip shuttle or extra life vests.`,
-    );
-  } else {
-    reasons.push(`Sized for ${headcount} ${headcount === 1 ? "person" : "people"}.`);
-  }
-
-  if (vulnerable.length > 0) {
-    reasons.push(`Priority care needed for: ${vulnerable.join(", ")}.`);
+    stockReason = `No ${chosen} is ready. Confirm stock before dispatch.`;
   }
 
   return {
-    recommended_team_id: selectedTeam?.id ?? null,
-    recommended_team_name: selectedTeam?.name ?? "Next Available Rescue Unit",
-    recommended_team_zone:
-      selectedTeam?.zone_name ?? selectedTeam?.zone ?? input.zone ?? "Assigned Zone",
-    equipment_type: chosenEquipment,
-    equipment_available: equipmentAvailable,
-    available_quantity: availableQty,
-    reason: reasons.join(" "),
-    source: "rule_fallback",
-    metrics: {
-      effective_depth_m: effectiveDepth,
-      headcount,
-      boat_available_qty: boatQty,
-      truck_available_qty: truckQty,
-    },
+    equipment_type: chosen,
+    equipment_checked: true,
+    equipment_available: qty > 0,
+    equipment_quantity: qty,
+    equipment_team_id: ownerTeam?.team_id ?? null,
+    equipment_reason: `${depthReason} ${stockReason}${crowdReason}`,
   };
 }
 
-async function enhanceReasonWithAi(
-  input: DispatchInput,
-  baseline: DispatchSuggestion,
-): Promise<DispatchSuggestion> {
-  const geminiApiKey = Deno.env.get("GEMINI_API_KEY");
-  if (!geminiApiKey) return baseline;
+function jsonResponse(body: Record<string, unknown>, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      ...corsHeaders,
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}
 
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
+export function haversineMeters(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
 
-    const prompt = `You are a flood rescue dispatch advisor in Malaysia.
-Given the incident data and deterministic equipment check below, write a concise 1-to-2 sentence operational dispatch reason explaining why "${baseline.recommended_team_name}" with "${baseline.equipment_type}" is recommended. Keep all facts accurate and do not invent equipment that isn't available.
+export function findDuplicateCluster(
+  target: DispatchCaseInput,
+  allCases: DispatchCaseInput[],
+): string[] {
+  if (target.latitude == null || target.longitude == null) {
+    return [];
+  }
+  const targetTime = new Date(target.created_at).getTime();
+  if (Number.isNaN(targetTime)) return [];
 
-Incident:
-- Title: ${input.title ?? "Flood Rescue"}
-- Priority: ${input.priority ?? "P2"}
-- Headcount: ${baseline.metrics.headcount}
-- Water depth (m): ${baseline.metrics.effective_depth_m ?? "unknown"}
-- Vulnerable groups: ${(input.vulnerable_tags ?? []).join(", ") || "none"}
-- Selected unit: ${baseline.recommended_team_name} (${baseline.recommended_team_zone})
-- Selected equipment: ${baseline.equipment_type} (Available qty: ${baseline.available_quantity}, Boats ready: ${baseline.metrics.boat_available_qty}, 4WD Trucks ready: ${baseline.metrics.truck_available_qty})
-- Rule baseline note: ${baseline.reason}
+  const clusterIds: string[] = [];
+  for (const other of allCases) {
+    if (other.id === target.id) continue;
+    if (other.latitude == null || other.longitude == null) continue;
 
-Return ONLY plain text (max 45 words).`;
+    const otherTime = new Date(other.created_at).getTime();
+    if (Number.isNaN(otherTime)) continue;
 
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.2, maxOutputTokens: 120 },
-        }),
-      },
+    const timeDiff = Math.abs(targetTime - otherTime);
+    if (timeDiff > DUPLICATE_WINDOW_MS) continue;
+
+    const distM = haversineMeters(
+      target.latitude,
+      target.longitude,
+      other.latitude,
+      other.longitude,
     );
-    clearTimeout(timer);
+    if (distM <= DUPLICATE_RADIUS_M) {
+      clusterIds.push(other.id);
+    }
+  }
+  return clusterIds;
+}
 
-    if (!res.ok) return baseline;
-    const data = await res.json();
-    const aiText = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-    if (!aiText || aiText.length < 10) return baseline;
+function criticalityScore(priority?: string | null): number {
+  const p = (priority ?? "normal").toLowerCase().trim();
+  if (p === "critical" || p === "p1") return 40;
+  if (p === "high" || p === "p2") return 28;
+  if (p === "p3") return 18;
+  return 12;
+}
+
+function waterDepthScore(depthM?: number | null): number {
+  if (depthM == null || depthM <= 0) return 5;
+  if (depthM >= 1.5) return 25;
+  if (depthM >= 0.8) return 18;
+  if (depthM >= 0.3) return 12;
+  return 6;
+}
+
+export function scoreTeamsForCase(
+  targetCase: DispatchCaseInput,
+  teams: DispatchTeamInput[],
+  allCases: DispatchCaseInput[],
+): {
+  duplicateClusterIds: string[];
+  rankedTeams: TeamRecommendationScore[];
+} {
+  const duplicateClusterIds = findDuplicateCluster(targetCase, allCases);
+  const critPts = criticalityScore(targetCase.priority);
+  const depthPts = waterDepthScore(targetCase.water_depth_m);
+  const dupPts = Math.min(duplicateClusterIds.length * 8, 24);
+
+  const rankedTeams: TeamRecommendationScore[] = teams.map((team) => {
+    let distanceKm: number | null = null;
+    let distPts = 10;
+
+    if (
+      targetCase.latitude != null &&
+      targetCase.longitude != null &&
+      team.latitude != null &&
+      team.longitude != null
+    ) {
+      const distM = haversineMeters(
+        targetCase.latitude,
+        targetCase.longitude,
+        team.latitude,
+        team.longitude,
+      );
+      distanceKm = Math.round((distM / 1000) * 10) / 10;
+      if (distanceKm <= 2) distPts = 25;
+      else if (distanceKm <= 5) distPts = 20;
+      else if (distanceKm <= 10) distPts = 14;
+      else if (distanceKm <= 20) distPts = 8;
+      else distPts = 3;
+    } else if (
+      targetCase.station_id &&
+      team.station_id &&
+      targetCase.station_id === team.station_id
+    ) {
+      distPts = 18;
+    }
+
+    const activeCases = Math.max(0, team.active_cases ?? 0);
+    const workloadPenalty = Math.min(activeCases * 12, 36);
+
+    const rawScore = critPts + depthPts + distPts + dupPts - workloadPenalty;
+    const score = Math.max(0, Math.min(100, Math.round(rawScore)));
 
     return {
-      ...baseline,
-      reason: aiText.replace(/\s+/g, " ").trim(),
-      source: "ai",
+      team_id: team.id,
+      team_name: team.name,
+      score,
+      distance_km: distanceKm,
+      active_cases: activeCases,
+      breakdown: {
+        criticality_points: critPts,
+        depth_points: depthPts,
+        distance_points: distPts,
+        duplicate_points: dupPts,
+        workload_penalty: workloadPenalty,
+      },
     };
-  } catch {
-    return baseline;
+  });
+
+  rankedTeams.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    const distA = a.distance_km ?? 9999;
+    const distB = b.distance_km ?? 9999;
+    if (distA !== distB) return distA - distB;
+    return a.active_cases - b.active_cases;
+  });
+
+  return { duplicateClusterIds, rankedTeams };
+}
+
+export function buildRuleBasedReason(
+  targetCase: DispatchCaseInput,
+  topTeam: TeamRecommendationScore,
+  duplicateCount: number,
+): string {
+  const parts: string[] = [];
+  const priorityLabel = (targetCase.priority ?? "normal").toUpperCase();
+  parts.push(`${priorityLabel} priority`);
+
+  if (targetCase.water_depth_m != null && targetCase.water_depth_m > 0) {
+    parts.push(`${targetCase.water_depth_m.toFixed(1)}m water depth`);
   }
+
+  if (topTeam.distance_km != null) {
+    parts.push(`${topTeam.team_name} is ${topTeam.distance_km.toFixed(1)} km away`);
+  } else {
+    parts.push(`${topTeam.team_name} covers this station`);
+  }
+
+  if (duplicateCount > 0) {
+    parts.push(
+      `${duplicateCount} nearby duplicate report${duplicateCount > 1 ? "s" : ""} within 75m/3h`,
+    );
+  }
+
+  parts.push(
+    topTeam.active_cases === 0
+      ? "team is currently free"
+      : `${topTeam.active_cases} active mission${topTeam.active_cases > 1 ? "s" : ""}`,
+  );
+
+  return `Recommended ${topTeam.team_name}: ${parts.join(", ")}.`;
+}
+
+async function generateAiReason(
+  targetCase: DispatchCaseInput,
+  topTeam: TeamRecommendationScore,
+  duplicateCount: number,
+  fallbackReason: string,
+  equipment?: EquipmentSuggestion,
+): Promise<{ reason: string; source: "ai" | "rule_fallback" }> {
+  const apiKey = Deno.env.get("GEMINI_API_KEY");
+  if (!apiKey) {
+    return { reason: fallbackReason, source: "rule_fallback" };
+  }
+
+  const prompt = `You are an emergency flood dispatch coordinator for ResQFlood in Malaysia.
+Write ONE concise, factual 1-sentence justification (max 40 words) explaining why ${topTeam.team_name} is recommended for this rescue case${equipment ? ` and why ${equipment.equipment_type} is the suggested equipment` : ""}.
+Do not invent facts; use only the metrics below:
+- Case Priority: ${targetCase.priority ?? "normal"}
+- Water Depth: ${targetCase.water_depth_m != null ? `${targetCase.water_depth_m}m` : "unknown"}
+- People Count: ${targetCase.people_count ?? 1}
+- Distance to Team: ${topTeam.distance_km != null ? `${topTeam.distance_km} km` : "same station"}
+- Team Active Missions: ${topTeam.active_cases}
+- Duplicate Reports (within 75m & 3h): ${duplicateCount}
+${equipment ? `- Suggested Equipment: ${equipment.equipment_type} (${equipment.equipment_checked ? `${equipment.equipment_quantity} available` : "stock not checked"})\n` : ""}- Rule Summary: ${fallbackReason}`;
+
+  for (const model of MODELS) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.2, maxOutputTokens: 110 },
+          }),
+          signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
+        },
+      );
+      if (!res.ok) continue;
+      const data = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (text && text.length > 0) {
+        return { reason: text.replace(/\s+/g, " "), source: "ai" };
+      }
+    } catch {
+      // Try next model or fall back to rule-based reason
+    }
+  }
+
+  return { reason: fallbackReason, source: "rule_fallback" };
+}
+
+export async function recommendForPayload(
+  targetCase: DispatchCaseInput,
+  teams: DispatchTeamInput[],
+  allCases: DispatchCaseInput[],
+  equipment: EquipmentInput[] = [],
+): Promise<DispatchRecommendationResult> {
+  if (teams.length === 0) {
+    throw new Error("No available teams to recommend.");
+  }
+
+  const { duplicateClusterIds, rankedTeams } = scoreTeamsForCase(
+    targetCase,
+    teams,
+    allCases,
+  );
+
+  // RQF-372: pick the equipment first, then prefer the best-ranked team that
+  // actually owns it. When no team owns it, the top-ranked team stays.
+  const equipmentSuggestion = suggestEquipment(
+    targetCase,
+    rankedTeams,
+    equipment,
+  );
+  const topTeam = rankedTeams.find(
+    (t) => t.team_id === equipmentSuggestion.equipment_team_id,
+  ) ?? rankedTeams[0];
+
+  const ruleReason = buildRuleBasedReason(
+    targetCase,
+    topTeam,
+    duplicateClusterIds.length,
+  );
+  const fallbackReason =
+    `${ruleReason} ${equipmentSuggestion.equipment_reason}`;
+  const { reason, source } = await generateAiReason(
+    targetCase,
+    topTeam,
+    duplicateClusterIds.length,
+    fallbackReason,
+    equipmentSuggestion,
+  );
+
+  return {
+    case_id: targetCase.id,
+    recommended_team_id: topTeam.team_id,
+    recommended_team_name: topTeam.team_name,
+    score: topTeam.score,
+    reason,
+    source,
+    duplicate_cluster_ids: duplicateClusterIds,
+    duplicate_count: duplicateClusterIds.length,
+    ranked_teams: rankedTeams,
+    ...equipmentSuggestion,
+  };
 }
 
 export async function handleRequest(request: Request): Promise<Response> {
@@ -320,108 +513,194 @@ export async function handleRequest(request: Request): Promise<Response> {
   }
 
   if (request.method !== "POST") {
-    return new Response(
-      JSON.stringify({ error: "method_not_allowed", message: "Use POST." }),
-      {
-        status: 405,
-        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" },
-      },
-    );
+    return jsonResponse({ error: "method_not_allowed" }, 405);
   }
 
   try {
-    const body = (await request.json().catch(() => ({}))) as DispatchInput & {
-      teams?: TeamRow[];
-      equipment_items?: EquipmentItemRow[];
-      skip_ai?: boolean;
-    };
+    const body = await request.json();
 
-    let teams: TeamRow[] = Array.isArray(body.teams) ? body.teams : [];
-    let equipmentItems: EquipmentItemRow[] = Array.isArray(body.equipment_items)
-      ? body.equipment_items
-      : [];
+    // Direct payload mode (used by unit/integration callers with pre-fetched state)
+    if (body?.target_case && Array.isArray(body?.teams)) {
+      const result = await recommendForPayload(
+        body.target_case as DispatchCaseInput,
+        body.teams as DispatchTeamInput[],
+        Array.isArray(body.all_cases)
+          ? (body.all_cases as DispatchCaseInput[])
+          : [body.target_case as DispatchCaseInput],
+        Array.isArray(body.equipment)
+          ? (body.equipment as EquipmentInput[])
+          : [],
+      );
+      return jsonResponse(result as unknown as Record<string, unknown>, 200);
+    }
 
+    // Database-backed mode using caller's JWT
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
-    const serviceKey =
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_ANON_KEY");
+    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
+    const authHeader = request.headers.get("Authorization");
 
-    if (supabaseUrl && serviceKey && (teams.length === 0 || equipmentItems.length === 0)) {
-      const supabase = createClient(supabaseUrl, serviceKey);
+    if (!supabaseUrl || !supabaseAnonKey || !authHeader) {
+      return jsonResponse({ error: "unauthorized" }, 401);
+    }
 
-      if (teams.length === 0) {
-        const { data: teamRows } = await supabase
-          .from("teams")
-          .select("id, name, station_id, zone_name, status");
-        if (Array.isArray(teamRows)) {
-          teams = teamRows as TeamRow[];
-        }
+    const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: authHeader } },
+    });
+
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+    if (authError || !user) {
+      return jsonResponse({ error: "unauthorized" }, 401);
+    }
+
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (profile?.role !== "dispatcher" && profile?.role !== "team_lead") {
+      return jsonResponse({ error: "forbidden_dispatcher_required" }, 403);
+    }
+
+    const { data: openRequests, error: reqErr } = await supabase
+      .from("requests")
+      .select(
+        "id, description, priority, water_depth_max_m, latitude, longitude, people_count, victim_categories, created_at, station_id, status, assigned_team_id",
+      )
+      .in("status", ["pending", "acknowledged"])
+      .is("assigned_team_id", null)
+      .order("created_at", { ascending: true })
+      .limit(50);
+
+    if (reqErr) {
+      return jsonResponse({ error: reqErr.message }, 500);
+    }
+
+    if (!openRequests || openRequests.length === 0) {
+      return jsonResponse({ recommendation: null, message: "No unassigned requests." }, 200);
+    }
+
+    const mappedCases: DispatchCaseInput[] = openRequests.map((r) => ({
+      id: r.id,
+      description: r.description,
+      priority: r.priority,
+      water_depth_m: r.water_depth_max_m,
+      latitude: r.latitude,
+      longitude: r.longitude,
+      people_count: r.people_count,
+      victim_categories: r.victim_categories,
+      created_at: r.created_at,
+      station_id: r.station_id,
+      zone: r.zone,
+    }));
+
+    const requestedId = typeof body?.case_id === "string" ? body.case_id : null;
+    const targetCase =
+      (requestedId
+        ? mappedCases.find((c) => c.id === requestedId)
+        : undefined) ?? mappedCases[0];
+
+    // RQF-360: only teams with at least one On Duty member can be recommended.
+    const { data: dutyTeams, error: dutyErr } = await supabase.rpc(
+      "get_available_duty_teams",
+    );
+
+    if (dutyErr) {
+      return jsonResponse({ error: dutyErr.message }, 500);
+    }
+
+    const dutyTeamIds = ((dutyTeams ?? []) as { id: string }[]).map((t) => t.id);
+
+    let availableTeams: {
+      id: string;
+      name: string;
+      station_id: string | null;
+      zone_name: string | null;
+      status: string;
+    }[] = [];
+
+    if (dutyTeamIds.length > 0) {
+      const { data: teamRows, error: teamErr } = await supabase
+        .from("teams")
+        .select("id, name, station_id, zone_name, status")
+        .in("id", dutyTeamIds)
+        .eq("status", "available");
+
+      if (teamErr) {
+        return jsonResponse({ error: teamErr.message }, 500);
       }
 
-      if (equipmentItems.length === 0) {
-        const { data: eqRows } = await supabase
-          .from("equipment_items")
-          .select("id, station_id, zone, team_id, name, quantity, status");
+      availableTeams = teamRows ?? [];
+    }
 
-        if (Array.isArray(eqRows) && eqRows.length > 0) {
-          equipmentItems = eqRows as EquipmentItemRow[];
-        } else {
-          // Compatibility fallback for seed data in `public.equipment`
-          const { data: legacyEq } = await supabase
-            .from("equipment")
-            .select("id, team_id, name, quantity, status");
-          if (Array.isArray(legacyEq)) {
-            equipmentItems = legacyEq as EquipmentItemRow[];
-          }
-        }
-      }
+    const { data: locations } = await supabase
+      .from("team_locations")
+      .select("team_id, latitude, longitude, updated_at")
+      .order("updated_at", { ascending: false });
 
-      // If case_id was passed without inline metrics, hydrate from `cases`
-      if (body.case_id && body.ai_depth_max === undefined && body.headcount === undefined) {
-        const { data: caseRow } = await supabase
-          .from("cases")
-          .select("*")
-          .eq("id", body.case_id)
-          .maybeSingle();
-
-        if (caseRow) {
-          body.title = body.title ?? caseRow.title;
-          body.priority = body.priority ?? caseRow.priority;
-          body.headcount = caseRow.people_count ?? caseRow.headcount ?? 1;
-          body.ai_depth_min = caseRow.ai_depth_min ?? null;
-          body.ai_depth_max = caseRow.ai_depth_max ?? null;
-          body.water_depth_category = caseRow.water_depth_category ?? null;
-          body.vulnerable_tags = caseRow.victim_categories ?? [];
-        }
+    const latestLocByTeam = new Map<string, { lat: number; lon: number }>();
+    for (const loc of locations ?? []) {
+      if (!latestLocByTeam.has(loc.team_id) && loc.latitude != null && loc.longitude != null) {
+        latestLocByTeam.set(loc.team_id, { lat: loc.latitude, lon: loc.longitude });
       }
     }
 
-    const baseline = computeRuleBasedSuggestion(body, teams, equipmentItems);
-    const finalSuggestion = body.skip_ai
-      ? baseline
-      : await enhanceReasonWithAi(body, baseline);
+    const { data: activeAssignments } = await supabase
+      .from("requests")
+      .select("assigned_team_id")
+      .in("status", ["assigned", "on_the_way", "on_scene", "transporting"])
+      .not("assigned_team_id", "is", null);
 
-    return new Response(JSON.stringify(finalSuggestion), {
-      status: 200,
-      headers: {
-        ...corsHeaders,
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "no-store",
-      },
+    const workloadByTeam = new Map<string, number>();
+    for (const row of activeAssignments ?? []) {
+      const tid = row.assigned_team_id as string;
+      workloadByTeam.set(tid, (workloadByTeam.get(tid) ?? 0) + 1);
+    }
+
+    const teamInputs: DispatchTeamInput[] = availableTeams.map((t) => {
+      const loc = latestLocByTeam.get(t.id);
+      return {
+        id: t.id,
+        name: t.name,
+        station_id: t.station_id,
+        zone: t.zone_name,
+        status: t.status,
+        latitude: loc?.lat ?? null,
+        longitude: loc?.lon ?? null,
+        active_cases: workloadByTeam.get(t.id) ?? 0,
+      };
     });
+
+    // RQF-372: read the unit inventory (RQF-380 `equipment` table).
+    const { data: equipmentRows } = await supabase
+      .from("equipment")
+      .select("team_id, name, category, quantity, is_available");
+
+    const result = await recommendForPayload(
+      targetCase,
+      teamInputs,
+      mappedCases,
+      (equipmentRows ?? []) as EquipmentInput[],
+    );
+    return jsonResponse(result as unknown as Record<string, unknown>, 200);
   } catch (err) {
-    return new Response(
-      JSON.stringify({
+    return jsonResponse(
+      {
         error: "recommend_dispatch_failed",
         message: err instanceof Error ? err.message : String(err),
-      }),
-      {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" },
       },
+      500,
     );
   }
 }
 
-if (import.meta.main) {
+// Start the server when run directly, and also on the Supabase platform
+// (SUPABASE_URL is always set there). Unit tests import this file without
+// either, so they do not start a server.
+if (import.meta.main || Deno.env.get("SUPABASE_URL")) {
   Deno.serve(handleRequest);
 }
+ 

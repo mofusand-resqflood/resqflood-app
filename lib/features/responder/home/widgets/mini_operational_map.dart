@@ -272,6 +272,7 @@ class MiniOperationalMap extends StatelessWidget {
     this.height = 260,
     this.showTiles = true,
     this.onCaseTap,
+    this.onRoadTap,
   });
 
   final MiniOperationalMapData data;
@@ -282,6 +283,9 @@ class MiniOperationalMap extends StatelessWidget {
 
   /// Called when a victim pin is tapped. Defaults to a short SnackBar.
   final ValueChanged<RescueCase>? onCaseTap;
+
+  /// RQF-378: called when a road marker is tapped (opens the road details).
+  final ValueChanged<BlockedRoad>? onRoadTap;
 
   /// Centre used when there is nothing to show (UTM Johor Bahru).
   static const defaultCenter = LatLng(1.5590, 103.6380);
@@ -393,12 +397,15 @@ class MiniOperationalMap extends StatelessWidget {
                 point: LatLng(road.latitude, road.longitude),
                 width: 30,
                 height: 30,
-                child: _RoundMarker(
-                  icon: Icons.block,
-                  color: OperationalMapColors.roadClosure,
-                  tooltip:
-                      'Road closed: ${road.roadName}'
-                      '${road.note.isEmpty ? '' : ' (${road.note})'}',
+                child: GestureDetector(
+                  onTap: onRoadTap == null ? null : () => onRoadTap!(road),
+                  child: _RoundMarker(
+                    icon: Icons.block,
+                    color: OperationalMapColors.roadClosure,
+                    tooltip:
+                        'Road closed: ${road.roadName}'
+                        '${road.note.isEmpty ? '' : ' (${road.note})'}',
+                  ),
                 ),
               ),
             for (final pps in data.ppsLocations)

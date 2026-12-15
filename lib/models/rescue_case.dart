@@ -10,7 +10,7 @@
   final bool isDuplicate;
   final bool isOfflineSync;
   final DateTime createdAt;
-
+ 
   // RQF-371: Incident information & photo evidence fields
   final int headcount;
   final List<String> vulnerableTags;
@@ -19,7 +19,7 @@
   final String? waterDepthCategory;
   final String description;
   final List<String> photoPaths;
-
+ 
   RescueCase({
     required this.id,
     required this.caseRef,
@@ -40,7 +40,7 @@
     this.description = '',
     this.photoPaths = const [],
   });
-
+ 
   factory RescueCase.fromJson(Map<String, dynamic> json) {
     final rawTags = json['victim_categories'] ?? json['vulnerable_tags'];
     final parsedTags = rawTags is List
@@ -49,7 +49,7 @@
             .where((e) => e.isNotEmpty)
             .toList()
         : const <String>[];
-
+ 
     final rawPhotos = json['photo_paths'] ?? json['photo_urls'];
     final parsedPhotos = <String>[];
     if (rawPhotos is List) {
@@ -63,16 +63,16 @@
     if (singlePhoto.isNotEmpty && !parsedPhotos.contains(singlePhoto)) {
       parsedPhotos.add(singlePhoto);
     }
-
+ 
     final minDepth =
         (json['ai_depth_min'] ?? json['water_depth_min_m'] as num?)?.toDouble();
     final maxDepth =
         (json['ai_depth_max'] ?? json['water_depth_max_m'] as num?)?.toDouble();
-
+ 
     final rawHeadcount = json['people_count'] ?? json['headcount'];
     final parsedHeadcount =
         rawHeadcount is num ? rawHeadcount.toInt() : int.tryParse('$rawHeadcount') ?? 1;
-
+ 
     return RescueCase(
       id: json['id']?.toString() ?? '',
       caseRef: json['case_ref']?.toString() ?? 'UNKNOWN',
@@ -98,7 +98,7 @@
       photoPaths: parsedPhotos,
     );
   }
-
+ 
   Map<String, dynamic> toJson() {
     return {
       'id': id,
@@ -121,7 +121,7 @@
       'photo_paths': photoPaths,
     };
   }
-
+ 
   static String _formatVulnerableTag(String raw) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) return '';
@@ -144,3 +144,4 @@
     }
   }
 }
+ 

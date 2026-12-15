@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'profile/profile_screen.dart';
-import 'chatbot/saved_topics_screen.dart';
+import 'chatbot/chatbot_tab.dart';
 import '../../services/offline_queue_service.dart';
 import 'dashboard/dashboard_screen.dart';
 import 'nearby/nearby_screen.dart';
@@ -69,7 +69,7 @@ class _ResidentShellState extends State<ResidentShell> {
   List<Widget> get _pages => [
     const DashboardScreen(),
     const NearbyScreen(),
-    const SavedTopicsScreen(),
+    const ChatbotTab(),
     _SyncTab(queueCount: _queueCount),
     const ProfileScreen(),
   ];

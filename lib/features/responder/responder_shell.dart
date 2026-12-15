@@ -16,6 +16,7 @@ import 'shell/global_header.dart';
 import 'shell/panic_button.dart';
 import 'shell/profile_sheet.dart';
 import 'requests/requests_screen.dart';
+import 'teams/teams_screen.dart';
 import 'home/command_center_screen.dart';
 import 'home/widgets/mini_operational_map.dart';
 import 'maps/tactical_map_screen.dart';
@@ -27,6 +28,7 @@ class ResponderShell extends StatefulWidget {
     this.homePage,
     this.requestsPage,
     this.mapsPage,
+    this.teamsPage,
     this.liveAlertsFeed,
     this.panicButton,
     this.networkIndicator,
@@ -38,6 +40,7 @@ class ResponderShell extends StatefulWidget {
   final Widget? homePage;
   final Widget? requestsPage;
   final Widget? mapsPage;
+  final Widget? teamsPage;
   final Widget? liveAlertsFeed;
   final Widget? panicButton;
   final Widget? networkIndicator;
@@ -68,6 +71,28 @@ class _ResponderShellState extends State<ResponderShell> {
   }
 
   Future<void> _logout(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sign out?'),
+        content: const Text(
+          'Are you sure you want to sign out of your responder account?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Sign Out'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !context.mounted) return;
+
     try {
       await (widget.onSignOut?.call() ?? SessionService.instance.signOut());
     } catch (_) {
@@ -87,11 +112,7 @@ class _ResponderShellState extends State<ResponderShell> {
         const CommandCenterScreen(showAppBar: false, showMiniMap: false),
     widget.requestsPage ?? const RequestsScreen(),
     widget.mapsPage ?? const TacticalMapScreen(),
-    const _ResponderPlaceholderScreen(
-      title: 'Teams',
-      subtitle: 'Team information and coordination will appear here.',
-      icon: Icons.groups_outlined,
-    ),
+    widget.teamsPage ?? const TeamsScreen(),
     const _ResponderPlaceholderScreen(
       title: 'Reports',
       subtitle: 'Responder reports and activity summaries will appear here.',
@@ -147,7 +168,9 @@ class _ResponderShellState extends State<ResponderShell> {
       ),
       body: Column(
         children: [
-          widget.liveAlertsFeed ?? const LiveAlertsFeed(),
+          // RQF-366: tapping a resident update opens the Requests tab.
+          widget.liveAlertsFeed ??
+              LiveAlertsFeed(onOpenCase: (_) => _selectTab(1)),
           Expanded(
             child: IndexedStack(index: _selectedIndex, children: _pages),
           ),
