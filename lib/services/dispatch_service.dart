@@ -3,6 +3,10 @@ import 'dart:math' as math;
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/equipment_item.dart';
+import '../models/rescue_case.dart';
+import '../models/team.dart';
+
 typedef JsonMap = Map<String, dynamic>;
 
 class DispatchCandidateCase {
@@ -103,6 +107,79 @@ class RankedDispatchTeam {
   }
 }
 
+/// RQF-372: one inventory row (the `equipment` table) as the dispatch rules
+/// need it.
+class DispatchEquipment {
+  const DispatchEquipment({
+    required this.teamId,
+    required this.category,
+    required this.quantity,
+    this.name = '',
+    this.isAvailable = true,
+  });
+
+  final String teamId;
+  final String category;
+  final String name;
+  final int quantity;
+  final bool isAvailable;
+
+  factory DispatchEquipment.fromEquipmentItem(EquipmentItem item) {
+    return DispatchEquipment(
+      teamId: item.teamId,
+      category: item.category,
+      name: item.name,
+      quantity: item.quantity,
+      isAvailable: item.isAvailable,
+    );
+  }
+
+  bool get isReady => isAvailable && quantity > 0;
+
+  JsonMap toJson() => {
+    'team_id': teamId,
+    'name': name,
+    'category': category,
+    'quantity': quantity,
+    'is_available': isAvailable,
+  };
+}
+
+/// RQF-372: the suggested equipment type for a case.
+class EquipmentSuggestion {
+  const EquipmentSuggestion({
+    required this.type,
+    required this.checked,
+    required this.available,
+    required this.quantity,
+    required this.reason,
+    this.teamId,
+  });
+
+  /// 'Fibre Rescue Boat' or '4WD Truck'.
+  final String type;
+
+  /// False when no inventory could be read, so stock is unknown.
+  final bool checked;
+  final bool available;
+  final int quantity;
+  final String reason;
+
+  /// The best-ranked team that owns this equipment, if any.
+  final String? teamId;
+
+  factory EquipmentSuggestion.fromJson(JsonMap json) {
+    return EquipmentSuggestion(
+      type: json['equipment_type'] as String? ?? DispatchService.truckType,
+      checked: json['equipment_checked'] == true,
+      available: json['equipment_available'] == true,
+      quantity: (json['equipment_quantity'] as num?)?.toInt() ?? 0,
+      reason: (json['equipment_reason'] as String?)?.trim() ?? '',
+      teamId: json['equipment_team_id'] as String?,
+    );
+  }
+}
+
 class DispatchRecommendation {
   const DispatchRecommendation({
     required this.targetCase,
@@ -113,6 +190,7 @@ class DispatchRecommendation {
     required this.isRuleFallback,
     this.duplicateClusterIds = const [],
     this.rankedTeams = const [],
+    this.equipment,
   });
 
   final DispatchCandidateCase targetCase;
@@ -123,6 +201,9 @@ class DispatchRecommendation {
   final bool isRuleFallback;
   final List<String> duplicateClusterIds;
   final List<RankedDispatchTeam> rankedTeams;
+
+  /// RQF-372: null for the dispatch command card, which does not ask for it.
+  final EquipmentSuggestion? equipment;
 
   int get duplicateCount => duplicateClusterIds.length;
   bool get hasDuplicates => duplicateClusterIds.isNotEmpty;
@@ -146,18 +227,37 @@ typedef DispatchSnapshotLoader = Future<
     List<DispatchCandidateTeam> teams,
     })> Function();
 
+/// RQF-372: asks `recommend_dispatch` about one case and the unit inventory.
+typedef RemoteCaseRecommender = Future<JsonMap?> Function(
+    DispatchCandidateCase targetCase,
+    List<DispatchCandidateTeam> teams,
+    List<DispatchEquipment> equipment,
+    );
+
 class DispatchService {
   DispatchService({
     RemoteDispatchRecommender? remoteRecommender,
     DispatchAssignmentWriter? assignmentWriter,
     DispatchSnapshotLoader? snapshotLoader,
+    RemoteCaseRecommender? remoteCaseRecommender,
   })  : _remoteRecommender = remoteRecommender,
         _assignmentWriter = assignmentWriter,
-        _snapshotLoader = snapshotLoader;
+        _snapshotLoader = snapshotLoader,
+        _remoteCaseRecommender = remoteCaseRecommender;
 
   final RemoteDispatchRecommender? _remoteRecommender;
   final DispatchAssignmentWriter? _assignmentWriter;
   final DispatchSnapshotLoader? _snapshotLoader;
+  final RemoteCaseRecommender? _remoteCaseRecommender;
+
+  static const String boatType = 'Fibre Rescue Boat';
+  static const String truckType = '4WD Truck';
+
+  // Water this deep or deeper needs a boat. From 0.5 m a boat is also used
+  // when the group is large, because many people wading is unsafe.
+  static const double boatDepthMeters = 0.8;
+  static const double boatDepthWithCrowdMeters = 0.5;
+  static const int crowdHeadcount = 5;
 
   static const double duplicateRadiusMeters = 75.0;
   static const Duration duplicateTimeWindow = Duration(hours: 3);
@@ -231,10 +331,157 @@ class DispatchService {
     return 6;
   }
 
+  /// 'Fibre Rescue Boat', '4WD Truck', or null for other gear.
+  static String? classifyEquipment(DispatchEquipment item) {
+    final category = item.category.toLowerCase().trim();
+    if (category == 'boat') return boatType;
+    if (category == '4wd_truck') return truckType;
+    final name = item.name.toLowerCase();
+    if (name.contains('boat')) return boatType;
+    if (name.contains('4wd') || name.contains('4x4') || name.contains('truck')) {
+      return truckType;
+    }
+    return null;
+  }
+
+  /// RQF-372 rules: depth and headcount choose the equipment type, inventory
+  /// decides whether it can be used. Same rules as `recommend_dispatch`.
+  static EquipmentSuggestion suggestEquipment({
+    required DispatchCandidateCase targetCase,
+    required List<RankedDispatchTeam> rankedTeams,
+    required List<DispatchEquipment> equipment,
+  }) {
+    final headcount = math.max(1, targetCase.peopleCount);
+    final depth = targetCase.waterDepthMeters;
+
+    final needsBoat = depth != null &&
+        (depth >= boatDepthMeters ||
+            (depth >= boatDepthWithCrowdMeters && headcount >= crowdHeadcount));
+    final preferred = needsBoat ? boatType : truckType;
+
+    final String depthReason;
+    if (depth == null) {
+      depthReason = 'Water depth is unknown, so a 4WD Truck is the default.';
+    } else if (depth >= boatDepthMeters) {
+      depthReason =
+          'Water depth ${depth.toStringAsFixed(1)}m is 0.8m or more, so a boat is needed.';
+    } else if (needsBoat) {
+      depthReason =
+          'Water depth ${depth.toStringAsFixed(1)}m with $headcount people, so a boat is safer.';
+    } else {
+      depthReason =
+          'Water depth ${depth.toStringAsFixed(1)}m is under 0.8m, so a 4WD Truck can reach.';
+    }
+    final crowdReason =
+        headcount >= crowdHeadcount ? ' $headcount people may need extra trips.' : '';
+
+    if (equipment.isEmpty) {
+      return EquipmentSuggestion(
+        type: preferred,
+        checked: false,
+        available: false,
+        quantity: 0,
+        reason: '$depthReason$crowdReason Stock was not checked.',
+      );
+    }
+
+    // Only gear that belongs to a team that can be assigned counts.
+    final candidateIds = {for (final team in rankedTeams) team.teamId};
+    final qty = <String, int>{boatType: 0, truckType: 0};
+    final owners = <String, Set<String>>{boatType: {}, truckType: {}};
+    for (final item in equipment) {
+      if (item.teamId.isEmpty || !candidateIds.contains(item.teamId)) continue;
+      if (!item.isReady) continue;
+      final type = classifyEquipment(item);
+      if (type == null) continue;
+      qty[type] = qty[type]! + item.quantity;
+      owners[type]!.add(item.teamId);
+    }
+
+    var chosen = preferred;
+    var switched = false;
+    if (qty[preferred]! <= 0) {
+      final alternative = preferred == boatType ? truckType : boatType;
+      if (qty[alternative]! > 0) {
+        chosen = alternative;
+        switched = true;
+      }
+    }
+
+    final chosenQty = qty[chosen]!;
+    String? ownerId;
+    for (final team in rankedTeams) {
+      if (owners[chosen]!.contains(team.teamId)) {
+        ownerId = team.teamId;
+        break;
+      }
+    }
+
+    final String stockReason;
+    if (switched) {
+      stockReason =
+          '$preferred is not available, so $chosen is suggested ($chosenQty available).';
+    } else if (chosenQty > 0) {
+      stockReason = '$chosenQty $chosen available.';
+    } else {
+      stockReason = 'No $chosen is ready. Confirm stock before dispatch.';
+    }
+
+    return EquipmentSuggestion(
+      type: chosen,
+      checked: true,
+      available: chosenQty > 0,
+      quantity: chosenQty,
+      teamId: ownerId,
+      reason: '$depthReason $stockReason$crowdReason',
+    );
+  }
+
+  /// Depth in metres for a case: the AI range first, then the category.
+  static double? depthForCase(RescueCase rescueCase) {
+    final measured = rescueCase.aiDepthMaxMeters ?? rescueCase.aiDepthMinMeters;
+    if (measured != null) return measured;
+    final category = (rescueCase.waterDepthCategory ?? '').toLowerCase().trim();
+    if (category.isEmpty) return null;
+    if (category.contains('roof') ||
+        category.contains('chest') ||
+        category.contains('deep')) {
+      return 1.5;
+    }
+    if (category.contains('waist')) return 1.0;
+    if (category.contains('knee') || category.contains('moderate')) return 0.5;
+    if (category.contains('ankle') || category.contains('shallow')) return 0.2;
+    return null;
+  }
+
+  static DispatchCandidateCase candidateFromRescueCase(RescueCase rescueCase) {
+    return DispatchCandidateCase(
+      id: rescueCase.id,
+      caseRef: rescueCase.caseRef,
+      title: rescueCase.title,
+      priority: rescueCase.priority,
+      createdAt: rescueCase.createdAt,
+      waterDepthMeters: depthForCase(rescueCase),
+      latitude: rescueCase.latitude,
+      longitude: rescueCase.longitude,
+      peopleCount: rescueCase.headcount,
+    );
+  }
+
+  static List<DispatchCandidateTeam> candidateTeamsFromTeams(List<Team> teams) {
+    return [
+      for (final team in teams)
+        DispatchCandidateTeam(id: team.id, name: team.name, zone: team.zoneName),
+    ];
+  }
+
   static DispatchRecommendation computeRuleBasedRecommendation({
     required DispatchCandidateCase targetCase,
     required List<DispatchCandidateTeam> teams,
     required List<DispatchCandidateCase> allCases,
+    // RQF-372: null keeps the old behaviour (no equipment suggestion). A list,
+    // even an empty one, adds the equipment suggestion.
+    List<DispatchEquipment>? equipment,
   }) {
     if (teams.isEmpty) {
       throw StateError('No available rescue teams to recommend.');
@@ -300,7 +547,25 @@ class DispatchService {
       return a.activeCases.compareTo(b.activeCases);
     });
 
-    final top = ranked.first;
+    // RQF-372: choose the equipment, then prefer the best-ranked team that
+    // owns it. When no team owns it, the top-ranked team stays.
+    final equipmentSuggestion = equipment == null
+        ? null
+        : suggestEquipment(
+            targetCase: targetCase,
+            rankedTeams: ranked,
+            equipment: equipment,
+          );
+    var top = ranked.first;
+    final ownerId = equipmentSuggestion?.teamId;
+    if (ownerId != null) {
+      for (final candidate in ranked) {
+        if (candidate.teamId == ownerId) {
+          top = candidate;
+          break;
+        }
+      }
+    }
     final parts = <String>['${targetCase.priority.toUpperCase()} priority'];
 
     if (targetCase.waterDepthMeters != null && targetCase.waterDepthMeters! > 0) {
@@ -327,11 +592,93 @@ class DispatchService {
       recommendedTeamId: top.teamId,
       recommendedTeamName: top.teamName,
       score: top.score,
-      reason: 'Recommended ${top.teamName}: ${parts.join(', ')}.',
+      reason: equipmentSuggestion == null
+          ? 'Recommended ${top.teamName}: ${parts.join(', ')}.'
+          : 'Recommended ${top.teamName}: ${parts.join(', ')}. '
+              '${equipmentSuggestion.reason}',
       isRuleFallback: true,
       duplicateClusterIds: duplicates,
       rankedTeams: ranked,
+      equipment: equipmentSuggestion,
     );
+  }
+
+  /// RQF-372: suggests a team and an equipment type for one case.
+  /// Tries `recommend_dispatch` first. If it fails, times out, or is an older
+  /// version without the equipment fields, the rule-based answer is used.
+  Future<DispatchRecommendation> recommendForCase({
+    required DispatchCandidateCase targetCase,
+    required List<DispatchCandidateTeam> teams,
+    List<DispatchEquipment> equipment = const [],
+  }) async {
+    final fallback = computeRuleBasedRecommendation(
+      targetCase: targetCase,
+      teams: teams,
+      allCases: [targetCase],
+      equipment: equipment,
+    );
+
+    try {
+      final remote = await _invokeCaseRecommender(targetCase, teams, equipment);
+      final teamId = remote?['recommended_team_id'];
+      final equipmentType = remote?['equipment_type'];
+      if (remote != null &&
+          teamId is String &&
+          teams.any((team) => team.id == teamId) &&
+          (equipmentType == boatType || equipmentType == truckType)) {
+        final rankedRaw = remote['ranked_teams'] as List<dynamic>? ?? const [];
+        final rankedTeams = rankedRaw
+            .whereType<JsonMap>()
+            .map(RankedDispatchTeam.fromJson)
+            .toList();
+        final reason = (remote['reason'] as String?)?.trim();
+
+        return DispatchRecommendation(
+          targetCase: targetCase,
+          recommendedTeamId: teamId,
+          recommendedTeamName:
+              remote['recommended_team_name'] as String? ?? teams.firstWhere((t) => t.id == teamId).name,
+          score: (remote['score'] as num?)?.round() ?? fallback.score,
+          reason: reason != null && reason.isNotEmpty ? reason : fallback.reason,
+          isRuleFallback: (remote['source'] as String?) != 'ai',
+          duplicateClusterIds: fallback.duplicateClusterIds,
+          rankedTeams: rankedTeams.isNotEmpty ? rankedTeams : fallback.rankedTeams,
+          equipment: EquipmentSuggestion.fromJson(remote),
+        );
+      }
+    } catch (_) {
+      // Seamless fallback to the rule-based answer below.
+    }
+
+    return fallback;
+  }
+
+  Future<JsonMap?> _invokeCaseRecommender(
+      DispatchCandidateCase targetCase,
+      List<DispatchCandidateTeam> teams,
+      List<DispatchEquipment> equipment,
+      ) async {
+    if (_remoteCaseRecommender != null) {
+      return _remoteCaseRecommender(targetCase, teams, equipment);
+    }
+
+    final client = Supabase.instance.client;
+    final response = await client.functions
+        .invoke(
+          'recommend_dispatch',
+          body: {
+            'target_case': targetCase.toJson(),
+            'teams': teams.map((t) => t.toJson()).toList(),
+            'all_cases': [targetCase.toJson()],
+            'equipment': equipment.map((e) => e.toJson()).toList(),
+          },
+        )
+        .timeout(const Duration(seconds: 20));
+
+    if (response.status != 200 || response.data is! JsonMap) {
+      return null;
+    }
+    return response.data as JsonMap;
   }
 
   Future<DispatchRecommendation?> getNextRecommendation({

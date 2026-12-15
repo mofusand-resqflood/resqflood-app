@@ -154,6 +154,16 @@ class _AssignTeamSheetState extends State<AssignTeamSheet> {
                 TeamSuggestionCard(
                   rescueCase: _rescueCase!,
                   teams: _teams,
+                  onAcceptTeam: _isAssigning
+                      ? null
+                      : (teamId) {
+                          for (final team in _teams) {
+                            if (team.id == teamId) {
+                              _assign(team);
+                              return;
+                            }
+                          }
+                        },
                 ),
               const SizedBox(height: 12),
               Expanded(
