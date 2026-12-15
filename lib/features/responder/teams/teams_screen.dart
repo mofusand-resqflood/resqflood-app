@@ -1,4 +1,4 @@
-﻿// ResQFlood | First Responder | Teams: Teams and resources tab
+// ResQFlood | First Responder | Teams: Teams and resources tab
 //
 // RQF-360: shows the responder's saved duty status and team.
 // RQF-379: real-time active teams monitoring with coverage zone, status, and load.

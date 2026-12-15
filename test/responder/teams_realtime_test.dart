@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resqflood_app/features/responder/teams/teams_screen.dart';
@@ -149,4 +149,64 @@ void main() {
       },
     );
   });
+
+  group('RQF-379 live status and load from missions', () {
+    final teamRows = [
+      {'id': 't1', 'name': 'Alpha Boat Team', 'zone_name': 'Zone A', 'status': 'available'},
+      {'id': 't2', 'name': 'Beta Land Team', 'zone_name': 'Zone B', 'status': 'deployed'},
+      {'id': 't3', 'name': 'Gamma Unit', 'zone_name': 'Zone C', 'status': 'deployed'},
+    ];
+
+    test('a rescued mission no longer counts as load', () {
+      final load = TeamService.computeActiveLoadByTeam([
+        {'assigned_team_id': 't1', 'status': 'rescued'},
+        {'assigned_team_id': 't1', 'status': 'on_the_way'},
+      ]);
+      expect(load['t1'], 1);
+    });
+
+    test('load counts missions from requests and cases together', () {
+      final load = TeamService.computeActiveLoadByTeam([
+        {'assigned_team_id': 't2', 'status': 'assigned'},
+        {'assigned_team_id': 't2', 'status': 'in_progress'},
+      ]);
+      expect(load['t2'], 2);
+    });
+
+    test('phase: on scene wins over en route, transporting is on scene', () {
+      final phases = TeamService.computeActivePhaseByTeam([
+        {'assigned_team_id': 't1', 'status': 'on_the_way'},
+        {'assigned_team_id': 't1', 'status': 'on_scene'},
+        {'assigned_team_id': 't2', 'status': 'assigned'},
+        {'assigned_team_id': 't3', 'status': 'transporting'},
+        {'assigned_team_id': 't4', 'status': 'rescued'},
+        {'assigned_team_id': '', 'status': 'on_scene'},
+      ]);
+      expect(phases, {'t1': 'on_scene', 't2': 'en_route', 't3': 'on_scene'});
+    });
+
+    test('merge shows the live phase instead of the stored status', () {
+      final rows = [
+        {'assigned_team_id': 't2', 'status': 'assigned'},
+        {'assigned_team_id': 't3', 'status': 'on_scene'},
+      ];
+      final teams = TeamService.mergeTeamsWithLoad(
+        teamRows,
+        activeLoadByTeamId: TeamService.computeActiveLoadByTeam(rows),
+        activePhaseByTeamId: TeamService.computeActivePhaseByTeam(rows),
+      );
+
+      expect(teams[0].statusLabel, 'Available');
+      expect(teams[1].statusLabel, 'En Route');
+      expect(teams[2].statusLabel, 'On Scene');
+      expect(teams[2].currentLoad, 1);
+    });
+
+    test('a team with no running mission keeps its stored status', () {
+      final teams = TeamService.mergeTeamsWithLoad(teamRows);
+      expect(teams[0].statusLabel, 'Available');
+      expect(teams[1].statusLabel, 'En Route');
+    });
+  });
 }
+ 

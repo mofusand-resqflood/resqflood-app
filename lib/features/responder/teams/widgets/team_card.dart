@@ -1,4 +1,4 @@
-﻿// ResQFlood | First Responder | Teams: Team status card (RQF-379)
+// ResQFlood | First Responder | Teams: Team status card (RQF-379)
 import 'package:flutter/material.dart';
 import '../../../../models/team.dart';
 

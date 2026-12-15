@@ -1,4 +1,4 @@
-﻿class Team {
+class Team {
   final String id;
   final String name;
   final String zoneName;

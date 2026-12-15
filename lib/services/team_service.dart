@@ -1,4 +1,4 @@
-﻿// ResQFlood | First Responder | Teams (RQF-379)
+// ResQFlood | First Responder | Teams (RQF-379)
 import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/team.dart';
@@ -12,12 +12,24 @@ class TeamService {
 
   SupabaseClient get _client => _overrideClient ?? Supabase.instance.client;
 
+  // A mission in one of these statuses no longer counts as load.
+  // `rescued` is the normal last step of a request.
   static const Set<String> _terminalRequestStatuses = {
     'resolved',
     'closed',
     'cancelled',
     'completed',
     'safe',
+    'rescued',
+  };
+
+  // Mission phases that put a team On Scene or En Route.
+  static const Set<String> _onSceneStatuses = {'on_scene', 'transporting'};
+  static const Set<String> _enRouteStatuses = {
+    'assigned',
+    'acknowledged',
+    'on_the_way',
+    'in_progress',
   };
 
   /// Real-time stream of active rescue teams, enriched with live active
@@ -48,24 +60,29 @@ class TeamService {
           for (final row in teamResponse) Map<String, dynamic>.from(row),
         ];
 
-        Map<String, int> activeLoadByTeamId = const {};
-        try {
-          final reqResponse = await client
-              .from('requests')
-              .select('assigned_team_id, status');
-          final reqRows = <JsonRow>[
-            for (final row in reqResponse) Map<String, dynamic>.from(row),
-          ];
-          activeLoadByTeamId = computeActiveLoadByTeam(reqRows);
-        } catch (_) {
-          // Keep teams visible even if requests table has stricter RLS.
+        // Missions live in two tables: `requests` (resident SOS) and `cases`
+        // (the Requests tab). Both count. If one cannot be read (RLS), the
+        // teams stay visible with the load from the other one.
+        final activityRows = <JsonRow>[];
+        for (final table in const ['requests', 'cases']) {
+          try {
+            final response = await client
+                .from(table)
+                .select('assigned_team_id, status');
+            activityRows.addAll([
+              for (final row in response) Map<String, dynamic>.from(row),
+            ]);
+          } catch (_) {
+            // Keep teams visible even if this table has stricter RLS.
+          }
         }
 
         if (!controller.isClosed) {
           controller.add(
             mergeTeamsWithLoad(
               teamRows,
-              activeLoadByTeamId: activeLoadByTeamId,
+              activeLoadByTeamId: computeActiveLoadByTeam(activityRows),
+              activePhaseByTeamId: computeActivePhaseByTeam(activityRows),
             ),
           );
         }
@@ -94,6 +111,12 @@ class TeamService {
               table: 'requests',
               callback: (_) => refreshSnapshot(),
             )
+            .onPostgresChanges(
+              event: PostgresChangeEvent.all,
+              schema: 'public',
+              table: 'cases',
+              callback: (_) => refreshSnapshot(),
+            )
             .subscribe();
       },
       onCancel: () async {
@@ -107,7 +130,8 @@ class TeamService {
     return controller.stream;
   }
 
-  /// Computes active case counts grouped by assigned team ID.
+  /// Computes active mission counts grouped by assigned team ID. Rows can come
+  /// from `requests`, `cases`, or both.
   static Map<String, int> computeActiveLoadByTeam(
     List<JsonRow> requestRows,
   ) {
@@ -126,18 +150,49 @@ class TeamService {
     return counts;
   }
 
+  /// The live phase of each team's missions: `on_scene` when any mission is
+  /// On Scene or Transporting, otherwise `en_route` when it has an accepted
+  /// mission. Teams without a running mission are not in the map.
+  static Map<String, String> computeActivePhaseByTeam(
+    List<JsonRow> missionRows,
+  ) {
+    final phases = <String, String>{};
+    for (final row in missionRows) {
+      final teamId = (row['assigned_team_id'] ?? row['assigned_team'] ?? '')
+          .toString()
+          .trim();
+      if (teamId.isEmpty) continue;
+
+      final status = (row['status'] ?? '').toString().trim().toLowerCase();
+      if (_onSceneStatuses.contains(status)) {
+        phases[teamId] = 'on_scene';
+      } else if (_enRouteStatuses.contains(status) &&
+          phases[teamId] != 'on_scene') {
+        phases[teamId] = 'en_route';
+      }
+    }
+    return phases;
+  }
+
   /// Parses raw `teams` rows, filters to active teams, and overlays live
-  /// request load counts when available.
+  /// load counts and mission phase when available. The app only ever writes
+  /// `available` and `deployed` to `teams.status`, so the live phase is what
+  /// tells En Route from On Scene.
   static List<Team> mergeTeamsWithLoad(
     List<JsonRow> teamRows, {
     Map<String, int> activeLoadByTeamId = const {},
+    Map<String, String> activePhaseByTeamId = const {},
   }) {
     final teams = teamRows
         .map((row) {
           final base = Team.fromJson(row);
           final liveCount = activeLoadByTeamId[base.id];
           final effectiveLoad = liveCount ?? base.currentLoad;
-          return base.copyWith(currentLoad: effectiveLoad);
+          final livePhase = activePhaseByTeamId[base.id];
+          return base.copyWith(
+            currentLoad: effectiveLoad,
+            status: livePhase ?? base.status,
+          );
         })
         .where((team) => team.isActive)
         .toList();
@@ -146,3 +201,4 @@ class TeamService {
     return teams;
   }
 }
+ 
