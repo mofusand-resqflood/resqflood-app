@@ -50,10 +50,22 @@ class _VoiceTextInputState extends State<VoiceTextInput> {
       _textController = TextEditingController();
       _ownsController = true;
     }
+
+    // SpeechToText is one shared object and initialize() only stores the
+    // listeners the first time. Set them again here, otherwise a second SOS
+    // form would never get speech errors or "done" from the plugin.
+    _speechToText.errorListener = _onSpeechError;
+    _speechToText.statusListener = _onSpeechStatus;
   }
 
   @override
   void dispose() {
+    if (_speechToText.errorListener == _onSpeechError) {
+      _speechToText.errorListener = null;
+    }
+    if (_speechToText.statusListener == _onSpeechStatus) {
+      _speechToText.statusListener = null;
+    }
     _speechToText.stop();
     if (_ownsController) {
       _textController.dispose();
