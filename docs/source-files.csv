@@ -90,8 +90,8 @@ Resident,assets/topics/pets.json,assets/topics/pets.json,Asset,Chatbot,Saved top
 Resident,assets/topics/evacuation.json,assets/topics/evacuation.json,Asset,Chatbot,Saved topic (BM/EN)
 Resident,assets/ml/flood_depth.tflite,assets/ml/flood_depth.tflite,Asset,SOS,Depth estimation model
 Resident,supabase/functions/extract-sos-info/index.ts,supabase/functions/extract-sos-info/index.ts,Backend,SOS,Add extract-sos-info Edge Function
-Resident,supabase/migrations/001_resident_schema.sql,supabase/migrations/001_resident_schema.sql,Backend,Foundation,Tables for resident data
-Resident,supabase/migrations/002_rls_policies.sql,supabase/migrations/002_resident_rls_policies.sql,Backend,Foundation,RLS policies and photo upload (Storage) policies
+Resident,supabase/migrations/001_resident_schema.sql,supabase/migrations/20261213000000_baseline_hosted.sql,Backend,Foundation,Tables for resident data
+Resident,supabase/migrations/002_rls_policies.sql,supabase/migrations/20261213000000_baseline_hosted.sql,Backend,Foundation,RLS policies and photo upload (Storage) policies
 Resident,test/resident/phone_validation_test.dart,test/resident/phone_validation_test.dart,Test,Testing,Phone validation tests
 Resident,test/resident/sms_template_test.dart,test/resident/sms_template_test.dart,Test,Testing,SMS template tests
 Resident,test/resident/offline_queue_test.dart,test/resident/offline_queue_test.dart,Test,Testing,Queue tests
@@ -175,7 +175,7 @@ First Responder,lib/features/responder/reports/widgets/operational_quality_card.
 First Responder,lib/features/responder/reports/widgets/area_performance_table.dart,lib/features/responder/reports/widgets/area_performance_table.dart,Widget,Reports,Performance by zone
 First Responder,lib/features/responder/reports/widgets/team_performance_table.dart,lib/features/responder/reports/widgets/team_performance_table.dart,Widget,Reports,Performance by team
 First Responder,lib/features/responder/offline/sector_map_pack_screen.dart,lib/features/responder/offline/sector_map_pack_screen.dart,Screen,Offline,Download sector map
-First Responder,supabase/migrations/002_responder_schema.sql,supabase/migrations/005_responder_schema.sql,Backend,Foundation,"Responder tables, RLS and Realtime"
+First Responder,supabase/migrations/002_responder_schema.sql,supabase/migrations/20261213000000_baseline_hosted.sql,Backend,Foundation,"Responder tables, RLS and Realtime"
 First Responder,supabase/seed_responder.sql,supabase/seed_responder.sql,Backend,Foundation,"Sample stations, members, teams, cases"
 First Responder,supabase/functions/admin_create_member/index.ts,supabase/functions/admin_create_member/index.ts,Backend,Auth,Admin creates and deactivates members
 First Responder,supabase/functions/member_login/index.ts,supabase/functions/member_login/index.ts,Backend,Auth,PIN login with lockout
@@ -271,7 +271,7 @@ Shelter Manager,lib/features/shelter/profile/widgets/recognition_card.dart,lib/f
 Shelter Manager,lib/features/shelter/profile/widgets/volunteers_list.dart,lib/features/shelter/profile/widgets/volunteers_list.dart,Widget,Profile,Active volunteers
 Shelter Manager,lib/features/shelter/profile/widgets/capabilities_equipment_list.dart,lib/features/shelter/profile/widgets/capabilities_equipment_list.dart,Widget,Profile,Capabilities and equipment
 Shelter Manager,lib/features/shelter/profile/widgets/mission_impact_card.dart,lib/features/shelter/profile/widgets/mission_impact_card.dart,Widget,Profile,AI impact report
-Shelter Manager,supabase/migrations/003_shelter_manager_schema.sql,supabase/migrations/006_shelter_manager_schema.sql,Backend,Foundation,"Shelter manager tables, RLS, views"
+Shelter Manager,supabase/migrations/003_shelter_manager_schema.sql,supabase/migrations/20261213000000_baseline_hosted.sql,Backend,Foundation,"Shelter manager tables, RLS, views"
 Shelter Manager,supabase/seed_shelter_manager.sql,supabase/seed_shelter_manager.sql,Backend,Foundation,Sample data
 Shelter Manager,supabase/functions/approve_manager/index.ts,supabase/functions/approve_manager/index.ts,Backend,Auth,Admin approves managers
 Shelter Manager,supabase/functions/dispatch_match/index.ts,supabase/functions/dispatch_match/index.ts,Backend,Home,AI top need

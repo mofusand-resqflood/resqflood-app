@@ -3,15 +3,24 @@ import 'package:flutter/material.dart';
 import '../../../../core/app_routes.dart';
 
 class QuickActionsGrid extends StatelessWidget {
-  const QuickActionsGrid({super.key});
+  const QuickActionsGrid({super.key, this.onOpenNearby, this.onOpenAsk});
 
-  static const List<_QuickAction> _actions = [
-    _QuickAction(
+  /// Switch the resident shell to the Nearby tab. When null, the tile opens
+  /// the named route instead.
+  final VoidCallback? onOpenNearby;
+
+  /// Switch the resident shell to the Ask tab. When null, the tile opens the
+  /// named route instead.
+  final VoidCallback? onOpenAsk;
+
+  List<_QuickAction> get _actions => [
+    // The flood depth photo is taken inside the SOS form (RQF-312).
+    const _QuickAction(
       title: 'Photo depth',
       subtitle: 'Report flood depth',
       icon: Icons.water,
       color: Colors.blue,
-      route: null,
+      route: AppRoutes.sosForm,
     ),
     _QuickAction(
       title: 'Nearby shelters',
@@ -19,8 +28,9 @@ class QuickActionsGrid extends StatelessWidget {
       icon: Icons.home_work,
       color: Colors.teal,
       route: AppRoutes.nearby,
+      onTap: onOpenNearby,
     ),
-    _QuickAction(
+    const _QuickAction(
       title: 'Report a road',
       subtitle: 'Report blocked roads',
       icon: Icons.block,
@@ -33,15 +43,18 @@ class QuickActionsGrid extends StatelessWidget {
       icon: Icons.chat,
       color: Colors.purple,
       route: AppRoutes.chatbot,
+      onTap: onOpenAsk,
     ),
   ];
 
   @override
   Widget build(BuildContext context) {
+    final actions = _actions;
+
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      itemCount: _actions.length,
+      itemCount: actions.length,
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
         crossAxisSpacing: 12,
@@ -49,7 +62,7 @@ class QuickActionsGrid extends StatelessWidget {
         childAspectRatio: 1.35,
       ),
       itemBuilder: (context, index) {
-        final action = _actions[index];
+        final action = actions[index];
 
         return Card(
           elevation: 1,
@@ -59,14 +72,11 @@ class QuickActionsGrid extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(16),
             onTap: () {
-              if (action.route != null) {
-                Navigator.pushNamed(context, action.route!);
+              final onTap = action.onTap;
+              if (onTap != null) {
+                onTap();
               } else {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Flood depth reporting is coming soon.'),
-                  ),
-                );
+                Navigator.pushNamed(context, action.route);
               }
             },
             child: Padding(
@@ -107,11 +117,13 @@ class _QuickAction {
     required this.icon,
     required this.color,
     required this.route,
+    this.onTap,
   });
 
   final String title;
   final String subtitle;
   final IconData icon;
   final Color color;
-  final String? route;
+  final String route;
+  final VoidCallback? onTap;
 }
