@@ -1,53 +1,62 @@
+// ResQFlood | First Responder | Maps: Report a road (RQF-378)
+//
+// A responder reports a road with its water level, an obstacle, notes and an
+// optional photo. With no connection the report is saved in the offline queue
+// and sent later.
+ 
 import 'dart:io';
+ 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
+ 
+import '../../../models/road_status.dart';
 import '../../../services/road_status_service.dart';
-
+ 
 class RoadReportScreen extends StatefulWidget {
-  const RoadReportScreen({super.key});
-
+  const RoadReportScreen({super.key, this.service});
+ 
+  /// Tests pass a fake service. In the app this stays null.
+  final RoadStatusService? service;
+ 
   @override
   State<RoadReportScreen> createState() => _RoadReportScreenState();
 }
-
+ 
 class _RoadReportScreenState extends State<RoadReportScreen> {
+  // Used only when the phone cannot give a position (for example in Chrome).
+  static const double _fallbackLatitude = 3.0738;
+  static const double _fallbackLongitude = 101.5183;
+ 
   final _roadNameController = TextEditingController();
   final _noteController = TextEditingController();
-  final _service = RoadStatusService();
   final _picker = ImagePicker();
-
+  late final RoadStatusService _service = widget.service ?? RoadStatusService();
+ 
   String _waterLevel = 'None';
   String _obstacle = 'None';
   XFile? _image;
   bool _isLoading = false;
-
+ 
   double? _latitude;
   double? _longitude;
   bool _isFetchingGps = true;
-
-  final List<String> _waterLevels = [
-    'None',
-    'Knee Deep',
-    'Waist Deep',
-    'High (Impassable)',
-  ];
-
-  final List<String> _obstacles = [
-    'None',
-    'Fallen Tree',
-    'Landslide',
-    'Debris',
-    'Vehicle',
-  ];
-
+  bool _usingFallbackLocation = false;
+ 
   @override
   void initState() {
     super.initState();
     _captureLocation();
   }
-
+ 
+  @override
+  void dispose() {
+    _roadNameController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+ 
   Future<void> _captureLocation() async {
     try {
       final pos = await Geolocator.getCurrentPosition(
@@ -63,73 +72,71 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
         });
       }
     } catch (_) {
-      // Fallback coordinates for Web testing
       if (mounted) {
         setState(() {
-          _latitude = 3.0738;
-          _longitude = 101.5183;
+          _latitude = _fallbackLatitude;
+          _longitude = _fallbackLongitude;
+          _usingFallbackLocation = true;
           _isFetchingGps = false;
         });
       }
     }
   }
-
+ 
+  void _say(String text, Color color) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(text), backgroundColor: color));
+  }
+ 
   Future<void> _submit() async {
     if (_roadNameController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter a road name.'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      _say('Please enter a road name.', Colors.red);
       return;
     }
-
+ 
     setState(() => _isLoading = true);
-
+ 
     try {
-      final lat = _latitude ?? 3.0738;
-      final lng = _longitude ?? 101.5183;
-
-      await _service.reportRoad(
-        roadName: _roadNameController.text.trim(),
-        note: _noteController.text.trim(),
-        status: 'pending',
+      final result = await _service.reportRoad(
+        roadName: _roadNameController.text,
+        note: _noteController.text,
         waterLevel: _waterLevel,
         obstacle: _obstacle,
-        lat: lat,
-        lng: lng,
-        photoUrl: _image != null ? 'pending_upload' : null,
+        latitude: _latitude ?? _fallbackLatitude,
+        longitude: _longitude ?? _fallbackLongitude,
+        photo: _image,
       );
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Road report submitted successfully!'),
-            backgroundColor: Colors.green,
-          ),
+ 
+      if (!mounted) return;
+ 
+      final photoNote = result.photoDropped
+          ? ' The photo could not be uploaded.'
+          : '';
+      if (result.outcome == RoadReportOutcome.savedOffline) {
+        _say(
+          'Saved offline. It will be sent when you are back online.$photoNote',
+          Colors.orange,
         );
-        Navigator.pop(context);
+      } else {
+        _say('Road report submitted.$photoNote', Colors.green);
       }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Saved offline. Will sync when online.'),
-            backgroundColor: Colors.orange,
-          ),
-        );
-        Navigator.pop(context);
-      }
+      Navigator.pop(context);
+    } on RoadStatusException catch (e) {
+      if (mounted) _say(e.message, Colors.red);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
-
+ 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-
+    final isImpassable = RoadStatus.impassableFor(
+      waterLevel: _waterLevel,
+      obstacle: _obstacle,
+    );
+ 
     return Scaffold(
       backgroundColor: const Color(0xFFF0F2F5),
       appBar: AppBar(
@@ -157,15 +164,20 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
               ),
               child: Row(
                 children: [
-                  Icon(Icons.my_location, color: Colors.blue.shade800, size: 20),
+                  Icon(
+                    Icons.my_location,
+                    color: Colors.blue.shade800,
+                    size: 20,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       _isFetchingGps
                           ? 'Acquiring GPS location...'
-                          : _latitude != null
-                          ? 'GPS Locked: ${_latitude!.toStringAsFixed(4)}, ${_longitude!.toStringAsFixed(4)}'
-                          : 'Location unavailable (using fallback)',
+                          : _usingFallbackLocation
+                          ? 'GPS unavailable. Using a default location.'
+                          : 'GPS Locked: ${_latitude!.toStringAsFixed(4)}, '
+                                '${_longitude!.toStringAsFixed(4)}',
                       style: textTheme.bodySmall?.copyWith(
                         color: Colors.blue.shade900,
                         fontWeight: FontWeight.w600,
@@ -175,14 +187,15 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                 ],
               ),
             ),
-
+ 
             const SizedBox(height: 16),
-
+ 
             // 2. ROAD IDENTIFICATION CARD
             _buildTacticalCard(
               title: 'ROAD IDENTIFICATION',
               icon: Icons.signpost_outlined,
               child: TextField(
+                key: const Key('road_name_field'),
                 controller: _roadNameController,
                 decoration: InputDecoration(
                   labelText: 'Road Name *',
@@ -195,9 +208,9 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                 ),
               ),
             ),
-
+ 
             const SizedBox(height: 16),
-
+ 
             // 3. WATER LEVEL CARD
             _buildTacticalCard(
               title: 'WATER LEVEL',
@@ -205,11 +218,14 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
               child: Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: _waterLevels.map((level) {
+                children: RoadStatus.waterLevels.map((level) {
                   final isSelected = _waterLevel == level;
-                  final isHazard = level == 'High (Impassable)' || level == 'Waist Deep';
-                  final activeColor = isHazard ? Colors.red.shade700 : Colors.blue.shade700;
-
+                  final isHazard =
+                      level == 'High (Impassable)' || level == 'Waist Deep';
+                  final activeColor = isHazard
+                      ? Colors.red.shade700
+                      : Colors.blue.shade700;
+ 
                   return ChoiceChip(
                     label: Text(level),
                     selected: isSelected,
@@ -218,7 +234,9 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                     selectedColor: activeColor,
                     backgroundColor: Colors.grey.shade100,
                     labelStyle: TextStyle(
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.w500,
                       color: isSelected ? Colors.white : Colors.grey.shade800,
                     ),
                     side: BorderSide.none,
@@ -229,9 +247,9 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                 }).toList(),
               ),
             ),
-
+ 
             const SizedBox(height: 16),
-
+ 
             // 4. OBSTACLE CARD
             _buildTacticalCard(
               title: 'OBSTACLES',
@@ -239,11 +257,13 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
               child: Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: _obstacles.map((obs) {
+                children: RoadStatus.obstacles.map((obs) {
                   final isSelected = _obstacle == obs;
                   final isHazard = obs != 'None';
-                  final activeColor = isHazard ? Colors.deepOrange.shade700 : Colors.green.shade700;
-
+                  final activeColor = isHazard
+                      ? Colors.deepOrange.shade700
+                      : Colors.green.shade700;
+ 
                   return ChoiceChip(
                     label: Text(obs),
                     selected: isSelected,
@@ -252,7 +272,9 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                     selectedColor: activeColor,
                     backgroundColor: Colors.grey.shade100,
                     labelStyle: TextStyle(
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.w500,
                       color: isSelected ? Colors.white : Colors.grey.shade800,
                     ),
                     side: BorderSide.none,
@@ -263,10 +285,47 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                 }).toList(),
               ),
             ),
-
+ 
             const SizedBox(height: 16),
-
-            // 5. NOTES & PHOTO EVIDENCE CARD
+ 
+            // 5. RESULT: what residents and responders will see
+            Container(
+              key: const Key('road_report_result'),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: isImpassable ? Colors.red.shade50 : Colors.green.shade50,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isImpassable
+                      ? Colors.red.shade300
+                      : Colors.green.shade300,
+                  width: 2,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    isImpassable ? Icons.block : Icons.check_circle,
+                    color: isImpassable ? Colors.red : Colors.green,
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    isImpassable ? 'IMPASSABLE' : 'PASSABLE',
+                    style: textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: isImpassable
+                          ? Colors.red.shade800
+                          : Colors.green.shade800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+ 
+            const SizedBox(height: 16),
+ 
+            // 6. NOTES & PHOTO EVIDENCE CARD
             _buildTacticalCard(
               title: 'NOTES & EVIDENCE',
               icon: Icons.camera_alt_outlined,
@@ -287,7 +346,7 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
-
+ 
                   // Photo upload / preview area
                   if (_image == null)
                     InkWell(
@@ -312,8 +371,11 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                         ),
                         child: Column(
                           children: [
-                            Icon(Icons.add_a_photo_outlined,
-                                size: 28, color: Colors.blueGrey.shade700),
+                            Icon(
+                              Icons.add_a_photo_outlined,
+                              size: 28,
+                              color: Colors.blueGrey.shade700,
+                            ),
                             const SizedBox(height: 6),
                             Text(
                               'Tap to Take Photo (Optional)',
@@ -333,17 +395,17 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                           borderRadius: BorderRadius.circular(12),
                           child: kIsWeb
                               ? Image.network(
-                            _image!.path,
-                            height: 160,
-                            width: double.infinity,
-                            fit: BoxFit.cover,
-                          )
+                                  _image!.path,
+                                  height: 160,
+                                  width: double.infinity,
+                                  fit: BoxFit.cover,
+                                )
                               : Image.file(
-                            File(_image!.path),
-                            height: 160,
-                            width: double.infinity,
-                            fit: BoxFit.cover,
-                          ),
+                                  File(_image!.path),
+                                  height: 160,
+                                  width: double.infinity,
+                                  fit: BoxFit.cover,
+                                ),
                         ),
                         Positioned(
                           top: 8,
@@ -351,7 +413,11 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                           child: CircleAvatar(
                             backgroundColor: Colors.black54,
                             child: IconButton(
-                              icon: const Icon(Icons.close, color: Colors.white, size: 18),
+                              icon: const Icon(
+                                Icons.close,
+                                color: Colors.white,
+                                size: 18,
+                              ),
                               onPressed: () => setState(() => _image = null),
                             ),
                           ),
@@ -361,24 +427,25 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                 ],
               ),
             ),
-
+ 
             const SizedBox(height: 24),
-
-            // 6. SUBMIT BUTTON
+ 
+            // 7. SUBMIT BUTTON
             SizedBox(
               width: double.infinity,
               height: 56,
               child: FilledButton.icon(
+                key: const Key('road_report_submit'),
                 onPressed: _isLoading ? null : _submit,
                 icon: _isLoading
                     ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
-                )
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
                     : const Icon(Icons.send_rounded, size: 20),
                 label: Text(
                   _isLoading ? 'SUBMITTING...' : 'SUBMIT ROAD REPORT',
@@ -403,7 +470,7 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
       ),
     );
   }
-
+ 
   Widget _buildTacticalCard({
     required String title,
     required IconData icon,
@@ -449,3 +516,4 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
     );
   }
 }
+ 

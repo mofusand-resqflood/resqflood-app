@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resqflood_app/core/app_routes.dart';
 import 'package:resqflood_app/core/auth_gate.dart';
@@ -143,6 +143,17 @@ void main() {
         );
 
         await tester.pumpAndSettle();
+
+        // RQF-360: the responder header Sign Out asks for confirmation.
+        if (role == 'first_responder') {
+          await tester.tap(
+            find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.text('Sign Out'),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
 
         expect(find.byType(RoleSelectionScreen), findsOneWidget);
         expect(find.byType(shellType), findsNothing);

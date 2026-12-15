@@ -11,15 +11,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-
+ 
 import '../../../../models/blocked_road.dart';
 import '../../../../models/rescue_case.dart';
 import '../../../../models/shelter.dart';
 import '../../../../services/team_location_service.dart';
-
+ 
 /// How dangerous a hazard zone is. Controls the zone colour.
 enum HazardLevel { high, medium }
-
+ 
 /// An area to avoid (deep water, fast current, landslide risk).
 class MapHazardZone {
   const MapHazardZone({
@@ -28,15 +28,15 @@ class MapHazardZone {
     required this.points,
     this.level = HazardLevel.high,
   });
-
+ 
   final String id;
   final String name;
-
+ 
   /// Polygon corners. Needs at least 3 points to be drawn.
   final List<LatLng> points;
   final HazardLevel level;
 }
-
+ 
 /// Everything the mini map draws.
 class MiniOperationalMapData {
   const MiniOperationalMapData({
@@ -47,23 +47,23 @@ class MiniOperationalMapData {
     this.ppsLocations = const [],
     this.isSample = false,
   });
-
+ 
   /// Victim cases. Cases without GPS or already resolved are not pinned.
   final List<RescueCase> cases;
-
+ 
   /// Other rescue teams (latest broadcast position per team).
   final List<TeamLocationSnapshot> teams;
   final List<MapHazardZone> hazardZones;
-
+ 
   /// Verified road closures.
   final List<BlockedRoad> roadClosures;
-
+ 
   /// PPS (Pusat Pemindahan Sementara) relief centres.
   final List<Shelter> ppsLocations;
-
+ 
   /// True when the data is sample data, so the map shows a badge.
   final bool isSample;
-
+ 
   /// Cases that get a pin: has GPS and is not resolved.
   List<RescueCase> get mappableCases => cases
       .where(
@@ -71,7 +71,7 @@ class MiniOperationalMapData {
             c.latitude != null && c.longitude != null && c.status != 'resolved',
       )
       .toList();
-
+ 
   /// Open cases with no GPS, so they cannot be pinned.
   int get casesWithoutGps => cases
       .where(
@@ -80,10 +80,10 @@ class MiniOperationalMapData {
             (c.latitude == null || c.longitude == null),
       )
       .length;
-
+ 
   List<MapHazardZone> get drawableHazardZones =>
       hazardZones.where((z) => z.points.length >= 3).toList();
-
+ 
   /// Every point on the map, used to fit the camera.
   List<LatLng> get allPoints => [
     for (final c in mappableCases) LatLng(c.latitude!, c.longitude!),
@@ -92,9 +92,9 @@ class MiniOperationalMapData {
     for (final r in roadClosures) LatLng(r.latitude, r.longitude),
     for (final p in ppsLocations) LatLng(p.latitude, p.longitude),
   ];
-
+ 
   bool get isEmpty => allPoints.isEmpty;
-
+ 
   /// Sample operational picture around Skudai, Johor (near UTM).
   /// Used until the live feeds for every layer are connected.
   static MiniOperationalMapData sample() {
@@ -236,17 +236,17 @@ class MiniOperationalMapData {
     );
   }
 }
-
+ 
 /// Map colours, shared by the pins and the legend.
 class OperationalMapColors {
   OperationalMapColors._();
-
+ 
   static const team = Colors.green;
   static const pps = Colors.purple;
   static const roadClosure = Color(0xFF424242);
   static const hazardHigh = Colors.red;
   static const hazardMedium = Colors.amber;
-
+ 
   /// Same colours as the Priority Queue (RQF-368).
   static Color forPriority(String priority) {
     switch (priority) {
@@ -260,11 +260,11 @@ class OperationalMapColors {
         return Colors.grey;
     }
   }
-
+ 
   static Color forHazard(HazardLevel level) =>
       level == HazardLevel.high ? hazardHigh : hazardMedium;
 }
-
+ 
 class MiniOperationalMap extends StatelessWidget {
   const MiniOperationalMap({
     super.key,
@@ -274,23 +274,26 @@ class MiniOperationalMap extends StatelessWidget {
     this.onCaseTap,
     this.onRoadTap,
   });
-
+ 
   final MiniOperationalMapData data;
   final double height;
-
+ 
   /// Tests set this to false so no map tiles are downloaded.
   final bool showTiles;
-
+ 
   /// Called when a victim pin is tapped. Defaults to a short SnackBar.
   final ValueChanged<RescueCase>? onCaseTap;
+ 
+  /// RQF-378: called when a road marker is tapped (opens the road details).
   final ValueChanged<BlockedRoad>? onRoadTap;
+ 
   /// Centre used when there is nothing to show (UTM Johor Bahru).
   static const defaultCenter = LatLng(1.5590, 103.6380);
-
+ 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-
+ 
     return Card(
       key: const Key('mini_operational_map'),
       clipBehavior: Clip.antiAlias,
@@ -348,10 +351,10 @@ class MiniOperationalMap extends StatelessWidget {
       ),
     );
   }
-
+ 
   Widget _map(BuildContext context) {
     final points = data.allPoints;
-
+ 
     return FlutterMap(
       options: MapOptions(
         initialCenter: points.isEmpty ? defaultCenter : points.first,
@@ -394,18 +397,14 @@ class MiniOperationalMap extends StatelessWidget {
                 point: LatLng(road.latitude, road.longitude),
                 width: 30,
                 height: 30,
-                  child: GestureDetector(
-                    onTap: () {
-                      if (onRoadTap != null) {
-                        onRoadTap!(road);
-                      }
-                    },
-                child: _RoundMarker(
-                  icon: Icons.block,
-                  color: OperationalMapColors.roadClosure,
-                  tooltip:
-                      'Road closed: ${road.roadName}'
-                      '${road.note.isEmpty ? '' : ' (${road.note})'}',
+                child: GestureDetector(
+                  onTap: onRoadTap == null ? null : () => onRoadTap!(road),
+                  child: _RoundMarker(
+                    icon: Icons.block,
+                    color: OperationalMapColors.roadClosure,
+                    tooltip:
+                        'Road closed: ${road.roadName}'
+                        '${road.note.isEmpty ? '' : ' (${road.note})'}',
                   ),
                 ),
               ),
@@ -461,7 +460,7 @@ class MiniOperationalMap extends StatelessWidget {
       ],
     );
   }
-
+ 
   void _onCaseTap(BuildContext context, RescueCase rescueCase) {
     final handler = onCaseTap;
     if (handler != null) {
@@ -476,14 +475,14 @@ class MiniOperationalMap extends StatelessWidget {
       ),
     );
   }
-
+ 
   Widget _legend() {
     final cases = data.mappableCases;
     int count(String p) => cases.where((c) => c.priority == p).length;
     final p4 = cases
         .where((c) => !const ['P1', 'P2', 'P3'].contains(c.priority))
         .length;
-
+ 
     return Wrap(
       key: const Key('mini_map_legend'),
       spacing: 12,
@@ -541,13 +540,13 @@ class MiniOperationalMap extends StatelessWidget {
     );
   }
 }
-
+ 
 class _CasePin extends StatelessWidget {
   const _CasePin({required this.rescueCase, required this.onTap});
-
+ 
   final RescueCase rescueCase;
   final VoidCallback onTap;
-
+ 
   @override
   Widget build(BuildContext context) {
     final color = OperationalMapColors.forPriority(rescueCase.priority);
@@ -567,18 +566,18 @@ class _CasePin extends StatelessWidget {
     );
   }
 }
-
+ 
 class _RoundMarker extends StatelessWidget {
   const _RoundMarker({
     required this.icon,
     required this.color,
     required this.tooltip,
   });
-
+ 
   final IconData icon;
   final Color color;
   final String tooltip;
-
+ 
   @override
   Widget build(BuildContext context) {
     return Tooltip(
@@ -600,7 +599,7 @@ class _RoundMarker extends StatelessWidget {
     );
   }
 }
-
+ 
 class _LegendItem extends StatelessWidget {
   const _LegendItem({
     super.key,
@@ -608,11 +607,11 @@ class _LegendItem extends StatelessWidget {
     required this.color,
     required this.label,
   });
-
+ 
   final IconData icon;
   final Color color;
   final String label;
-
+ 
   @override
   Widget build(BuildContext context) {
     return Row(
