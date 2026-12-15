@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import '../../../models/rescue_case.dart';
 import '../../../services/case_service.dart';
 import 'widgets/priority_filter_bar.dart';
@@ -149,7 +149,31 @@ class _RequestsScreenState extends State<RequestsScreen> {
                     style: const TextStyle(color: Colors.grey, fontSize: 13),
                   ),
                   const Spacer(),
-                  if (rescueCase.isOfflineSync) const Icon(Icons.cloud_off, size: 16, color: Colors.orange),
+                  if (rescueCase.isSmsOrigin)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.teal.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.sms_outlined, size: 13, color: Colors.teal),
+                          SizedBox(width: 3),
+                          Text(
+                            'SMS',
+                            style: TextStyle(
+                              color: Colors.teal,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else if (rescueCase.isOfflineSync)
+                    const Icon(Icons.cloud_off, size: 16, color: Colors.orange),
                   if (rescueCase.isDuplicate) const Padding(padding: EdgeInsets.only(left: 8.0), child: Icon(Icons.copy, size: 16, color: Colors.purple)),
                 ],
               ),
