@@ -101,7 +101,18 @@ VALUES
 ), auth_fix AS (
   UPDATE auth.users u
   SET email = s.email,
-      email_confirmed_at = COALESCE(u.email_confirmed_at, now())
+      email_confirmed_at = COALESCE(u.email_confirmed_at, now()),
+      -- Supabase Auth needs empty text (not NULL) in these columns, otherwise the
+      -- login service fails with "Database error finding user".
+      confirmation_token = COALESCE(u.confirmation_token, ''),
+      recovery_token = COALESCE(u.recovery_token, ''),
+      email_change = COALESCE(u.email_change, ''),
+      email_change_token_new = COALESCE(u.email_change_token_new, ''),
+      raw_app_meta_data = jsonb_build_object(
+        'provider', 'email', 'providers', jsonb_build_array('email'),
+        'member_id', s.member_id, 'station_id', s.station_id,
+        'member_role', 'first_responder'),
+      raw_user_meta_data = '{"email_verified": true}'::jsonb
   FROM seeded s
   WHERE u.id = s.id::uuid
   RETURNING u.id
@@ -116,6 +127,22 @@ ON CONFLICT (id) DO UPDATE SET
   pin_salt = excluded.pin_salt,
   pin_hash = excluded.pin_hash,
   is_active = true;
+
+-- An email identity, like a member created by the admin_create_member function.
+INSERT INTO auth.identities (id, user_id, provider, provider_id, identity_data, last_sign_in_at, created_at, updated_at)
+SELECT gen_random_uuid(), u.id, 'email', u.id::text,
+       jsonb_build_object('sub', u.id::text, 'email', u.email,
+                          'email_verified', false, 'phone_verified', false),
+       now(), now(), now()
+FROM auth.users u
+WHERE u.id IN (
+  '66000000-0000-4000-8000-000000000001','66000000-0000-4000-8000-000000000002',
+  '66000000-0000-4000-8000-000000000003','66000000-0000-4000-8000-000000000004',
+  '66000000-0000-4000-8000-000000000005','66000000-0000-4000-8000-000000000006'
+)
+AND NOT EXISTS (
+  SELECT 1 FROM auth.identities i WHERE i.user_id = u.id AND i.provider = 'email'
+);
 
 -- Seeded responders must be approved to read cases and equipment.
 UPDATE public.profiles
