@@ -21,6 +21,8 @@ import '../../../services/location_broadcast_service.dart';
 import '../../../services/mission_service.dart';
 import '../home/widgets/mission_status_buttons.dart';
 import 'widgets/assign_team_sheet.dart';
+import 'widgets/incident_info_section.dart';
+import 'widgets/visual_evidence_gallery.dart';
  
 /// `cases.status` keeps two older words ("in_progress" and "resolved").
 /// The mission buttons use the request words. This maps between them.
@@ -127,7 +129,15 @@ class CaseMissionBackend implements MissionStatusBackend {
 class CaseDetailsScreen extends StatelessWidget {
   final String caseId;
  
-  const CaseDetailsScreen({super.key, required this.caseId});
+  /// RQF-371: tests pass a fake photo loader. In the app this stays null and
+  /// photos come from Supabase Storage.
+  final IncidentPhotoLoader? photoLoader;
+ 
+  const CaseDetailsScreen({
+    super.key,
+    required this.caseId,
+    this.photoLoader,
+  });
  
   @override
   Widget build(BuildContext context) {
@@ -267,6 +277,23 @@ class CaseDetailsScreen extends StatelessWidget {
                               ),
                           ],
                         ),
+                      ),
+ 
+                      const SizedBox(height: 16),
+ 
+                      // --- RQF-371: INCIDENT INFORMATION AND PHOTO EVIDENCE ---
+                      IncidentInfoSection(
+                        headcount: rescueCase.headcount,
+                        vulnerableTags: rescueCase.vulnerableTags,
+                        aiDepthMinMeters: rescueCase.aiDepthMinMeters,
+                        aiDepthMaxMeters: rescueCase.aiDepthMaxMeters,
+                        waterDepthCategory: rescueCase.waterDepthCategory,
+                        description: rescueCase.description,
+                      ),
+                      const SizedBox(height: 16),
+                      VisualEvidenceGallery(
+                        photoPaths: rescueCase.photoPaths,
+                        photoLoader: photoLoader,
                       ),
  
                       const SizedBox(height: 16),

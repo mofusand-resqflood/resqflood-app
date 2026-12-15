@@ -1,23 +1,40 @@
+// ResQFlood | First Responder | Teams: Equipment inventory (RQF-380)
 import 'package:flutter/material.dart';
 import '../../../../models/equipment_item.dart';
 import '../../../../services/equipment_service.dart';
-
-class EquipmentInventoryList extends StatelessWidget {
+ 
+class EquipmentInventoryList extends StatefulWidget {
   final EquipmentService service;
   final bool canEdit;
-
+ 
   const EquipmentInventoryList({
     super.key,
     required this.service,
     this.canEdit = false,
   });
-
+ 
+  @override
+  State<EquipmentInventoryList> createState() => _EquipmentInventoryListState();
+}
+ 
+class _EquipmentInventoryListState extends State<EquipmentInventoryList> {
+  // Opened once, so a rebuild of the parent does not restart the stream.
+  late Stream<List<EquipmentItem>> _stream = widget.service.watchEquipment();
+ 
+  @override
+  void didUpdateWidget(covariant EquipmentInventoryList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.service != widget.service) {
+      _stream = widget.service.watchEquipment();
+    }
+  }
+ 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-
+ 
     return StreamBuilder<List<EquipmentItem>>(
-      stream: service.watchEquipment(),
+      stream: _stream,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Padding(
@@ -34,7 +51,7 @@ class EquipmentInventoryList extends StatelessWidget {
             ),
           );
         }
-
+ 
         final items = snapshot.data ?? [];
         if (items.isEmpty) {
           return const Padding(
@@ -42,14 +59,14 @@ class EquipmentInventoryList extends StatelessWidget {
             child: Text('No equipment records found.'),
           );
         }
-
+ 
         // Group by unit/team name
         final grouped = <String, List<EquipmentItem>>{};
         for (final item in items) {
           final unitName = item.teamName ?? 'Unassigned Unit';
           grouped.putIfAbsent(unitName, () => []).add(item);
         }
-
+ 
         return Column(
           children: grouped.entries.map((entry) {
             return Container(
@@ -87,11 +104,11 @@ class EquipmentInventoryList extends StatelessWidget {
       },
     );
   }
-
+ 
   Widget _buildEquipmentRow(BuildContext context, EquipmentItem item) {
     final textTheme = Theme.of(context).textTheme;
     final statusColor = item.isReadyForDeployment ? Colors.green : Colors.red;
-
+ 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -137,8 +154,9 @@ class EquipmentInventoryList extends StatelessWidget {
               ),
             ),
           ),
-          if (canEdit)
+          if (widget.canEdit)
             IconButton(
+              key: Key('equipment_edit_${item.id}'),
               icon: const Icon(Icons.edit_outlined, size: 20),
               tooltip: 'Edit inventory',
               onPressed: () => _showEditDialog(context, item),
@@ -147,7 +165,7 @@ class EquipmentInventoryList extends StatelessWidget {
       ),
     );
   }
-
+ 
   IconData _categoryIcon(String category) {
     switch (category) {
       case 'boat':
@@ -162,11 +180,11 @@ class EquipmentInventoryList extends StatelessWidget {
         return Icons.inventory_2;
     }
   }
-
+ 
   Future<void> _showEditDialog(BuildContext context, EquipmentItem item) async {
     int quantity = item.quantity;
     bool isAvailable = item.isAvailable;
-
+ 
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -194,8 +212,11 @@ class EquipmentInventoryList extends StatelessWidget {
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                           IconButton(
+                            key: const Key('equipment_qty_plus'),
                             icon: const Icon(Icons.add_circle_outline),
-                            onPressed: () => setDialogState(() => quantity++),
+                            onPressed: quantity < 999
+                                ? () => setDialogState(() => quantity++)
+                                : null,
                           ),
                         ],
                       ),
@@ -215,9 +236,10 @@ class EquipmentInventoryList extends StatelessWidget {
                   child: const Text('Cancel'),
                 ),
                 FilledButton(
+                  key: const Key('equipment_save'),
                   onPressed: () async {
                     try {
-                      await service.updateEquipment(
+                      await widget.service.updateEquipment(
                         equipmentId: item.id,
                         quantity: quantity,
                         isAvailable: isAvailable,
@@ -229,7 +251,7 @@ class EquipmentInventoryList extends StatelessWidget {
                       if (dialogContext.mounted) {
                         ScaffoldMessenger.of(dialogContext).showSnackBar(
                           SnackBar(
-                            content: Text('$e'),
+                            content: Text('$e'.replaceAll('Exception: ', '')),
                             backgroundColor: Colors.red,
                           ),
                         );
@@ -244,7 +266,7 @@ class EquipmentInventoryList extends StatelessWidget {
         );
       },
     );
-
+ 
     if (saved == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
