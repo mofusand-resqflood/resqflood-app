@@ -1,4 +1,4 @@
-﻿class RescueCase {
+class RescueCase {
   final String id;
   final String caseRef;
   final String title;

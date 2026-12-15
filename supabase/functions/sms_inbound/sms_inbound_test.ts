@@ -1,4 +1,4 @@
-﻿// RQF-384 verification tests: validates sender, parses agreed resident SMS
+// RQF-384 verification tests: validates sender, parses agreed resident SMS
 // templates, creates/updates requests with source = 'sms', links duplicate
 // Case IDs, and tests 5 realistic inbound SMS messages.
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
@@ -13,6 +13,7 @@ interface MockDbState {
   stations: Array<Record<string, unknown>>;
   requests: Array<Record<string, unknown>>;
   caseUpdates: Array<Record<string, unknown>>;
+  cases: Array<Record<string, unknown>>;
 }
 
 function createMockSupabase(state: MockDbState): SupabaseClient {
@@ -29,6 +30,7 @@ function createMockSupabase(state: MockDbState): SupabaseClient {
       if (table === "stations") return state.stations;
       if (table === "requests") return state.requests;
       if (table === "case_updates") return state.caseUpdates;
+      if (table === "cases") return state.cases;
       return [];
     };
 
@@ -138,8 +140,6 @@ function seedState(): MockDbState {
     stations: [
       {
         id: "STN-JB-01",
-        zone: "Zone A - Johor Bahru",
-        is_active: true,
       },
     ],
     requests: [
@@ -156,6 +156,7 @@ function seedState(): MockDbState {
       },
     ],
     caseUpdates: [],
+    cases: [],
   };
 }
 
@@ -223,11 +224,20 @@ Deno.test("Sample SMS 1: New RESQFLOOD SOS creates request with source = sms and
   if (!created || created.source !== "sms" || created.people_count !== 5) {
     throw new Error("Created request missing source='sms' or people_count=5");
   }
+
+  // The responder queue reads public.cases, so the SMS must be mirrored there.
+  const queued = state.cases.find((c) => c.source === "sms");
+  if (!queued || queued.priority !== "P1" || queued.is_offline_sync !== true) {
+    throw new Error("SMS case was not mirrored into public.cases for the responder queue");
+  }
+  if (created.station_id !== "STN-JB-01") {
+    throw new Error("SMS request should be routed to the first station");
+  }
 });
 
 Deno.test("Sample SMS 2: RESQFLOOD EMERGENCY UPDATE links to existing UUID case ID", async () => {
   const state = seedState();
-  const handler = createSmsInboundHandler(() => createMockSupabase(state));
+  const handler = createSmsInboundHandler(() => createMockSupabase(state), "secret-123");
   const existingId = "11111111-1111-4111-8111-111111111111";
 
   const sms2 = [
@@ -242,7 +252,7 @@ Deno.test("Sample SMS 2: RESQFLOOD EMERGENCY UPDATE links to existing UUID case 
   const res = await handler(
     new Request("https://example.invalid/sms_inbound", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-webhook-secret": "secret-123" },
       body: JSON.stringify({ from: "0123456789", body: sms2, message_id: "SM-002" }),
     }),
   );
@@ -264,7 +274,7 @@ Deno.test("Sample SMS 2: RESQFLOOD EMERGENCY UPDATE links to existing UUID case 
 
 Deno.test("Sample SMS 3: Duplicate SMS with matching external Case Ref links instead of duplicating", async () => {
   const state = seedState();
-  const handler = createSmsInboundHandler(() => createMockSupabase(state));
+  const handler = createSmsInboundHandler(() => createMockSupabase(state), "secret-123");
 
   const firstSms = [
     "RESQFLOOD SOS",
@@ -284,7 +294,7 @@ Deno.test("Sample SMS 3: Duplicate SMS with matching external Case Ref links ins
   const res1 = await handler(
     new Request("https://example.invalid/sms_inbound", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-webhook-secret": "secret-123" },
       body: JSON.stringify({ from: "+60198887766", body: firstSms, message_id: "SM-003A" }),
     }),
   );
@@ -293,7 +303,7 @@ Deno.test("Sample SMS 3: Duplicate SMS with matching external Case Ref links ins
   const res2 = await handler(
     new Request("https://example.invalid/sms_inbound", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-webhook-secret": "secret-123" },
       body: JSON.stringify({ from: "+60198887766", body: duplicateSms, message_id: "SM-003B" }),
     }),
   );
@@ -306,7 +316,7 @@ Deno.test("Sample SMS 3: Duplicate SMS with matching external Case Ref links ins
 
 Deno.test("Sample SMS 4: Twilio form-urlencoded SMS with GPS: Unavailable returns TwiML and creates case", async () => {
   const state = seedState();
-  const handler = createSmsInboundHandler(() => createMockSupabase(state));
+  const handler = createSmsInboundHandler(() => createMockSupabase(state), "secret-123");
 
   const sms4 = [
     "RESQFLOOD SOS",
@@ -324,7 +334,7 @@ Deno.test("Sample SMS 4: Twilio form-urlencoded SMS with GPS: Unavailable return
   });
 
   const res = await handler(
-    new Request("https://example.invalid/sms_inbound", {
+    new Request("https://example.invalid/sms_inbound?secret=secret-123", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: formBody.toString(),
@@ -377,3 +387,19 @@ Deno.test("Sample SMS 5: Rejects unauthenticated webhook or invalid sender phone
     throw new Error(`Expected 400 for invalid sender, got ${badSender.status}`);
   }
 });
+
+Deno.test("Webhook fails closed when no secret is configured", async () => {
+  const state = seedState();
+  const handler = createSmsInboundHandler(() => createMockSupabase(state), "   ");
+  const res = await handler(
+    new Request("https://example.invalid/sms_inbound", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ from: "+60123456789", body: "RESQFLOOD SOS\nCase: RQF-1" }),
+    }),
+  );
+  if (res.status !== 500 || state.requests.length !== 1) {
+    throw new Error(`Expected 500 and no new case, got ${res.status}`);
+  }
+});
+ 

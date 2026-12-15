@@ -1,4 +1,4 @@
-﻿// ResQFlood | First Responder | Offline: Inbound SMS to cases (RQF-384)
+// ResQFlood | First Responder | Offline: Inbound SMS to cases (RQF-384)
 // Receives inbound SMS webhooks (Twilio form-urlencoded or JSON), validates the
 // sender, parses the resident SMS template (RESQFLOOD SOS / EMERGENCY UPDATE),
 // links duplicates when Case ID matches, and creates/updates public.requests
@@ -273,8 +273,22 @@ function formatResponse(
 }
 
 function validateWebhookSecret(request: Request, configuredSecret: string | undefined): void {
-  if (!configuredSecret || !configuredSecret.trim()) return;
+  // Fail closed: without a secret anyone on the internet could create cases.
+  if (!configuredSecret || !configuredSecret.trim()) {
+    throw new HttpError(
+      500,
+      "server_misconfigured",
+      "SMS_WEBHOOK_SECRET must be set before inbound SMS is accepted.",
+    );
+  }
   const expected = configuredSecret.trim();
+  // Twilio cannot add custom headers, so the secret may also be in the webhook URL (?secret=...).
+  let querySecret: string | null = null;
+  try {
+    querySecret = new URL(request.url).searchParams.get("secret")?.trim() ?? null;
+  } catch {
+    querySecret = null;
+  }
 
   const headerSecret = request.headers.get("x-webhook-secret")?.trim();
   const authHeader = request.headers.get("authorization")?.trim();
@@ -282,7 +296,7 @@ function validateWebhookSecret(request: Request, configuredSecret: string | unde
     ? authHeader.slice(7).trim()
     : null;
 
-  if (headerSecret !== expected && bearerSecret !== expected) {
+  if (headerSecret !== expected && bearerSecret !== expected && querySecret !== expected) {
     throw new HttpError(401, "unauthorized_sender", "Invalid SMS webhook secret.");
   }
 }
@@ -337,6 +351,53 @@ function buildDescription(
   const sidSuffix = messageSid ? ` | SID: ${messageSid}` : "";
   parts.push(`(SMS from ${senderPhone}${sidSuffix})`);
   return parts.join(" · ");
+}
+
+function smsQueueRef(requestId: string): string {
+  return `SMS-${requestId.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+}
+
+/**
+ * The responder Requests tab and the Offline-Origin report read public.cases,
+ * so every SMS request is mirrored there with source = 'sms'.
+ * A failure here must never lose the SMS, so it is logged and not thrown.
+ */
+async function mirrorToQueue(
+  supabase: SupabaseClient,
+  requestId: string,
+  parsed: ParsedSmsTemplate,
+  priority: "critical" | "high" | "normal",
+  isUpdate: boolean,
+): Promise<void> {
+  try {
+    const caseRef = smsQueueRef(requestId);
+    const hasGps = parsed.gpsAvailable && parsed.latitude != null && parsed.longitude != null;
+
+    if (isUpdate) {
+      if (!hasGps) return;
+      await supabase
+        .from("cases")
+        .update({ latitude: parsed.latitude, longitude: parsed.longitude })
+        .eq("case_ref", caseRef);
+      return;
+    }
+
+    const label = (parsed.locationText || parsed.note || "Emergency SOS").slice(0, 80);
+    const priorityCode = priority === "critical" ? "P1" : priority === "high" ? "P2" : "P3";
+    await supabase.from("cases").insert({
+      case_ref: caseRef,
+      title: `SMS SOS: ${label}`,
+      priority: priorityCode,
+      status: "pending",
+      latitude: hasGps ? parsed.latitude : null,
+      longitude: hasGps ? parsed.longitude : null,
+      is_duplicate: false,
+      is_offline_sync: true,
+      source: "sms",
+    });
+  } catch (err) {
+    console.error("sms_inbound: could not mirror request into cases", err);
+  }
 }
 
 /**
@@ -403,13 +464,11 @@ export async function processInboundSms(
 
   const { data: activeStations } = await supabase
     .from("stations")
-    .select("id, zone")
-    .eq("is_active", true)
+    .select("id")
     .order("created_at", { ascending: true })
     .limit(1);
 
   const defaultStationId: string | null = activeStations?.[0]?.id ?? null;
-  const defaultZone: string | null = activeStations?.[0]?.zone ?? null;
 
   // 2. Check for an existing case matching Case ID (UUID or SMS Ref duplicate).
   let existingRequest: Record<string, unknown> | null = null;
@@ -462,7 +521,6 @@ export async function processInboundSms(
 
     if (!existingRequest.station_id && defaultStationId) {
       updateFields.station_id = defaultStationId;
-      if (defaultZone) updateFields.zone = defaultZone;
     }
 
     const { error: updateError } = await supabase
@@ -484,6 +542,8 @@ export async function processInboundSms(
       author_id: authorId,
       note: `SMS update linked (${senderPhone}): ${parsed.note || parsed.locationText || parsed.rawBody}`,
     });
+
+    await mirrorToQueue(supabase, existingId, parsed, inferPriority(parsed), true);
 
     return {
       ok: true,
@@ -509,7 +569,6 @@ export async function processInboundSms(
     latitude: parsed.gpsAvailable ? parsed.latitude : null,
     longitude: parsed.gpsAvailable ? parsed.longitude : null,
     station_id: defaultStationId,
-    zone: defaultZone,
   };
 
   const { data: created, error: insertError } = await supabase
@@ -525,6 +584,8 @@ export async function processInboundSms(
       insertError?.message ?? "Failed to insert SMS request.",
     );
   }
+
+  await mirrorToQueue(supabase, String(created.id), parsed, inferPriority(parsed), false);
 
   return {
     ok: true,
@@ -615,3 +676,4 @@ export const handleRequest = createSmsInboundHandler();
 if (import.meta.main) {
   Deno.serve(handleRequest);
 }
+ 

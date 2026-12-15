@@ -1,4 +1,4 @@
-﻿// ResQFlood | First Responder | Reports: Unassigned, pending, offline-origin
+// ResQFlood | First Responder | Reports: Unassigned, pending, offline-origin
 import 'package:flutter/material.dart';
 import '../../../../models/rescue_case.dart';
 

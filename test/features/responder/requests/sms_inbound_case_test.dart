@@ -1,7 +1,7 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import '../../../../lib/features/responder/reports/widgets/operational_quality_card.dart';
-import '../../../../lib/models/rescue_case.dart';
+import 'package:resqflood_app/features/responder/reports/widgets/operational_quality_card.dart';
+import 'package:resqflood_app/models/rescue_case.dart';
 
 void main() {
   group('RQF-384 SMS & Offline-Origin RescueCase support', () {
@@ -68,3 +68,4 @@ void main() {
     });
   });
 }
+ 

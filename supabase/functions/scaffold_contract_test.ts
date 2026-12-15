@@ -1,4 +1,4 @@
-﻿// These are real scaffold-safety tests, not tests of the planned features.
+// These are real scaffold-safety tests, not tests of the planned features.
 // No remote imports, environment variables, or database access are needed.
 import { handleRequest as handler0 } from "./dispatch_match/index.ts";
 import { handleRequest as handler1 } from "./intake_forecast/index.ts";
