@@ -5,6 +5,7 @@ import 'package:local_auth/local_auth.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'session_work.dart';
+import '../core/responder_roles.dart';
 
 class SavedResponderSession {
   const SavedResponderSession({
@@ -165,7 +166,7 @@ class BiometricService {
     if (!SessionWork.allows(generation, userId: session.user.id) ||
         account is! Map ||
         account['id'] != session.user.id ||
-        account['role'] != 'first_responder' ||
+        !isResponderRole(account['role']) ||
         account['is_active'] != true) {
       return false;
     }

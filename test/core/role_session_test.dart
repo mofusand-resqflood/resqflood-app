@@ -80,6 +80,110 @@ void main() {
     },
   );
 
+  // RQF-357: dispatchers and team leads use the responder app too.
+  for (final role in ['dispatcher', 'team_lead']) {
+    testWidgets(
+      'RQF-357 active $role reaches the responder shell',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AuthGate(
+              sessionOverride: makeSession(),
+              profileLoader: (_) async => account(role),
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ResponderShell), findsOneWidget);
+        expect(find.byType(ShelterShell), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'RQF-357 $role is allowed on a responder route',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AuthGate(
+              sessionOverride: makeSession(),
+              requiredRole: 'first_responder',
+              profileLoader: (_) async => account(role),
+              child: const Text('responder screen'),
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        expect(find.text('responder screen'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'RQF-357 $role is blocked on a shelter manager route',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AuthGate(
+              sessionOverride: makeSession(),
+              requiredRole: 'shelter_manager',
+              profileLoader: (_) async => account(role),
+              child: const Text('shelter screen'),
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        expect(find.text('shelter screen'), findsNothing);
+        expect(find.byType(ResponderShell), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'RQF-357 inactive $role is blocked',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AuthGate(
+              sessionOverride: makeSession(),
+              profileLoader: (_) async => account(role, active: false),
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ResponderShell), findsNothing);
+        expect(
+          find.textContaining('inactive or its activation'),
+          findsOneWidget,
+        );
+      },
+    );
+  }
+
+  testWidgets(
+    'RQF-357 an unknown role is still refused',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthGate(
+            sessionOverride: makeSession(),
+            profileLoader: (_) async => account('admin'),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ResponderShell), findsNothing);
+      expect(find.textContaining('supported role'), findsOneWidget);
+    },
+  );
+
   for (final role in ['first_responder', 'shelter_manager']) {
     for (final active in <bool?>[false, null]) {
       testWidgets(
