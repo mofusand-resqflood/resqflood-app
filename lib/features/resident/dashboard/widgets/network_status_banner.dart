@@ -7,16 +7,12 @@ class NetworkStatusBanner extends StatelessWidget {
     required this.queuedCount,
   });
 
-  /// null means the first connection check has not finished yet.
-  final bool? isOnline;
+  final bool isOnline;
   final int queuedCount;
 
   @override
   Widget build(BuildContext context) {
-    final bool? online = isOnline;
-    final Color statusColor = online == null
-        ? Colors.grey.shade700
-        : online
+    final Color statusColor = isOnline
         ? Colors.green.shade700
         : Colors.red.shade700;
 
@@ -31,11 +27,7 @@ class NetworkStatusBanner extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            online == null
-                ? Icons.wifi_find
-                : online
-                ? Icons.wifi
-                : Icons.wifi_off,
+            isOnline ? Icons.wifi : Icons.wifi_off,
             color: statusColor,
             size: 28,
           ),
@@ -45,11 +37,7 @@ class NetworkStatusBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  online == null
-                      ? 'Checking connection...'
-                      : online
-                      ? 'Online'
-                      : 'Offline',
+                  isOnline ? 'Online' : 'Offline',
                   style: TextStyle(
                     color: statusColor,
                     fontSize: 16,

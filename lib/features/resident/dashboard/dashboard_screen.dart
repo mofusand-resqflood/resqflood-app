@@ -10,13 +10,7 @@ import 'widgets/quick_actions_grid.dart';
 import 'widgets/sos_button.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key, this.onOpenNearby, this.onOpenAsk});
-
-  /// Switch the resident shell to the Nearby tab (null: open the route).
-  final VoidCallback? onOpenNearby;
-
-  /// Switch the resident shell to the Ask tab (null: open the route).
-  final VoidCallback? onOpenAsk;
+  const DashboardScreen({super.key});
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -74,14 +68,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
               StreamBuilder<bool>(
                 stream: _connectionStream,
-                initialData: null,
+                initialData: false,
                 builder: (context, connectionSnapshot) {
                   return StreamBuilder<int>(
                     stream: _queueCountStream,
                     initialData: _initialQueueCount,
                     builder: (context, queueSnapshot) {
                       return NetworkStatusBanner(
-                        isOnline: connectionSnapshot.data,
+                        isOnline: connectionSnapshot.data ?? false,
                         queuedCount: queueSnapshot.data ?? _initialQueueCount,
                       );
                     },
@@ -110,10 +104,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               const SizedBox(height: 12),
 
-              QuickActionsGrid(
-                onOpenNearby: widget.onOpenNearby,
-                onOpenAsk: widget.onOpenAsk,
-              ),
+              const QuickActionsGrid(),
 
               const SizedBox(height: 20),
 
@@ -133,8 +124,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     Expanded(
                       child: Text(
                         'If the situation is not critical, '
-                        'please proceed to your nearest PPS '
-                        '(temporary relief centre).',
+                            'please proceed to your nearest PPS '
+                            '(temporary relief centre).',
                         style: TextStyle(fontSize: 14),
                       ),
                     ),

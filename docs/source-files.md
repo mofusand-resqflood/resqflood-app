@@ -28,16 +28,13 @@ acceptance.
 
 ## Canonical migration filenames
 
-On 13 Dec 2026 (PR #80) the old numbered migrations 001 to 018 were replaced by
-one baseline dumped from the hosted Supabase project. The four backlog paths
-below now map to that baseline file:
+Three paths in the PDFs have already been renamed in `develop`:
 
 | Original backlog path | Canonical repository path |
 | --- | --- |
-| `supabase/migrations/001_resident_schema.sql` | `supabase/migrations/20261213000000_baseline_hosted.sql` |
-| `supabase/migrations/002_rls_policies.sql` | `supabase/migrations/20261213000000_baseline_hosted.sql` |
-| `supabase/migrations/002_responder_schema.sql` | `supabase/migrations/20261213000000_baseline_hosted.sql` |
-| `supabase/migrations/003_shelter_manager_schema.sql` | `supabase/migrations/20261213000000_baseline_hosted.sql` |
+| `supabase/migrations/002_rls_policies.sql` | `supabase/migrations/002_resident_rls_policies.sql` |
+| `supabase/migrations/002_responder_schema.sql` | `supabase/migrations/005_responder_schema.sql` |
+| `supabase/migrations/003_shelter_manager_schema.sql` | `supabase/migrations/006_shelter_manager_schema.sql` |
 
 These are filename mappings, not claims that the canonical migrations contain
 all the planned schema. In particular, an existing canonical scaffold remains

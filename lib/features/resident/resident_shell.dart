@@ -67,10 +67,7 @@ class _ResidentShellState extends State<ResidentShell> {
   }
 
   List<Widget> get _pages => [
-    DashboardScreen(
-      onOpenNearby: () => setState(() => _selectedIndex = 1),
-      onOpenAsk: () => setState(() => _selectedIndex = 2),
-    ),
+    const DashboardScreen(),
     const NearbyScreen(),
     const ChatbotTab(),
     _SyncTab(queueCount: _queueCount),

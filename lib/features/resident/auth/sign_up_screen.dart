@@ -6,10 +6,7 @@ import '../../../services/phone_auth_service.dart';
 import 'otp_verify_screen.dart';
 
 class SignUpScreen extends StatefulWidget {
-  const SignUpScreen({super.key, this.authService});
-
-  /// Optional phone service, used by tests. The default is the real one.
-  final PhoneAuthService? authService;
+  const SignUpScreen({super.key});
 
   @override
   State<SignUpScreen> createState() => _SignUpScreenState();
@@ -20,15 +17,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _addressController = TextEditingController();
-  late final PhoneAuthService _authService;
+  final _authService = PhoneAuthService();
 
   bool _isLoading = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _authService = widget.authService ?? PhoneAuthService();
-  }
 
   @override
   void dispose() {
