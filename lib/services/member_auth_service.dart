@@ -138,6 +138,12 @@ class MemberAuthService {
       return authResponse;
     } on MemberAuthException {
       rethrow;
+    } on FunctionsFetchException {
+      // The request never reached the server (no internet, timeout).
+      throw const MemberAuthException(
+        failure: MemberAuthFailure.network,
+        message: 'Unable to connect. Check your internet connection.',
+      );
     } on FunctionException catch (error) {
       throw _exceptionFromFunctionError(error);
     } on AuthException {

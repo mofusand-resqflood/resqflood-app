@@ -67,7 +67,7 @@ class AiService {
 
   static final AiService instance = AiService._();
 
-  static const Duration _timeout = Duration(seconds: 30);
+  static const Duration _timeout = Duration(seconds: 10);
 
   Future<SosAiExtraction> extractSosInfo(String description) async {
     final trimmed = description.trim();
