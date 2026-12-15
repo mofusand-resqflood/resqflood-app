@@ -85,4 +85,45 @@ VALUES
 ('aa000000-0000-4000-8000-000000000003', '66000000-0000-4000-8000-000000000005', 'Persiaran Kayangan', 'Road collapsed', 3.0450, 101.4500, 'pending', NULL, NULL)
 ON CONFLICT (id) DO NOTHING;
 
+-- 7. MAKE THE 6 MEMBERS ABLE TO SIGN IN (RQF-353 + RQF-355)
+-- The real login (member_login Edge Function) checks public.responder_members,
+-- not profiles.pin. Test PIN for every member: 123456 (6 digits, stored hashed
+-- with PBKDF2-HMAC-SHA256, 100,000 rounds, same as admin_create_member).
+-- The plain 4-digit PIN in profiles.pin above is not used by the app.
+WITH seeded(id, station_id, member_id, email) AS (
+VALUES
+('66000000-0000-4000-8000-000000000001', 'STN-ALPHA', 'DISP-001', 'disp-001.stn-alpha@members.resqflood.internal'),
+('66000000-0000-4000-8000-000000000002', 'STN-BETA', 'DISP-002', 'disp-002.stn-beta@members.resqflood.internal'),
+('66000000-0000-4000-8000-000000000003', 'STN-ALPHA', 'LEAD-001', 'lead-001.stn-alpha@members.resqflood.internal'),
+('66000000-0000-4000-8000-000000000004', 'STN-BETA', 'LEAD-002', 'lead-002.stn-beta@members.resqflood.internal'),
+('66000000-0000-4000-8000-000000000005', 'STN-ALPHA', 'FLD-001', 'fld-001.stn-alpha@members.resqflood.internal'),
+('66000000-0000-4000-8000-000000000006', 'STN-BETA', 'FLD-002', 'fld-002.stn-beta@members.resqflood.internal')
+), auth_fix AS (
+  UPDATE auth.users u
+  SET email = s.email,
+      email_confirmed_at = COALESCE(u.email_confirmed_at, now())
+  FROM seeded s
+  WHERE u.id = s.id::uuid
+  RETURNING u.id
+)
+INSERT INTO public.responder_members (id, station_id, member_id, role, pin_salt, pin_hash, is_active)
+SELECT s.id::uuid, s.station_id, s.member_id, 'first_responder',
+       '5eed0000000000000000000000000353', '93584ed12b7ceac23b8a0288a19115786b44e0091697f2c888e101290dfe7d32', true
+FROM seeded s
+ON CONFLICT (id) DO UPDATE SET
+  station_id = excluded.station_id,
+  member_id = excluded.member_id,
+  pin_salt = excluded.pin_salt,
+  pin_hash = excluded.pin_hash,
+  is_active = true;
+
+-- Seeded responders must be approved to read cases and equipment.
+UPDATE public.profiles
+SET approval_status = 'approved', is_active = true
+WHERE id IN (
+  '66000000-0000-4000-8000-000000000001','66000000-0000-4000-8000-000000000002',
+  '66000000-0000-4000-8000-000000000003','66000000-0000-4000-8000-000000000004',
+  '66000000-0000-4000-8000-000000000005','66000000-0000-4000-8000-000000000006'
+);
+
 commit;

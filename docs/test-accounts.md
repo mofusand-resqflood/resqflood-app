@@ -12,7 +12,7 @@ All test numbers use the fixed OTP: **`123456`** (configured in `supabase/config
 | Resident | +60123450002 | Lim Wei Jie |
 
 ## Responder Accounts (RQF-353)
-*Login Method: Station ID, Member ID, PIN (Use PIN: `1234` for all test accounts)*
+*Login Method: Station ID, Member ID, PIN (Use PIN: `123456` for all test accounts; the login needs exactly 6 digits)*
 
 | Role | Station ID | Member ID | Name |
 |------|------------|-----------|------|
