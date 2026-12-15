@@ -20,5 +20,11 @@ END $$;
 UPDATE public.cases SET source = 'offline_sync'
 WHERE is_offline_sync = true AND source = 'app';
  
+-- cases.id had no default, so inserts without an id failed.
+ALTER TABLE public.cases ALTER COLUMN id SET DEFAULT gen_random_uuid();
+ 
+-- The sms_inbound function runs as service_role and must write queue rows.
+GRANT SELECT, INSERT, UPDATE ON TABLE public.cases TO service_role;
+ 
 NOTIFY pgrst, 'reload schema';
  
