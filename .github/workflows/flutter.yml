@@ -1,0 +1,38 @@
+# Runs flutter analyze and flutter test on every pull request to develop
+# and on every push to develop. No secrets are needed: tests do not
+# connect to Supabase.
+name: Flutter checks
+
+on:
+  pull_request:
+    branches: [develop]
+  push:
+    branches: [develop]
+
+concurrency:
+  group: flutter-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Analyze (fails on errors and warnings)
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run tests
+        run: flutter test
