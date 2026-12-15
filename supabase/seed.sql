@@ -1,6 +1,7 @@
-$seed = @'
 -- ResQFlood demo data for RQF-299 (resident story 4).
--- Requires develop's 001_resident_schema.sql + 002_rls_policies.sql.
+-- Requires the baseline migrations in supabase/migrations (tables profiles, shelters,
+-- announcements, blocked_roads). Runs automatically on `supabase db reset`.
+-- LOCAL TEST DATA ONLY. Do not run on the hosted (production) database.
 -- Idempotent: fixed UUIDs + ON CONFLICT, so supabase db reset and a manual
 -- re-run both converge on the same rows. Assumes a clean database.
 begin;
@@ -103,9 +104,7 @@ verified_by = excluded.verified_by, verified_at = excluded.verified_at;
 
 commit;
 
-select 'shelters' as table_name, count() as rows from public.shelters
-union all select 'announcements (published)', count() from public.announcements where is_published
-union all select 'blocked roads (verified)', count() from public.blocked_roads where status = 'verified'
-union all select 'profiles', count() from public.profiles;
-'@
-[System.IO.File]::WriteAllText("$PWD\supabase\seed.sql", $seed, (New-Object System.Text.UTF8Encoding($false)))
+select 'shelters' as table_name, count(*) as rows from public.shelters
+union all select 'announcements (published)', count(*) from public.announcements where is_published
+union all select 'blocked roads (verified)', count(*) from public.blocked_roads where status = 'verified'
+union all select 'profiles', count(*) from public.profiles;
