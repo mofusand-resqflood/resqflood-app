@@ -12,6 +12,7 @@ import '../features/responder/responder_shell.dart';
 import '../features/shelter/auth/manager_pending_approval_screen.dart';
 import '../features/shelter/shelter_shell.dart';
 import '../services/auth_profile_creation_gate.dart';
+import 'responder_roles.dart';
 import '../services/auth_role_cache.dart';
 import '../services/session_service.dart';
 import '../services/sync_service.dart';
@@ -260,11 +261,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
           final role = profile['role'];
 
           if (role is String &&
-              const [
-                'resident',
-                'first_responder',
-                'shelter_manager',
-              ].contains(role)) {
+              (role == 'resident' ||
+                  role == 'shelter_manager' ||
+                  isResponderRole(role))) {
             await AuthRoleCache.save(id, role);
           }
 
@@ -272,7 +271,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
 
           if (role == 'resident') {
             SyncService.instance.authorizeResident(id);
-          } else if (role == 'first_responder' &&
+          } else if (isResponderRole(role) &&
               profile['is_active'] == true) {
             // RQF-385: active responders sync their offline queue too.
             SyncService.instance.authorizeResponder(id);
@@ -317,7 +316,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
       // and the offline queue). Nothing is sent until the account is
       // verified online again, and the server still checks every request.
       if (networkFailure &&
-          await AuthRoleCache.read(id) == 'first_responder' &&
+          isResponderRole(await AuthRoleCache.read(id)) &&
           _current(id, generation)) {
         return {
           'id': id,
@@ -365,18 +364,20 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   Widget _destination(Session session, ProfileData profile) {
     final role = profile['role'];
 
-    if (!const [
-      'resident',
-      'first_responder',
-      'shelter_manager',
-    ].contains(role)) {
+    if (!(role == 'resident' ||
+        role == 'shelter_manager' ||
+        isResponderRole(role))) {
       return _denied(
         'This account does not have a supported role. '
         'Contact an administrator.',
       );
     }
 
-    if (widget.requiredRole != null && widget.requiredRole != role) {
+    // The responder routes ask for 'first_responder'; dispatchers and team
+    // leads belong to the same responder app.
+    final roleMatches = widget.requiredRole == role ||
+        (widget.requiredRole == 'first_responder' && isResponderRole(role));
+    if (widget.requiredRole != null && !roleMatches) {
       return _denied(
         'This screen is not available to your account role.',
       );
@@ -412,6 +413,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
 
     switch (role) {
       case 'first_responder':
+      case 'dispatcher':
+      case 'team_lead':
         return ResponderShell(onSignOut: _signOut);
       case 'shelter_manager':
         return ShelterShell(onSignOut: _signOut);

@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/offline_item.dart';
 import 'connectivity_service.dart';
 import 'local_database.dart';
+import '../core/responder_roles.dart';
 import 'mission_service.dart';
 import 'offline_queue_service.dart';
 import 'panic_alert_service.dart';
@@ -256,7 +257,7 @@ class SyncService with WidgetsBindingObserver {
         if (role == 'resident') {
           _authorizedResident = userId;
           _authorizedRole = SyncAccountRole.resident;
-        } else if (role == 'first_responder' &&
+        } else if (isResponderRole(role) &&
             account['is_active'] == true) {
           // RQF-385: only active (admin approved) responders may sync.
           _authorizedResident = userId;
