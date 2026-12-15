@@ -18,7 +18,6 @@ import 'shell/profile_sheet.dart';
 import 'requests/requests_screen.dart';
 import 'teams/teams_screen.dart';
 import 'home/command_center_screen.dart';
-import 'home/widgets/mini_operational_map.dart';
 import 'maps/tactical_map_screen.dart';
 
 class ResponderShell extends StatefulWidget {
@@ -250,18 +249,6 @@ class _ResponderPlaceholderScreen extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _ResponderMapsScreen extends StatelessWidget {
-  const _ResponderMapsScreen();
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [MiniOperationalMap(data: MiniOperationalMapData.sample())],
     );
   }
 }
