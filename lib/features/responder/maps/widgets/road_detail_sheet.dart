@@ -3,30 +3,30 @@
 // Opens when a responder taps a road on the map. Shows Passable or
 // Impassable, the water level, the obstacle and the notes. A pending report
 // has a Verify button; a verified one has a Close button.
- 
+
 import 'package:flutter/material.dart';
- 
+
 import '../../../../models/road_status.dart';
- 
+
 class RoadDetailSheet extends StatefulWidget {
   const RoadDetailSheet({
     super.key,
     required this.road,
     required this.onVerify,
   });
- 
+
   final RoadStatus road;
- 
+
   /// Runs the verify. It shows its own messages, so errors stay inside it.
   final Future<void> Function() onVerify;
- 
+
   @override
   State<RoadDetailSheet> createState() => _RoadDetailSheetState();
 }
- 
+
 class _RoadDetailSheetState extends State<RoadDetailSheet> {
   bool _isVerifying = false;
- 
+
   Future<void> _verify() async {
     setState(() => _isVerifying = true);
     try {
@@ -35,13 +35,13 @@ class _RoadDetailSheetState extends State<RoadDetailSheet> {
       if (mounted) setState(() => _isVerifying = false);
     }
   }
- 
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final road = widget.road;
     final isImpassable = road.isImpassable;
- 
+
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: const BoxDecoration(
@@ -252,7 +252,7 @@ class _RoadDetailSheetState extends State<RoadDetailSheet> {
       ),
     );
   }
- 
+
   Widget _buildDetailRow(IconData icon, String label, String value) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

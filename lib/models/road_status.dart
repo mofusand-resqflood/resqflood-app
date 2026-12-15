@@ -5,9 +5,9 @@
 // A report has a status (pending or verified), a water level and an obstacle.
 // Resident reports only fill the note, so the water level and obstacle fall
 // back to words in the note when their own columns are empty.
- 
+
 import 'blocked_road.dart';
- 
+
 class RoadStatus {
   const RoadStatus({
     required this.id,
@@ -20,7 +20,7 @@ class RoadStatus {
     this.longitude = 0,
     this.verifiedAt,
   });
- 
+
   /// Choices on the report screen.
   static const List<String> waterLevels = [
     'None',
@@ -28,7 +28,7 @@ class RoadStatus {
     'Waist Deep',
     'High (Impassable)',
   ];
- 
+
   static const List<String> obstacles = [
     'None',
     'Fallen Tree',
@@ -36,10 +36,10 @@ class RoadStatus {
     'Debris',
     'Vehicle',
   ];
- 
+
   final String id;
   final String roadName;
- 
+
   /// 'pending' or 'verified'.
   final String status;
   final String note;
@@ -48,14 +48,14 @@ class RoadStatus {
   final double latitude;
   final double longitude;
   final DateTime? verifiedAt;
- 
+
   bool get isVerified => status == 'verified';
- 
+
   /// IMPASSABLE when the water is high, something blocks the road, or the
   /// note says so. Otherwise the road is PASSABLE.
   bool get isImpassable =>
       impassableFor(waterLevel: waterLevel, obstacle: obstacle, note: note);
- 
+
   static bool impassableFor({
     required String waterLevel,
     required String obstacle,
@@ -68,7 +68,7 @@ class RoadStatus {
         words.contains('impassable') ||
         words.contains('collapse');
   }
- 
+
   /// The note that is saved with a report. It repeats the water level and
   /// obstacle in words, so they are not lost when a report is sent later from
   /// the offline queue (the queue keeps the note, road name and position).
@@ -84,7 +84,7 @@ class RoadStatus {
     ];
     return parts.join('. ');
   }
- 
+
   factory RoadStatus.fromJson(Map<String, dynamic> json) {
     final note = (json['note'] ?? '').toString();
     return RoadStatus(
@@ -99,7 +99,7 @@ class RoadStatus {
       verifiedAt: DateTime.tryParse((json['verified_at'] ?? '').toString()),
     );
   }
- 
+
   /// The map still draws [BlockedRoad]; this reads the same road for the sheet.
   factory RoadStatus.fromBlockedRoad(BlockedRoad road) {
     return RoadStatus(
@@ -114,7 +114,7 @@ class RoadStatus {
       verifiedAt: road.verifiedAt,
     );
   }
- 
+
   BlockedRoad toBlockedRoad() {
     return BlockedRoad(
       id: id,
@@ -126,13 +126,13 @@ class RoadStatus {
       verifiedAt: verifiedAt,
     );
   }
- 
+
   static final RegExp _meters = RegExp(r'\b\d+(\.\d+)?\s*m(eters?)?\b');
- 
+
   static String _readWaterLevel(Object? column, String note) {
     final value = (column ?? '').toString().trim();
     if (value.isNotEmpty) return value;
- 
+
     final words = note.toLowerCase();
     if (words.contains('waist')) return 'Waist Deep';
     if (words.contains('knee')) return 'Knee Deep';
@@ -141,11 +141,11 @@ class RoadStatus {
     }
     return 'None';
   }
- 
+
   static String _readObstacle(Object? column, String note) {
     final value = (column ?? '').toString().trim();
     if (value.isNotEmpty) return value;
- 
+
     final words = note.toLowerCase();
     if (words.contains('tree')) return 'Fallen Tree';
     if (words.contains('landslide')) return 'Landslide';

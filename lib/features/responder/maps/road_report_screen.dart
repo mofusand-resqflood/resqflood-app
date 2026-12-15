@@ -3,60 +3,60 @@
 // A responder reports a road with its water level, an obstacle, notes and an
 // optional photo. With no connection the report is saved in the offline queue
 // and sent later.
- 
+
 import 'dart:io';
- 
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
- 
+
 import '../../../models/road_status.dart';
 import '../../../services/road_status_service.dart';
- 
+
 class RoadReportScreen extends StatefulWidget {
   const RoadReportScreen({super.key, this.service});
- 
+
   /// Tests pass a fake service. In the app this stays null.
   final RoadStatusService? service;
- 
+
   @override
   State<RoadReportScreen> createState() => _RoadReportScreenState();
 }
- 
+
 class _RoadReportScreenState extends State<RoadReportScreen> {
   // Used only when the phone cannot give a position (for example in Chrome).
   static const double _fallbackLatitude = 3.0738;
   static const double _fallbackLongitude = 101.5183;
- 
+
   final _roadNameController = TextEditingController();
   final _noteController = TextEditingController();
   final _picker = ImagePicker();
   late final RoadStatusService _service = widget.service ?? RoadStatusService();
- 
+
   String _waterLevel = 'None';
   String _obstacle = 'None';
   XFile? _image;
   bool _isLoading = false;
- 
+
   double? _latitude;
   double? _longitude;
   bool _isFetchingGps = true;
   bool _usingFallbackLocation = false;
- 
+
   @override
   void initState() {
     super.initState();
     _captureLocation();
   }
- 
+
   @override
   void dispose() {
     _roadNameController.dispose();
     _noteController.dispose();
     super.dispose();
   }
- 
+
   Future<void> _captureLocation() async {
     try {
       final pos = await Geolocator.getCurrentPosition(
@@ -82,21 +82,21 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
       }
     }
   }
- 
+
   void _say(String text, Color color) {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(text), backgroundColor: color));
   }
- 
+
   Future<void> _submit() async {
     if (_roadNameController.text.trim().isEmpty) {
       _say('Please enter a road name.', Colors.red);
       return;
     }
- 
+
     setState(() => _isLoading = true);
- 
+
     try {
       final result = await _service.reportRoad(
         roadName: _roadNameController.text,
@@ -107,9 +107,9 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
         longitude: _longitude ?? _fallbackLongitude,
         photo: _image,
       );
- 
+
       if (!mounted) return;
- 
+
       final photoNote = result.photoDropped
           ? ' The photo could not be uploaded.'
           : '';
@@ -128,7 +128,7 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
       if (mounted) setState(() => _isLoading = false);
     }
   }
- 
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
@@ -136,7 +136,7 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
       waterLevel: _waterLevel,
       obstacle: _obstacle,
     );
- 
+
     return Scaffold(
       backgroundColor: const Color(0xFFF0F2F5),
       appBar: AppBar(
@@ -187,9 +187,9 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                 ],
               ),
             ),
- 
+
             const SizedBox(height: 16),
- 
+
             // 2. ROAD IDENTIFICATION CARD
             _buildTacticalCard(
               title: 'ROAD IDENTIFICATION',
@@ -208,9 +208,9 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                 ),
               ),
             ),
- 
+
             const SizedBox(height: 16),
- 
+
             // 3. WATER LEVEL CARD
             _buildTacticalCard(
               title: 'WATER LEVEL',
@@ -225,7 +225,7 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                   final activeColor = isHazard
                       ? Colors.red.shade700
                       : Colors.blue.shade700;
- 
+
                   return ChoiceChip(
                     label: Text(level),
                     selected: isSelected,
@@ -247,9 +247,9 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                 }).toList(),
               ),
             ),
- 
+
             const SizedBox(height: 16),
- 
+
             // 4. OBSTACLE CARD
             _buildTacticalCard(
               title: 'OBSTACLES',
@@ -263,7 +263,7 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                   final activeColor = isHazard
                       ? Colors.deepOrange.shade700
                       : Colors.green.shade700;
- 
+
                   return ChoiceChip(
                     label: Text(obs),
                     selected: isSelected,
@@ -285,9 +285,9 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                 }).toList(),
               ),
             ),
- 
+
             const SizedBox(height: 16),
- 
+
             // 5. RESULT: what residents and responders will see
             Container(
               key: const Key('road_report_result'),
@@ -322,9 +322,9 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                 ],
               ),
             ),
- 
+
             const SizedBox(height: 16),
- 
+
             // 6. NOTES & PHOTO EVIDENCE CARD
             _buildTacticalCard(
               title: 'NOTES & EVIDENCE',
@@ -346,7 +346,7 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
- 
+
                   // Photo upload / preview area
                   if (_image == null)
                     InkWell(
@@ -427,9 +427,9 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                 ],
               ),
             ),
- 
+
             const SizedBox(height: 24),
- 
+
             // 7. SUBMIT BUTTON
             SizedBox(
               width: double.infinity,
@@ -470,7 +470,7 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
       ),
     );
   }
- 
+
   Widget _buildTacticalCard({
     required String title,
     required IconData icon,

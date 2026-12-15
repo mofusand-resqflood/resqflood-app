@@ -7,31 +7,31 @@ import 'road_report_screen.dart';
 import 'widgets/nearby_shelters_sheet.dart';
 import 'widgets/road_detail_sheet.dart';
 import '../home/widgets/mini_operational_map.dart';
- 
+
 class TacticalMapScreen extends StatefulWidget {
   const TacticalMapScreen({super.key, this.roadService});
- 
+
   /// Tests pass a fake service. In the app this stays null.
   final RoadStatusService? roadService;
- 
+
   @override
   State<TacticalMapScreen> createState() => _TacticalMapScreenState();
 }
- 
+
 class _TacticalMapScreenState extends State<TacticalMapScreen> {
   late final RoadStatusService _roadService =
       widget.roadService ?? RoadStatusService();
- 
+
   /// Roads from the database. Null until they load, or when loading fails.
   /// The sample roads are shown in that case.
   List<RoadStatus>? _roads;
- 
+
   @override
   void initState() {
     super.initState();
     _loadRoads();
   }
- 
+
   Future<void> _loadRoads() async {
     try {
       final roads = await _roadService.loadRoads();
@@ -40,12 +40,12 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
       // Offline or not allowed yet: keep what is on screen.
     }
   }
- 
+
   MiniOperationalMapData _mapData() {
     final sample = MiniOperationalMapData.sample();
     final roads = _roads;
     if (roads == null) return sample;
- 
+
     return MiniOperationalMapData(
       cases: sample.cases,
       teams: sample.teams,
@@ -55,7 +55,7 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
       isSample: sample.isSample,
     );
   }
- 
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -69,7 +69,7 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
           ),
         ],
       ),
- 
+
       floatingActionButton: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -95,7 +95,7 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
       ),
     );
   }
- 
+
   Future<void> _openReportScreen(BuildContext context) async {
     await Navigator.push<void>(
       context,
@@ -106,7 +106,7 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
     // A new report is pending until a responder verifies it.
     await _loadRoads();
   }
- 
+
   void _showRoadDetails(BuildContext context, BlockedRoad blockedRoad) {
     final messenger = ScaffoldMessenger.of(context);
     final road = RoadStatus.fromBlockedRoad(blockedRoad);
@@ -114,7 +114,7 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
     final shown = (fromDatabase != null && fromDatabase.isNotEmpty)
         ? fromDatabase.first
         : road;
- 
+
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -141,7 +141,7 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
       ),
     );
   }
- 
+
   Future<void> _openSheltersSheet(BuildContext context) async {
     final Shelter? selectedShelter = await showModalBottomSheet<Shelter>(
       context: context,
@@ -152,10 +152,10 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
         child: NearbySheltersSheet(),
       ),
     );
- 
+
     if (selectedShelter != null) {
       if (!context.mounted) return;
- 
+
       // AC: Use the chosen PPS for Transporting to PPS
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
