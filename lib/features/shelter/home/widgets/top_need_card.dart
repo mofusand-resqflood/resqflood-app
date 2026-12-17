@@ -2,6 +2,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../services/dispatch_match_service.dart';
+import '../../../../services/pledge_service.dart';
+import '../../pledge/new_aid_pledge_sheet.dart';
 
 /// Callback fired when the manager taps "Pledge This Aid Now" with the
 /// pre-filled area and items.
@@ -16,6 +18,7 @@ class TopNeedCard extends StatefulWidget {
     this.service,
     this.sectors = kSampleSectors,
     this.onPledge,
+    this.pledgeService,
   });
 
   /// Optional pre-loaded recommendation (skips async fetch).
@@ -27,8 +30,12 @@ class TopNeedCard extends StatefulWidget {
   /// Candidate sectors to rank.
   final List<SectorNeed> sectors;
 
-  /// Called when "Pledge This Aid Now" is tapped.
+  /// Called when "Pledge This Aid Now" is tapped. When null (the normal case)
+  /// the pledge form opens with the area and items pre-filled.
   final OnPledgeTopNeed? onPledge;
+
+  /// Pledge service used by the form (tests pass their own).
+  final PledgeService? pledgeService;
 
   @override
   State<TopNeedCard> createState() => _TopNeedCardState();
@@ -46,20 +53,19 @@ class _TopNeedCardState extends State<TopNeedCard> {
     }
   }
 
-  void _handlePledge(BuildContext context, TopNeedRecommendation rec) {
+  Future<void> _handlePledge(
+    BuildContext context,
+    TopNeedRecommendation rec,
+  ) async {
     if (widget.onPledge != null) {
       widget.onPledge!(rec);
       return;
     }
-    ScaffoldMessenger.maybeOf(context)
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            'Pre-filling pledge for ${rec.area}: ${rec.pledgeItemsSummary}',
-          ),
-        ),
-      );
+    await NewAidPledgeSheet.show(
+      context,
+      prefill: rec.toPledgePrefill(),
+      pledgeService: widget.pledgeService,
+    );
   }
 
   @override
@@ -111,7 +117,7 @@ class _TopNeedCardContent extends StatelessWidget {
 
     return Card(
       key: const Key('top_need_card'),
-      margin: const EdgeInsets.all(16),
+      margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -132,7 +138,7 @@ class _TopNeedCardContent extends StatelessWidget {
                 ),
                 Chip(
                   key: const Key('top_need_source_badge'),
-                  label: Text(rec.usedFallback ? 'Fallback Rule' : 'AI Match'),
+                  label: Text(rec.usedFallback ? 'Rule-based' : 'AI Match'),
                   visualDensity: VisualDensity.compact,
                   backgroundColor: rec.usedFallback
                       ? colors.secondaryContainer
@@ -198,7 +204,7 @@ class _TopNeedCardContent extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                key: const Key('pledge_top_need_button'),
+                key: const Key('home_top_need_pledge_button'),
                 onPressed: onPledge,
                 icon: const Icon(Icons.volunteer_activism_outlined),
                 label: const Text('Pledge This Aid Now'),

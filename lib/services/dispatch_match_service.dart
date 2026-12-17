@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/aid_pledge.dart';
+
 /// A single relief item needed in a sector.
 class SectorNeedItem {
   const SectorNeedItem({
@@ -96,6 +98,41 @@ class TopNeedRecommendation {
   /// Formatted item summary ready to pre-fill the pledge form.
   String get pledgeItemsSummary =>
       items.map((i) => '${i.name} (${i.unmetQuantity} ${i.unit})').join(', ');
+
+  /// Values for the pledge form: the area and the first (most urgent) item
+  /// as the aid type, with every item listed in the notes (RQF-411).
+  AidPledgePrefill toPledgePrefill({String sourceLabel = 'Home Top Need'}) {
+    final first = items.isNotEmpty ? items.first : null;
+    return AidPledgePrefill(
+      sourceLabel: sourceLabel,
+      aidType: first?.name,
+      category: first == null ? null : _categoryFor(first.name),
+      quantity: first != null && first.unmetQuantity > 0
+          ? first.unmetQuantity.toDouble()
+          : null,
+      unit: first?.unit,
+      targetArea: area,
+      deliveryTime: DateTime.now().add(const Duration(hours: 2)),
+      notes: 'Top need in $area: $pledgeItemsSummary. $reason',
+    );
+  }
+
+  static String _categoryFor(String itemName) {
+    final n = itemName.toLowerCase();
+    if (n.contains('infant') || n.contains('baby') || n.contains('elder')) {
+      return 'Baby & Elderly Care';
+    }
+    if (n.contains('water') || n.contains('rice') || n.contains('food') ||
+        n.contains('meal')) {
+      return 'Food & Water';
+    }
+    if (n.contains('hygiene') || n.contains('sanitary')) return 'Hygiene';
+    if (n.contains('blanket') || n.contains('mattress') || n.contains('tent')) {
+      return 'Bedding & Shelter';
+    }
+    if (n.contains('medic') || n.contains('first aid')) return 'Medical';
+    return AidPledge.defaultCategory;
+  }
 
   factory TopNeedRecommendation.fromSector(
       SectorNeed sector, {

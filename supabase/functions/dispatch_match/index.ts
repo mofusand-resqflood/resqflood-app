@@ -1,4 +1,7 @@
 // ResQFlood | Shelter Manager | Home: AI top need (RQF-411)
+// Ranks field sectors by severity, unmet quantity and depot stock match, then
+// asks Gemini for a one-sentence reason. If the AI is unavailable, a simple
+// rule is used instead: the sector with the largest unmet need.
 
 export interface SectorNeedItem {
   name: string;
@@ -24,13 +27,25 @@ export interface TopNeedResult {
   reason: string;
 }
 
+/** Returns one sentence, or null when the AI is unavailable or fails. */
+export type TopNeedReasoner = (top: TopNeedResult) => Promise<string | null>;
+
+const MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+const MODEL_TIMEOUT_MS = 6000;
+
+const HEADERS = {
+  "Content-Type": "application/json; charset=utf-8",
+  "Cache-Control": "no-store",
+};
+
 export function scoreSector(sector: SectorNeed): TopNeedResult {
   const unmetTotal = sector.items.reduce(
     (sum, item) => sum + Math.max(0, item.unmetQuantity),
     0,
   );
   const coveredTotal = sector.items.reduce(
-    (sum, item) => sum + Math.min(Math.max(0, item.availableStock), Math.max(0, item.unmetQuantity)),
+    (sum, item) =>
+      sum + Math.min(Math.max(0, item.availableStock), Math.max(0, item.unmetQuantity)),
     0,
   );
   const stockMatchPercent = unmetTotal > 0
@@ -53,6 +68,7 @@ export function scoreSector(sector: SectorNeed): TopNeedResult {
   };
 }
 
+/** Highest weighted score (severity, unmet quantity, stock match). */
 export function pickTopNeed(sectors: SectorNeed[]): TopNeedResult | null {
   if (!sectors.length) return null;
   const scored = sectors.map(scoreSector);
@@ -60,40 +76,124 @@ export function pickTopNeed(sectors: SectorNeed[]): TopNeedResult | null {
   return scored[0];
 }
 
-export async function handleRequest(request: Request): Promise<Response> {
-  const headers = {
-    "Content-Type": "application/json; charset=utf-8",
-    "Cache-Control": "no-store",
+/** Simple rule used when the AI fails: the largest unmet need, then severity. */
+export function pickLargestUnmetNeed(sectors: SectorNeed[]): TopNeedResult | null {
+  if (!sectors.length) return null;
+  const scored = sectors.map(scoreSector);
+  scored.sort((a, b) => b.unmetTotal - a.unmetTotal || b.severity - a.severity);
+  const top = scored[0];
+  return {
+    ...top,
+    usedFallback: true,
+    reason: `Rule-based fallback: largest unmet need (${top.unmetTotal} units)`,
   };
+}
 
-  if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers });
+export async function geminiReason(top: TopNeedResult): Promise<string | null> {
+  const apiKey = Deno.env.get("GEMINI_API_KEY");
+  if (!apiKey) return null;
+
+  const itemLines = top.items
+    .map((i) => `- ${i.name}: ${i.unmetQuantity} ${i.unit} needed, ${i.availableStock} in depot stock`)
+    .join("\n");
+  const prompt = `You are a relief coordinator for ResQFlood in Malaysia.
+Write ONE concise, factual sentence (max 35 words) explaining why ${top.area} is the most critical field need right now.
+Use only these facts and do not invent any:
+- Severity: ${top.severity} out of 5
+- Total unmet quantity: ${top.unmetTotal}
+- Depot stock match: ${top.stockMatchPercent}%
+${itemLines}`;
+
+  for (const model of MODELS) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.2, maxOutputTokens: 100 },
+          }),
+          signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
+        },
+      );
+      if (!res.ok) continue;
+      const data = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (text) return text.replace(/\s+/g, " ");
+    } catch {
+      // Try the next model, then fall back to the rule.
+    }
   }
+  return null;
+}
 
-  try {
-    const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
-    const sectors: SectorNeed[] = Array.isArray(body?.sectors) ? body.sectors : [];
-    const top = pickTopNeed(sectors);
+function isValidSector(value: unknown): value is SectorNeed {
+  const s = value as SectorNeed;
+  return !!s && typeof s.area === "string" && s.area.trim().length > 0 &&
+    typeof s.severity === "number" && Array.isArray(s.items) &&
+    s.items.every((i) =>
+      i && typeof i.name === "string" && typeof i.unmetQuantity === "number" &&
+      typeof i.availableStock === "number"
+    );
+}
 
-    if (!top) {
+export function createDispatchMatchHandler(reasoner: TopNeedReasoner = geminiReason) {
+  return async function handleRequest(request: Request): Promise<Response> {
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: HEADERS });
+    }
+    if (request.method !== "POST") {
       return new Response(
-        JSON.stringify({ error: "no_sectors", message: "No sector needs provided." }),
-        { status: 400, headers },
+        JSON.stringify({ error: "method_not_allowed", message: "Use POST." }),
+        { status: 405, headers: HEADERS },
       );
     }
 
-    return new Response(JSON.stringify(top), { status: 200, headers });
-  } catch (err) {
-    return new Response(
-      JSON.stringify({
-        error: "dispatch_match_failed",
-        message: err instanceof Error ? err.message : "Unknown error",
-      }),
-      { status: 500, headers },
-    );
-  }
+    try {
+      const body = await request.json().catch(() => ({}));
+      const sectors: SectorNeed[] = Array.isArray(body?.sectors)
+        ? body.sectors.filter(isValidSector)
+        : [];
+
+      const top = pickTopNeed(sectors);
+      if (!top) {
+        return new Response(
+          JSON.stringify({ error: "no_sectors", message: "No sector needs provided." }),
+          { status: 400, headers: HEADERS },
+        );
+      }
+
+      let aiReason: string | null = null;
+      try {
+        aiReason = await reasoner(top);
+      } catch {
+        aiReason = null;
+      }
+
+      // AI worked: keep the scored pick with the AI sentence.
+      // AI failed: use the simple rule (largest unmet need).
+      const result = aiReason
+        ? { ...top, reason: aiReason, usedFallback: false }
+        : pickLargestUnmetNeed(sectors)!;
+
+      return new Response(JSON.stringify(result), { status: 200, headers: HEADERS });
+    } catch (err) {
+      return new Response(
+        JSON.stringify({
+          error: "dispatch_match_failed",
+          message: err instanceof Error ? err.message : "Unknown error",
+        }),
+        { status: 500, headers: HEADERS },
+      );
+    }
+  };
 }
 
+export const handleRequest = createDispatchMatchHandler();
+
 if (import.meta.main) {
-  Deno.serve(handleRequest);
+  Deno.serve((request) => handleRequest(request));
 }
+ 

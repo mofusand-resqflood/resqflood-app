@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 import '../../models/aid_pledge.dart';
 import '../../services/session_service.dart';
 import 'chat/chat_screen.dart';
+import 'checkin/shelter_checkin_sheet.dart';
 import 'deliver/deliver_screen.dart';
 import 'home/home_screen.dart';
 import 'needs/needs_screen.dart';
 import 'pledge/new_aid_pledge_sheet.dart';
 import 'stock/stock_screen.dart';
-import 'home/widgets/top_need_card.dart';
 
 class ShelterShell extends StatefulWidget {
   const ShelterShell({
@@ -29,12 +29,13 @@ class _ShelterShellState extends State<ShelterShell> {
 
   static const int _needsTabIndex = 1;
   static const int _stockTabIndex = 2;
-  static const int _deliverTabIndex = 3;
+  static const int _deliverTabIndex = 4;
 
   static const List<String> _tabTitles = [
     'Shelter Home',
     'Needs',
     'Stock',
+    'Resident Check-in',
     'Deliver',
     'Chat',
   ];
@@ -87,6 +88,7 @@ class _ShelterShellState extends State<ShelterShell> {
         ),
         const NeedsScreen(),
         const StockScreen(),
+        const ShelterCheckinSheet(),
         const DeliverScreen(),
         const ChatScreen(),
       ];
@@ -161,6 +163,11 @@ class _ShelterShellState extends State<ShelterShell> {
             icon: Icon(Icons.inventory_2_outlined),
             selectedIcon: Icon(Icons.inventory_2),
             label: 'Stock',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.qr_code_scanner_outlined),
+            selectedIcon: Icon(Icons.qr_code_scanner),
+            label: 'Check-in',
           ),
           const NavigationDestination(
             icon: Icon(Icons.local_shipping_outlined),

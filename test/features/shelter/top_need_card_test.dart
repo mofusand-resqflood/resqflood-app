@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resqflood_app/features/shelter/home/widgets/top_need_card.dart';
+import 'package:resqflood_app/features/shelter/pledge/new_aid_pledge_sheet.dart';
 import 'package:resqflood_app/services/dispatch_match_service.dart';
 
 void main() {
@@ -49,12 +50,53 @@ void main() {
       expect(find.byKey(const Key('top_need_stock_match')), findsOneWidget);
       expect(find.text('${rec.stockMatchPercent}%'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('pledge_top_need_button')));
+      await tester.tap(find.byKey(const Key('home_top_need_pledge_button')));
       await tester.pump();
 
       expect(pledged, isNotNull);
       expect(pledged!.area, 'Sector 4');
       expect(pledged!.pledgeItemsSummary, contains('Drinking Water'));
+    });
+
+    test('Pledge prefill carries the area, first item, quantity and all items', () {
+      final prefill = DispatchMatchService.computeScoredTopNeed(kSampleSectors)
+          .toPledgePrefill();
+
+      expect(prefill.targetArea, 'Sector 4');
+      expect(prefill.aidType, 'Drinking Water');
+      expect(prefill.quantity, 120);
+      expect(prefill.unit, 'bottles');
+      expect(prefill.category, 'Food & Water');
+      expect(prefill.notes, contains('Infant Nutrition (45 packs)'));
+    });
+
+    testWidgets('Pledge This Aid Now opens the pledge form with area and items pre-filled', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: TopNeedCard(
+                service: DispatchMatchService(
+                  invoker: (_) async => throw Exception('offline'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Rule-based'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('home_top_need_pledge_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NewAidPledgeSheet), findsOneWidget);
+      expect(find.text('Pre-filled from Home Top Need'), findsOneWidget);
+      expect(find.text('Drinking Water'), findsOneWidget);
+      expect(find.text('120'), findsOneWidget);
+      // Once on the card and once in the pre-filled target area field.
+      expect(find.text('Sector 4'), findsNWidgets(2));
     });
   });
 }

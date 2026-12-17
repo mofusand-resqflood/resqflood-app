@@ -39,4 +39,3 @@ supabase/snippets/
 # IDE
 .idea/
 *.iml
-env.json
