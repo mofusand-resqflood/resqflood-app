@@ -3,20 +3,37 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AlertBanner extends StatelessWidget {
   final VoidCallback? onTap;
+  final Stream<List<Map<String, dynamic>>>? alertStream;
 
-  const AlertBanner({super.key, this.onTap});
+  const AlertBanner({
+    super.key,
+    this.onTap,
+    this.alertStream,
+  });
+
+  Stream<List<Map<String, dynamic>>> _resolveStream() {
+    if (alertStream != null) return alertStream!;
+
+    try {
+      return Supabase.instance.client
+          .from('announcements')
+          .stream(primaryKey: ['id'])
+          .eq('is_published', true)
+          .order('published_at', ascending: false)
+          .limit(1);
+    } catch (_) {
+      return Stream<List<Map<String, dynamic>>>.value(
+        const <Map<String, dynamic>>[],
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
 
     return StreamBuilder<List<Map<String, dynamic>>>(
-      stream: Supabase.instance.client
-          .from('announcements')
-          .stream(primaryKey: ['id'])
-          .eq('is_published', true)
-          .order('published_at', ascending: false)
-          .limit(1),
+      stream: _resolveStream(),
       builder: (context, snapshot) {
         if (!snapshot.hasData || snapshot.data!.isEmpty) {
           return const SizedBox.shrink();
