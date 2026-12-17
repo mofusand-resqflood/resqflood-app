@@ -6,6 +6,17 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/aid_pledge.dart';
 
+/// Thrown when a signed-in shelter manager's pledge could not be saved.
+/// The sheet shows [message] instead of pretending the pledge was registered.
+class PledgeSaveException implements Exception {
+  const PledgeSaveException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// Service for creating and observing aid pledges (RQF-427).
 class PledgeService {
   PledgeService({
@@ -81,6 +92,10 @@ class PledgeService {
     pledgesNotifier.value = const [];
   }
 
+  /// Saves to Supabase when a manager is signed in. Without Supabase or a
+  /// signed-in user (tests, offline demo) the pledge stays in the session list.
+  /// A signed-in manager whose pledge the database refuses gets a clear error,
+  /// so the form never claims a pledge was registered when it was not.
   Future<AidPledge> _persistToSupabaseIfAvailable(AidPledge pledge) async {
     final db = _client;
     if (db == null) return pledge;
@@ -106,7 +121,10 @@ class PledgeService {
       }
 
       if (orgId == null || shelterId == null) {
-        return pledge;
+        throw const PledgeSaveException(
+          'Your account is not linked to a shelter yet, so the pledge '
+          'could not be saved.',
+        );
       }
 
       final extendedPayload = pledge.toSupabaseExtendedInsert(
@@ -123,6 +141,7 @@ class PledgeService {
             .select()
             .single();
       } on PostgrestException catch (error) {
+        // Older databases do not have the extra RQF-427 columns yet.
         if (error.code == 'PGRST204' || error.code == '42703') {
           final basePayload = pledge.toSupabaseBaseInsert(
             organisationId: orgId,
@@ -148,8 +167,13 @@ class PledgeService {
                 ?.toLocal() ??
             pledge.createdAt,
       );
-    } catch (_) {
-      return pledge;
+    } on PledgeSaveException {
+      rethrow;
+    } on PostgrestException catch (error) {
+      throw PledgeSaveException('Could not save the pledge: ${error.message}');
+    } catch (error) {
+      throw PledgeSaveException('Could not save the pledge: $error');
     }
   }
 }
+ 

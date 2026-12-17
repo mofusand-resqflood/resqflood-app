@@ -5,14 +5,17 @@ import 'widgets/inventory_filter_bar.dart';
 import 'widgets/inventory_item_tile.dart';
 
 class StockScreen extends StatefulWidget {
-  const StockScreen({super.key});
+  const StockScreen({super.key, this.stockService});
+
+  /// Tests pass a fake service. The app uses the real one.
+  final StockService? stockService;
 
   @override
   State<StockScreen> createState() => _StockScreenState();
 }
 
 class _StockScreenState extends State<StockScreen> {
-  final StockService _service = StockService();
+  late final StockService _service = widget.stockService ?? StockService();
 
   String _searchQuery = '';
   String _selectedCategory = 'All';
