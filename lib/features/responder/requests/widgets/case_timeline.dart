@@ -1,24 +1,50 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
+ 
 import '../../../../models/case_update.dart';
-
-class CaseTimeline extends StatelessWidget {
+ 
+class CaseTimeline extends StatefulWidget {
   final String caseId;
-
-  const CaseTimeline({super.key, required this.caseId});
-
+ 
+  /// Tests pass their own rows. In the app this stays null and the rows are
+  /// streamed live from `case_updates` for this case.
+  final Stream<List<Map<String, dynamic>>>? updatesStream;
+ 
+  const CaseTimeline({super.key, required this.caseId, this.updatesStream});
+ 
+  @override
+  State<CaseTimeline> createState() => _CaseTimelineState();
+}
+ 
+class _CaseTimelineState extends State<CaseTimeline> {
+  late final Stream<List<Map<String, dynamic>>> _stream;
+ 
+  @override
+  void initState() {
+    super.initState();
+    // Opened once, so a rebuild of the details screen does not reconnect.
+    _stream = widget.updatesStream ?? _openStream();
+  }
+ 
+  Stream<List<Map<String, dynamic>>> _openStream() {
+    try {
+      return Supabase.instance.client
+          .from('case_updates')
+          .stream(primaryKey: ['id'])
+          .eq('case_id', widget.caseId)
+          .order('created_at', ascending: true);
+    } catch (error) {
+      return Stream.error(error);
+    }
+  }
+ 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-
+ 
     return StreamBuilder<List<Map<String, dynamic>>>(
-      stream: Supabase.instance.client
-          .from('case_updates')
-          .stream(primaryKey: ['id'])
-          .eq('case_id', caseId)
-          .order('created_at', ascending: true),
+      stream: _stream,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Padding(
@@ -26,21 +52,22 @@ class CaseTimeline extends StatelessWidget {
             child: Center(child: CircularProgressIndicator()),
           );
         }
-
+ 
         if (snapshot.hasError) {
           return Padding(
             padding: const EdgeInsets.all(12),
             child: Text(
-              'Unable to load timeline: ${snapshot.error}',
+              'Could not load the case history. Check your connection.',
+              key: const Key('case_timeline_error'),
               style: const TextStyle(color: Colors.red, fontSize: 12),
             ),
           );
         }
-
+ 
         final updates = (snapshot.data ?? [])
             .map((row) => CaseUpdate.fromJson(row))
             .toList();
-
+ 
         if (updates.isEmpty) {
           return const Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
@@ -50,7 +77,7 @@ class CaseTimeline extends StatelessWidget {
             ),
           );
         }
-
+ 
         return Column(
           children: List.generate(updates.length, (index) {
             final update = updates[index];
@@ -66,22 +93,29 @@ class CaseTimeline extends StatelessWidget {
     );
   }
 }
-
+ 
 class _TimelineTile extends StatelessWidget {
   final CaseUpdate update;
   final bool isLast;
   final TextTheme textTheme;
-
+ 
   const _TimelineTile({
     required this.update,
     required this.isLast,
     required this.textTheme,
   });
-
+ 
   @override
   Widget build(BuildContext context) {
-    final timeText = DateFormat.jm().format(update.createdAt); // e.g. 10:42 AM
-
+    // Today: "10:42 AM". Earlier days also show the date: "16 Dec, 10:42 AM".
+    final now = DateTime.now();
+    final sameDay = update.createdAt.year == now.year &&
+        update.createdAt.month == now.month &&
+        update.createdAt.day == now.day;
+    final timeText = sameDay
+        ? DateFormat.jm().format(update.createdAt)
+        : DateFormat('d MMM, h:mm a').format(update.createdAt);
+ 
     Color dotColor;
     IconData icon;
     switch (update.updateType.toLowerCase()) {
@@ -97,7 +131,7 @@ class _TimelineTile extends StatelessWidget {
         dotColor = Colors.blueGrey;
         icon = Icons.notes;
     }
-
+ 
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -7,7 +7,7 @@ class CaseUpdate {
   final String actorName;
   final String actorRole;
   final DateTime createdAt;
-
+ 
   CaseUpdate({
     required this.id,
     required this.caseId,
@@ -18,12 +18,15 @@ class CaseUpdate {
     required this.actorRole,
     required this.createdAt,
   });
-
+ 
   factory CaseUpdate.fromJson(Map<String, dynamic> json) {
     return CaseUpdate(
       id: json['id']?.toString() ?? '',
       caseId: json['case_id']?.toString() ?? '',
-      message: json['message']?.toString() ?? '',
+      // Older resident updates keep their text in `note`.
+      message: (json['message']?.toString().trim().isNotEmpty ?? false)
+          ? json['message'].toString()
+          : (json['note']?.toString() ?? ''),
       updateType: json['update_type']?.toString() ?? 'status',
       status: json['status']?.toString(),
       actorName: json['actor_name']?.toString() ?? 'System',
@@ -33,7 +36,7 @@ class CaseUpdate {
           : DateTime.now(),
     );
   }
-
+ 
   Map<String, dynamic> toJson() {
     return {
       'case_id': caseId,
@@ -44,7 +47,7 @@ class CaseUpdate {
       'actor_role': actorRole,
     };
   }
-
+ 
   String get formattedRole {
     switch (actorRole.toLowerCase()) {
       case 'resident':
