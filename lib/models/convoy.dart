@@ -72,9 +72,9 @@ class Convoy {
     this.etaAt,
     this.steps = const [],
     this.shelterId,
-    this.destinationPps = 'SMK Shah Alam Shelter',
-    this.destinationAddress = 'Shah Alam, Selangor',
-    this.radioChannel = 'CH-4 (156.8 MHz)',
+    this.destinationPps = '',
+    this.destinationAddress = '',
+    this.radioChannel = '',
     this.vehicles = const [],
     this.cargoItems = const [],
   });
@@ -257,18 +257,12 @@ class Convoy {
       departureAt: DateTime.tryParse(json['departure_at'] as String? ?? '')
           ?.toLocal(),
       etaAt: DateTime.tryParse(json['arrival_at'] as String? ?? '')?.toLocal(),
-      destinationPps:
-          (json['destination_pps'] as String?)?.trim().isNotEmpty == true
-              ? (json['destination_pps'] as String).trim()
-              : 'SMK Shah Alam Shelter',
+      // Empty when the database has no value. The card then says "Not set"
+      // instead of showing a made-up place or radio channel.
+      destinationPps: (json['destination_pps'] as String?)?.trim() ?? '',
       destinationAddress:
-          (json['destination_address'] as String?)?.trim().isNotEmpty == true
-              ? (json['destination_address'] as String).trim()
-              : 'Shah Alam, Selangor',
-      radioChannel:
-          (json['radio_channel'] as String?)?.trim().isNotEmpty == true
-              ? (json['radio_channel'] as String).trim()
-              : 'CH-4 (156.8 MHz)',
+          (json['destination_address'] as String?)?.trim() ?? '',
+      radioChannel: (json['radio_channel'] as String?)?.trim() ?? '',
       vehicles: toStringList(rawVehicles),
       cargoItems: toStringList(rawCargo),
     );

@@ -5,14 +5,17 @@ import 'widgets/priority_filter_bar.dart';
 import 'case_details_screen.dart';
 
 class RequestsScreen extends StatefulWidget {
-  const RequestsScreen({super.key});
+  const RequestsScreen({super.key, this.caseService});
+
+  /// Tests pass a fake service. The app uses the real one.
+  final CaseService? caseService;
 
   @override
   State<RequestsScreen> createState() => _RequestsScreenState();
 }
 
 class _RequestsScreenState extends State<RequestsScreen> {
-  final CaseService _service = CaseService();
+  late final CaseService _service = widget.caseService ?? CaseService();
   String _currentFilter = 'All';
 
   @override

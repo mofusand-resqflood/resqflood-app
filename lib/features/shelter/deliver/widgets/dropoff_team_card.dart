@@ -26,7 +26,9 @@ class DropoffTeamCard extends StatelessWidget {
     try {
       return ConvoyService().watchActiveConvoy();
     } catch (_) {
-      return Stream<Convoy?>.value(Convoy.sample());
+      // No database (for example offline start-up): show nothing rather
+      // than an invented convoy.
+      return Stream<Convoy?>.value(null);
     }
   }
 
@@ -106,7 +108,9 @@ class _DropoffTeamCardContent extends StatelessWidget {
               key: const Key('dropoff_pps_row'),
               icon: Icons.location_on_outlined,
               label: 'Destination PPS',
-              value: convoy.destinationPps,
+              value: convoy.destinationPps.isNotEmpty
+                  ? convoy.destinationPps
+                  : 'Not set',
               subtitle: convoy.destinationAddress,
             ),
             const SizedBox(height: 12),
@@ -116,7 +120,9 @@ class _DropoffTeamCardContent extends StatelessWidget {
               key: const Key('dropoff_radio_row'),
               icon: Icons.radio_outlined,
               label: 'Radio Channel',
-              value: convoy.radioChannel,
+              value: convoy.radioChannel.isNotEmpty
+                  ? convoy.radioChannel
+                  : 'Not set',
             ),
             const SizedBox(height: 12),
 

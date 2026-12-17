@@ -6,7 +6,7 @@ import 'package:resqflood_app/models/convoy.dart';
 
 void main() {
   group('RQF-421 Convoy model & DropoffTeamCard', () {
-    test('Convoy.fromJson populates RQF-421 fields with safe defaults', () {
+    test('Convoy.fromJson leaves drop-off fields empty when the database has none', () {
       final convoy = Convoy.fromJson({
         'id': '50000000-0000-4000-8000-000000000001',
         'code': 'CONVOY-001',
@@ -16,9 +16,9 @@ void main() {
       });
 
       expect(convoy.code, 'CONVOY-001');
-      expect(convoy.destinationPps, 'SMK Shah Alam Shelter');
-      expect(convoy.destinationAddress, isNotEmpty);
-      expect(convoy.radioChannel, isNotEmpty);
+      expect(convoy.destinationPps, isEmpty);
+      expect(convoy.destinationAddress, isEmpty);
+      expect(convoy.radioChannel, isEmpty);
       expect(convoy.driverNames, ['Driver Hassan', 'Driver Lim']);
       expect(convoy.displayVehicles, ['2 convoy vehicles']);
     });
@@ -50,6 +50,32 @@ void main() {
       expect(find.text('Rice · 200 kg'), findsOneWidget);
       expect(find.text('Bottled Water · 500 bottles'), findsOneWidget);
       expect(find.text('Blankets · 100 pcs'), findsOneWidget);
+    });
+
+    testWidgets('DropoffTeamCard says Not set instead of inventing a place or radio channel', (tester) async {
+      const convoy = Convoy(
+        id: 'c1',
+        code: 'CONVOY-009',
+        status: 'planned',
+        vehicleCount: 1,
+        driverNames: ['Driver Aiman'],
+      );
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: DropoffTeamCard(convoy: convoy),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Not set'), findsNWidgets(2));
+      expect(find.text('SMK Shah Alam Shelter'), findsNothing);
+      expect(find.text('CH-4 (156.8 MHz)'), findsNothing);
+      expect(find.text('Driver Aiman'), findsOneWidget);
+      expect(find.text('1 convoy vehicle'), findsOneWidget);
     });
 
     testWidgets('DeliverScreen renders both DropoffTeamCard and DeliveryStepper', (tester) async {
