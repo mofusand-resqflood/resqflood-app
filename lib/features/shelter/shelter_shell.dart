@@ -7,6 +7,7 @@ import 'home/widgets/active_delivery_card.dart';
 import 'needs/needs_screen.dart';
 import 'pledge/new_aid_pledge_sheet.dart';
 import 'stock/stock_screen.dart';
+import 'home/widgets/top_need_card.dart';
 
 class ShelterShell extends StatefulWidget {
   const ShelterShell({
@@ -74,14 +75,7 @@ class _ShelterShellState extends State<ShelterShell> {
         ActiveDeliveryCard(
           onOpenLiveTracking: _openDeliverTab,
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-          child: Text(
-            'Welcome to your shelter dashboard.',
-            style: Theme.of(context).textTheme.bodyLarge,
-            textAlign: TextAlign.center,
-          ),
-        ),
+        const TopNeedCard(),
       ],
     );
   }
