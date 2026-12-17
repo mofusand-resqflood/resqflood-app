@@ -1,14 +1,14 @@
 import 'dart:async';
-
+ 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
+ 
 import '../../../models/offline_item.dart';
 import '../../../models/sos_request.dart';
 import '../../../services/offline_queue_service.dart';
 import '../../../services/sync_service.dart';
 import 'widgets/offline_queue_list.dart';
-
+ 
 class SyncStatusScreen extends StatefulWidget {
   const SyncStatusScreen({
     super.key,
@@ -18,7 +18,7 @@ class SyncStatusScreen extends StatefulWidget {
     this.acknowledgedLoader,
     this.syncRunner,
   });
-
+ 
   /// RQF-330: the app leaves these null. Tests pass fakes so the screen can be
   /// checked without Supabase or the device database.
   final String? residentId;
@@ -27,48 +27,59 @@ class SyncStatusScreen extends StatefulWidget {
   final Future<List<SosRequest>> Function(String residentId)?
   acknowledgedLoader;
   final Future<void> Function()? syncRunner;
-
+ 
   @override
   State<SyncStatusScreen> createState() => _SyncStatusScreenState();
 }
-
+ 
 class _SyncStatusScreenState extends State<SyncStatusScreen> {
   OfflineQueueService get _queueService => OfflineQueueService.instance;
   SyncService get _syncService => SyncService.instance;
-
+ 
   bool get _usesFakes =>
       widget.itemsLoader != null ||
       widget.itemsStream != null ||
       widget.acknowledgedLoader != null ||
       widget.syncRunner != null;
-
+ 
   List<OfflineItem> _waitingItems = [];
   List<SosRequest> _acknowledgedRequests = [];
-
+ 
   StreamSubscription<List<OfflineItem>>? _queueSubscription;
-
+  StreamSubscription<bool>? _syncingSubscription;
+ 
   bool _loadingQueue = true;
   bool _loadingAcknowledged = true;
   bool _syncing = false;
   String? _acknowledgedError;
-
+ 
   @override
   void initState() {
     super.initState();
-
+ 
     _syncing = widget.syncRunner == null && _syncService.isSyncing;
-
+ 
     _queueSubscription = (widget.itemsStream ?? _queueService.itemsStream)
         .listen((items) {
           if (!mounted) return;
           _updateQueue(items);
         });
-
+ 
+    // The app also syncs by itself when the connection returns. Follow that
+    // so the button does not stay on "Syncing..." after it has finished.
+    if (widget.syncRunner == null && !_usesFakes) {
+      _syncingSubscription = _syncService.isSyncingStream.listen((value) {
+        if (!mounted) return;
+        setState(() => _syncing = value);
+        if (!value) unawaited(_refresh());
+      });
+    }
+ 
     unawaited(_loadQueue());
     unawaited(_loadAcknowledgedRequests());
     if (!_usesFakes) unawaited(_queueService.refreshQueueCount());
   }
-
+ 
   String? _currentResidentId() {
     if (widget.residentId != null) return widget.residentId;
     try {
@@ -77,27 +88,27 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
       return null;
     }
   }
-
+ 
   void _updateQueue(List<OfflineItem> items) {
     final residentId = _currentResidentId();
-
+ 
     setState(() {
       _waitingItems = items.where((item) {
         final isWaiting =
             item.status == OfflineItemStatus.pending ||
             item.status == OfflineItemStatus.failed ||
             item.status == OfflineItemStatus.syncing;
-
+ 
         if (!isWaiting || residentId == null) return false;
-
+ 
         // Never display another account's queued submissions.
         return OfflineQueueService.ownerIdOf(item) == residentId;
       }).toList();
-
+ 
       _loadingQueue = false;
     });
   }
-
+ 
   Future<void> _loadQueue() async {
     try {
       final items = await (widget.itemsLoader ?? _queueService.getAllItems)();
@@ -108,7 +119,7 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
       setState(() => _loadingQueue = false);
     }
   }
-
+ 
   Future<void> _loadAcknowledgedRequests() async {
     if (mounted) {
       setState(() {
@@ -116,10 +127,10 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
         _acknowledgedError = null;
       });
     }
-
+ 
     try {
       final residentId = _currentResidentId();
-
+ 
       if (residentId == null) {
         if (!mounted) return;
         setState(() {
@@ -128,7 +139,7 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
         });
         return;
       }
-
+ 
       final List<SosRequest> requests;
       final loader = widget.acknowledgedLoader;
       if (loader != null) {
@@ -140,7 +151,7 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
             .eq('resident_id', residentId)
             .eq('status', 'acknowledged')
             .order('created_at', ascending: false);
-
+ 
         requests = (rows as List)
             .map(
               (row) => SosRequest.fromJson(
@@ -149,7 +160,7 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
             )
             .toList();
       }
-
+ 
       if (!mounted) return;
       setState(() {
         _acknowledgedRequests = requests;
@@ -164,7 +175,7 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
       });
     }
   }
-
+ 
   Future<void> _refresh() async {
     await Future.wait([
       _loadQueue(),
@@ -172,18 +183,18 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
       if (!_usesFakes) _queueService.refreshQueueCount(),
     ]);
   }
-
+ 
   Future<void> _syncNow() async {
     if (_syncing) return;
-
+ 
     setState(() => _syncing = true);
-
+ 
     try {
       await (widget.syncRunner ?? _syncService.syncPendingItems)();
       await _refresh();
-
+ 
       if (!mounted) return;
-
+ 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Sync check completed.'),
@@ -191,7 +202,7 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
       );
     } catch (_) {
       if (!mounted) return;
-
+ 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Sync could not be completed. Please try again.'),
@@ -205,17 +216,18 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
       }
     }
   }
-
+ 
   @override
   void dispose() {
     unawaited(_queueSubscription?.cancel());
+    unawaited(_syncingSubscription?.cancel());
     super.dispose();
   }
-
+ 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-
+ 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Sync Status'),
@@ -340,16 +352,16 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
     );
   }
 }
-
+ 
 class _SectionHeading extends StatelessWidget {
   const _SectionHeading({
     required this.title,
     required this.count,
   });
-
+ 
   final String title;
   final int count;
-
+ 
   @override
   Widget build(BuildContext context) {
     return Row(
@@ -373,16 +385,16 @@ class _SectionHeading extends StatelessWidget {
     );
   }
 }
-
+ 
 class _EmptyMessage extends StatelessWidget {
   const _EmptyMessage({
     required this.icon,
     required this.message,
   });
-
+ 
   final IconData icon;
   final String message;
-
+ 
   @override
   Widget build(BuildContext context) {
     return Card(
@@ -399,14 +411,14 @@ class _EmptyMessage extends StatelessWidget {
     );
   }
 }
-
+ 
 class _AcknowledgedRequestCard extends StatelessWidget {
   const _AcknowledgedRequestCard({
     required this.request,
   });
-
+ 
   final SosRequest request;
-
+ 
   @override
   Widget build(BuildContext context) {
     return Card(
@@ -447,13 +459,13 @@ class _AcknowledgedRequestCard extends StatelessWidget {
       ),
     );
   }
-
+ 
   String _formatDate(DateTime date) {
     final local = date.toLocal();
     final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
     final minute = local.minute.toString().padLeft(2, '0');
     final period = local.hour >= 12 ? 'PM' : 'AM';
-
+ 
     return '${local.day}/${local.month}/${local.year} '
         '$hour:$minute $period';
   }
