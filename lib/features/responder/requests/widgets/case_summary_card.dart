@@ -7,9 +7,14 @@ class CaseSummaryCard extends StatelessWidget {
   const CaseSummaryCard({
     super.key,
     required this.rescueCase,
+    this.onDetails,
   });
 
   final RescueCase rescueCase;
+
+  /// Tests pass a callback. In the app this stays null and the Details
+  /// button opens the Case Details screen.
+  final VoidCallback? onDetails;
 
   Color get _priorityColor {
     switch (rescueCase.priority.toUpperCase()) {
@@ -75,13 +80,18 @@ class CaseSummaryCard extends StatelessWidget {
 
     if (tags.isEmpty) {
       final description = rescueCase.description.trim();
-      return [description.isNotEmpty ? description : rescueCase.title];
+      return [description.isNotEmpty ? description : 'Not provided'];
     }
 
     return tags;
   }
 
   void _openDetails(BuildContext context) {
+    final callback = onDetails;
+    if (callback != null) {
+      callback();
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -340,3 +350,4 @@ class _SourceTag extends StatelessWidget {
     );
   }
 }
+ 

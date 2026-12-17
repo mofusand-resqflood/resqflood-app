@@ -7,6 +7,7 @@ import 'chatbot/chatbot_tab.dart';
 import '../../services/offline_queue_service.dart';
 import 'dashboard/dashboard_screen.dart';
 import 'nearby/nearby_screen.dart';
+import 'offline/sync_status_screen.dart';
 import 'sos/sos_form_screen.dart';
 
 class ResidentShell extends StatefulWidget {
@@ -73,7 +74,7 @@ class _ResidentShellState extends State<ResidentShell> {
     ),
     const NearbyScreen(),
     const ChatbotTab(),
-    _SyncTab(queueCount: _queueCount),
+    const SyncStatusScreen(),
     const ProfileScreen(),
   ];
 
@@ -125,51 +126,6 @@ class _ResidentShellState extends State<ResidentShell> {
             icon: Icon(Icons.person_outline),
             selectedIcon: Icon(Icons.person),
             label: 'Profile',
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SyncTab extends StatelessWidget {
-  const _SyncTab({required this.queueCount});
-
-  final int queueCount;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.sync, size: 64, color: colors.primary),
-          const SizedBox(height: 16),
-          Text('Sync Tab', style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 24),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    queueCount == 0
-                        ? Icons.cloud_done_outlined
-                        : Icons.cloud_upload_outlined,
-                    color: colors.primary,
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    queueCount == 0
-                        ? 'All data synced'
-                        : '$queueCount item(s) waiting to sync',
-                  ),
-                ],
-              ),
-            ),
           ),
         ],
       ),
