@@ -1,110 +1,148 @@
-// ResQFlood | Shelter Manager | Pledge: AI overlap check (RQF-428)
+// ResQFlood | Shelter Manager | Pledge: overlap check (RQF-428)
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
-/// Lightweight record representing an existing pledge compared for overlap.
-class OverlapPledgeEntry {
-  const OverlapPledgeEntry({
-    required this.id,
-    required this.agencyName,
-    required this.sector,
-    required this.category,
-    required this.quantity,
-    required this.unit,
-    required this.status,
-  });
+import '../../../../services/pledge_overlap_service.dart';
 
-  final String id;
-  final String agencyName;
-  final String sector;
-  final String category;
-  final int quantity;
-  final String unit;
-  final String status;
-
-  bool get isOpen => const {
-    'open',
-    'pending',
-    'pledged',
-    'en_route',
-    'in_transit',
-  }.contains(status.trim().toLowerCase());
-}
-
-/// Result of checking a draft pledge against existing open pledges.
-class OverlapCheckResult {
-  const OverlapCheckResult({
-    required this.overlaps,
-    required this.recommendation,
-    this.usedFallback = true,
-  });
-
-  final List<OverlapPledgeEntry> overlaps;
-  final String recommendation;
-  final bool usedFallback;
-
-  bool get hasOverlap => overlaps.isNotEmpty;
-  int get overlapCount => overlaps.length;
-
-  /// SQL/rule-based fallback: same sector, same category, open pledges.
-  factory OverlapCheckResult.evaluateRule({
-    required String sector,
-    required String category,
-    required List<OverlapPledgeEntry> existingPledges,
-    String unit = 'units',
-  }) {
-    final normSector = sector.trim().toLowerCase();
-    final normCategory = category.trim().toLowerCase();
-
-    final matches = existingPledges.where((p) {
-      return p.isOpen &&
-          p.sector.trim().toLowerCase() == normSector &&
-          p.category.trim().toLowerCase() == normCategory;
-    }).toList();
-
-    if (matches.isEmpty) {
-      return const OverlapCheckResult(
-        overlaps: [],
-        recommendation:
-        'No overlapping open pledges found for this sector and category.',
-        usedFallback: true,
-      );
-    }
-
-    final totalUnits = matches.fold<int>(0, (sum, p) => sum + p.quantity);
-    final agencies = matches.map((p) => p.agencyName).join(', ');
-
-    return OverlapCheckResult(
-      overlaps: matches,
-      recommendation:
-      '${matches.length} open pledge(s) already cover $category in $sector '
-          '($totalUnits $unit from $agencies). Consider redistributing part of '
-          'this pledge to an adjacent underserved sector.',
-      usedFallback: true,
-    );
-  }
-}
-
-/// Card displayed inside the New Aid Pledge form before submission.
-/// Always informational — it never blocks the shelter manager from submitting.
-class OverlapCheckCard extends StatelessWidget {
+/// Card shown inside the New Aid Pledge form. It checks whether other teams
+/// or agencies already pledged the same category for the same sector and
+/// recommends how to redistribute. It is only advice: it never blocks the
+/// manager from submitting.
+class OverlapCheckCard extends StatefulWidget {
   const OverlapCheckCard({
     super.key,
-    required this.result,
+    required this.sector,
+    required this.category,
+    required this.service,
+    this.itemName,
+    this.quantity,
+    this.unit,
+    this.debounce = const Duration(milliseconds: 700),
   });
 
-  final OverlapCheckResult result;
+  final String sector;
+  final String category;
+  final String? itemName;
+  final double? quantity;
+  final String? unit;
+  final PledgeOverlapService service;
+
+  /// How long to wait after the last change before asking the server.
+  final Duration debounce;
+
+  @override
+  State<OverlapCheckCard> createState() => _OverlapCheckCardState();
+}
+
+enum _CheckState { idle, loading, done, unavailable }
+
+class _OverlapCheckCardState extends State<OverlapCheckCard> {
+  _CheckState _state = _CheckState.idle;
+  OverlapCheckResult? _result;
+  Timer? _timer;
+  int _requestId = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _schedule();
+  }
+
+  @override
+  void didUpdateWidget(covariant OverlapCheckCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Only the sector and category decide the overlap, so quantity or item
+    // name edits do not ask the server again.
+    if (oldWidget.sector.trim() != widget.sector.trim() ||
+        oldWidget.category != widget.category) {
+      _schedule();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _schedule() {
+    _timer?.cancel();
+    _requestId++;
+
+    if (widget.sector.trim().isEmpty) {
+      _state = _CheckState.idle;
+      _result = null;
+      return;
+    }
+    if (!widget.service.isAvailable) {
+      _state = _CheckState.unavailable;
+      _result = null;
+      return;
+    }
+
+    _state = _CheckState.loading;
+    final id = _requestId;
+    _timer = Timer(widget.debounce, () => _run(id));
+  }
+
+  Future<void> _run(int id) async {
+    final result = await widget.service.check(
+      sector: widget.sector,
+      category: widget.category,
+      itemName: widget.itemName,
+      quantity: widget.quantity,
+      unit: widget.unit,
+    );
+    // A newer check started while this one was running.
+    if (!mounted || id != _requestId) return;
+    setState(() {
+      _result = result;
+      _state = result == null ? _CheckState.unavailable : _CheckState.done;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final hasOverlap = result.hasOverlap;
+    final result = _state == _CheckState.done ? _result : null;
+    final hasOverlap = result != null && result.hasOverlap;
 
     final borderColor = hasOverlap ? colors.error : colors.outlineVariant;
     final bgColor = hasOverlap
         ? colors.errorContainer.withValues(alpha: 0.35)
         : colors.surfaceContainerLow;
-    final iconColor = hasOverlap ? colors.error : colors.primary;
+
+    final String title;
+    final IconData icon;
+    final String message;
+    switch (_state) {
+      case _CheckState.idle:
+        title = 'Pledge Overlap Check';
+        icon = Icons.travel_explore;
+        message =
+            'Enter the target area to check whether other teams already '
+            'pledged the same category there.';
+      case _CheckState.loading:
+        title = 'Checking for overlap...';
+        icon = Icons.travel_explore;
+        message = 'Looking at open pledges for this area and category.';
+      case _CheckState.unavailable:
+        title = 'Overlap check unavailable';
+        icon = Icons.cloud_off_outlined;
+        message =
+            'The overlap check could not run right now. You can still '
+            'submit this pledge.';
+      case _CheckState.done:
+        title = hasOverlap
+            ? 'Potential Overlap (${result.overlapCount})'
+            : 'No Pledge Overlap Detected';
+        icon = hasOverlap
+            ? Icons.warning_amber_rounded
+            : Icons.check_circle_outline_rounded;
+        message = result?.recommendation ?? '';
+    }
 
     return Card(
       key: const Key('overlap_check_card'),
@@ -123,38 +161,35 @@ class OverlapCheckCard extends StatelessWidget {
             Row(
               children: [
                 Icon(
-                  hasOverlap
-                      ? Icons.warning_amber_rounded
-                      : Icons.check_circle_outline_rounded,
-                  color: iconColor,
+                  icon,
+                  color: hasOverlap ? colors.error : colors.primary,
                   size: 20,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    hasOverlap
-                        ? 'Potential Overlap (${result.overlapCount})'
-                        : 'No Pledge Overlap Detected',
+                    title,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w600,
                       color: hasOverlap ? colors.onErrorContainer : null,
                     ),
                   ),
                 ),
-                Chip(
-                  key: const Key('overlap_source_badge'),
-                  label: Text(
-                    result.usedFallback ? 'Fallback Rule' : 'AI Check',
-                    style: theme.textTheme.labelSmall,
+                if (hasOverlap)
+                  Chip(
+                    key: const Key('overlap_source_badge'),
+                    label: Text(
+                      result.usedFallback ? 'Rule Check' : 'AI Check',
+                      style: theme.textTheme.labelSmall,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
                   ),
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                ),
               ],
             ),
             const SizedBox(height: 8),
             Text(
-              result.recommendation,
+              message,
               key: const Key('overlap_recommendation_text'),
               style: theme.textTheme.bodySmall,
             ),
@@ -163,22 +198,23 @@ class OverlapCheckCard extends StatelessWidget {
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
-                children: result.overlaps
-                    .map(
-                      (p) => Chip(
-                    key: Key('overlap_item_${p.id}'),
-                    label: Text(
-                      '${p.agencyName} · ${p.quantity} ${p.unit}',
-                      style: theme.textTheme.labelSmall,
+                children: [
+                  for (final p in result.overlaps)
+                    Chip(
+                      key: Key('overlap_item_${p.id}'),
+                      label: Text(
+                        '${p.isMine ? 'Your shelter' : p.agencyName} · '
+                        '${p.quantityText} ${p.unit}',
+                        style: theme.textTheme.labelSmall,
+                      ),
+                      visualDensity: VisualDensity.compact,
                     ),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                )
-                    .toList(),
+                ],
               ),
               const SizedBox(height: 6),
               Text(
-                'You can still submit this pledge if the additional supply is needed.',
+                'You can still submit this pledge if the extra supply is '
+                'needed.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
                   fontStyle: FontStyle.italic,
@@ -191,3 +227,4 @@ class OverlapCheckCard extends StatelessWidget {
     );
   }
 }
+ 

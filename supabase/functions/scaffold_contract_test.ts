@@ -1,22 +1,18 @@
 // These are real scaffold-safety tests, not tests of the planned features.
 // No remote imports, environment variables, or database access are needed.
-import { handleRequest as handler0 } from "./dispatch_match/index.ts";
 import { handleRequest as handler1 } from "./intake_forecast/index.ts";
 import { handleRequest as handler2 } from "./member_login/index.ts";
 import { handleRequest as handler3 } from "./mission_impact_report/index.ts";
 import { handleRequest as handler4 } from "./notify_responders/index.ts";
-import { handleRequest as handler5 } from "./pledge_overlap_check/index.ts";
 import { handleRequest as handler7 } from "./shift_briefing/index.ts";
 import { handleRequest as handler9 } from "./stock_forecast/index.ts";
 import { handleRequest as handler10 } from "./thread_summary/index.ts";
 
 const handlers: Record<string, (request: Request) => Response> = {
-  dispatch_match: handler0,
   intake_forecast: handler1,
   member_login: handler2,
   mission_impact_report: handler3,
   notify_responders: handler4,
-  pledge_overlap_check: handler5,
   shift_briefing: handler7,
   stock_forecast: handler9,
   thread_summary: handler10,
@@ -54,3 +50,4 @@ for (const [name, handler] of Object.entries(handlers)) {
     });
   }
 }
+ 

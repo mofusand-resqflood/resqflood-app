@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../models/aid_pledge.dart';
+import '../../../services/pledge_overlap_service.dart';
 import '../../../services/pledge_service.dart';
 import 'widgets/overlap_check_card.dart';
 
@@ -14,10 +15,14 @@ class NewAidPledgeSheet extends StatefulWidget {
     this.prefill,
     this.pledgeService,
     this.onCreated,
+    this.overlapService,
   });
 
   final AidPledgePrefill? prefill;
   final PledgeService? pledgeService;
+
+  /// Tests pass a fake. The app uses the real overlap check.
+  final PledgeOverlapService? overlapService;
   final ValueChanged<AidPledge>? onCreated;
 
   static Future<AidPledge?> show(
@@ -25,6 +30,7 @@ class NewAidPledgeSheet extends StatefulWidget {
     AidPledgePrefill? prefill,
     PledgeService? pledgeService,
     ValueChanged<AidPledge>? onCreated,
+    PledgeOverlapService? overlapService,
   }) {
     return showModalBottomSheet<AidPledge>(
       context: context,
@@ -35,6 +41,7 @@ class NewAidPledgeSheet extends StatefulWidget {
         prefill: prefill,
         pledgeService: pledgeService,
         onCreated: onCreated,
+        overlapService: overlapService,
       ),
     );
   }
@@ -59,32 +66,8 @@ class _NewAidPledgeSheetState extends State<NewAidPledgeSheet> {
 
   bool _submitting = false;
   String? _submitError;
-  OverlapCheckResult get _overlapResult => OverlapCheckResult.evaluateRule(
-    sector: _targetAreaController.text,
-    category: _selectedCategory,
-    unit: _selectedUnit,
-    existingPledges: const [
-      // TODO: Replace with live open pledges from PledgeService/Supabase
-      OverlapPledgeEntry(
-        id: 'p1',
-        agencyName: 'Red Crescent',
-        sector: 'Shah Alam, Selangor',
-        category: 'Food & Water',
-        quantity: 100,
-        unit: 'packs',
-        status: 'open',
-      ),
-      OverlapPledgeEntry(
-        id: 'p2',
-        agencyName: 'Mercy Malaysia',
-        sector: 'Shah Alam, Selangor',
-        category: 'Food & Water',
-        quantity: 80,
-        unit: 'packs',
-        status: 'pledged',
-      ),
-    ],
-  );
+  late final PledgeOverlapService _overlapService =
+      widget.overlapService ?? PledgeOverlapService();
 
   PledgeService get _service =>
       widget.pledgeService ?? PledgeService.instance;
@@ -322,6 +305,7 @@ class _NewAidPledgeSheetState extends State<NewAidPledgeSheet> {
                     child: TextFormField(
                       key: const Key('pledge_quantity_field'),
                       controller: _quantityController,
+                      onChanged: (_) => setState(() {}),
                       keyboardType:
                           const TextInputType.numberWithOptions(decimal: true),
                       textInputAction: TextInputAction.next,
@@ -372,6 +356,7 @@ class _NewAidPledgeSheetState extends State<NewAidPledgeSheet> {
               TextFormField(
                 key: const Key('pledge_target_area_field'),
                 controller: _targetAreaController,
+                onChanged: (_) => setState(() {}),
                 textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
                   labelText: 'Target Area *',
@@ -496,8 +481,15 @@ class _NewAidPledgeSheetState extends State<NewAidPledgeSheet> {
                 ),
               ),
 
-              const SizedBox(height: 12),
-              OverlapCheckCard(result: _overlapResult),
+              // RQF-428: advice only. It never stops the manager from submitting.
+              OverlapCheckCard(
+                sector: _targetAreaController.text,
+                category: _selectedCategory,
+                itemName: _aidTypeController.text,
+                quantity: double.tryParse(_quantityController.text.trim()),
+                unit: _selectedUnit,
+                service: _overlapService,
+              ),
 
               if (_submitError != null) ...[
                 const SizedBox(height: 12),
