@@ -81,3 +81,18 @@ Deno.test("No sectors gives 400, GET gives 405, bad sectors are ignored", async 
   assert((await handler(new Request("https://example.invalid/x"))).status === 405, "GET must be 405");
 });
  
+Deno.test("CORS: the browser preflight is allowed and answers carry CORS headers", async () => {
+  const handler = createDispatchMatchHandler(async () => null);
+  const preflight = await handler(
+    new Request("https://example.invalid/dispatch_match", { method: "OPTIONS" }),
+  );
+  assert(preflight.status === 204, `preflight status ${preflight.status}`);
+  assert(preflight.headers.get("Access-Control-Allow-Origin") === "*", "missing allow-origin");
+  assert(
+    (preflight.headers.get("Access-Control-Allow-Headers") ?? "").includes("authorization"),
+    "missing allow-headers",
+  );
+  const res = await handler(post({ sectors: SAMPLE_SECTORS }));
+  assert(res.headers.get("Access-Control-Allow-Origin") === "*", "answer missing allow-origin");
+});
+ 
