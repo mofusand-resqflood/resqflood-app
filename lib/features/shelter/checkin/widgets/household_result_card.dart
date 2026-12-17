@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 class HouseholdResultCard extends StatelessWidget {
   const HouseholdResultCard({
@@ -106,3 +106,4 @@ class HouseholdResultCard extends StatelessWidget {
     );
   }
 }
+ 

@@ -6,14 +6,18 @@ import '../../../../models/announcement.dart';
 import '../../../../services/announcement_service.dart';
 
 class AnnouncementsCard extends StatefulWidget {
-  const AnnouncementsCard({super.key});
+  const AnnouncementsCard({super.key, this.announcementService});
+
+  /// Tests pass a fake service. The app uses the real one.
+  final AnnouncementService? announcementService;
 
   @override
   State<AnnouncementsCard> createState() => _AnnouncementsCardState();
 }
 
 class _AnnouncementsCardState extends State<AnnouncementsCard> {
-  final AnnouncementService _service = AnnouncementService();
+  late final AnnouncementService _service =
+      widget.announcementService ?? AnnouncementService();
 
   StreamSubscription<List<Announcement>>? _subscription;
 

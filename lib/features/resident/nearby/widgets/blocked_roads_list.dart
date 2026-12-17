@@ -5,7 +5,10 @@ import '../../../../models/blocked_road.dart';
 import '../../../../services/blocked_road_service.dart';
 
 class BlockedRoadsList extends StatelessWidget {
-  const BlockedRoadsList({super.key});
+  const BlockedRoadsList({super.key, this.blockedRoadService});
+
+  /// Tests pass a fake service. The app uses the real one.
+  final BlockedRoadService? blockedRoadService;
 
   String _verificationTimeLabel(DateTime? verifiedAt) {
   if (verifiedAt == null) {
@@ -23,7 +26,7 @@ class BlockedRoadsList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final service = BlockedRoadService();
+    final service = blockedRoadService ?? BlockedRoadService();
 
     return StreamBuilder<List<BlockedRoad>>(
       stream: service.getVerifiedRoads(),

@@ -7,10 +7,32 @@ VALUES
 ('10000000-0000-4000-8000-000000000002', 'MERCY', 'Mercy Malaysia')
 ON CONFLICT (id) DO NOTHING;
 
+-- 2a. Make sure the 3 test shelters exist (a fresh `supabase db reset` does not
+-- create them; without them step 3 fails on the shelter foreign key).
+INSERT INTO public.shelters (id, name, address, latitude, longitude, capacity, current_occupancy, status, organisation_id)
+VALUES
+('20000000-0000-4000-8000-000000000001', 'SMK Shah Alam Shelter', 'Shah Alam, Selangor', 3.0738, 101.5183, 300, 120, 'open', '10000000-0000-4000-8000-000000000001'),
+('20000000-0000-4000-8000-000000000002', 'Dewan Klang', 'Klang, Selangor', 3.0449, 101.4456, 200, 150, 'nearly_full', '10000000-0000-4000-8000-000000000001'),
+('20000000-0000-4000-8000-000000000003', 'PJ Community Hall', 'Petaling Jaya, Selangor', 3.1073, 101.6067, 150, 40, 'open', '10000000-0000-4000-8000-000000000002')
+ON CONFLICT (id) DO NOTHING;
+
 -- 2. Link the existing shelters to the organisation
 UPDATE public.shelters
 SET organisation_id = '10000000-0000-4000-8000-000000000001'
 WHERE id = '20000000-0000-4000-8000-000000000001';
+
+-- 2b. Test shelter manager login (phone +601222222222, OTP 123456). Already exists
+-- on the hosted project, so this does nothing there. A fresh reset needs it
+-- because shelter_managers.id points to auth.users.
+INSERT INTO auth.users (id, instance_id, aud, role, phone, phone_confirmed_at, created_at, updated_at)
+VALUES
+('99000000-0000-4000-8000-000000000001','00000000-0000-0000-0000-000000000000','authenticated','authenticated','+601222222222', now(), now(), now())
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.profiles (id, role, full_name, phone, approval_status)
+VALUES
+('99000000-0000-4000-8000-000000000001', 'shelter_manager', 'Manager Sarah', '+601222222222', 'approved')
+ON CONFLICT (id) DO NOTHING;
 
 -- 3. Add the Shelter Manager (This links your auth user to the shelter)
 INSERT INTO public.shelter_managers (id, approval_status, organisation_id, shelter_id, is_active)
@@ -43,6 +65,20 @@ VALUES
 ('30000000-0000-4000-8000-000000000020', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'PL-004', 'Solar Lanterns', 15, 5, 'pcs', '99000000-0000-4000-8000-000000000001')
 ON CONFLICT (id) DO NOTHING;
 
+-- 4b. Give each stock item its category (the Stock tab filters by category).
+-- The SKU prefix tells which of the 6 categories an item belongs to.
+UPDATE public.stock_items
+SET category = CASE left(sku, 2)
+  WHEN 'FD' THEN 'Food and Water'
+  WHEN 'IC' THEN 'Infant Care'
+  WHEN 'MD' THEN 'Medical'
+  WHEN 'SH' THEN 'Shelter'
+  WHEN 'HY' THEN 'Hygiene'
+  WHEN 'PL' THEN 'Power and Light'
+  ELSE category
+END
+WHERE id::text LIKE '30000000-0000-4000-8000-0000000000%';
+
 -- 5. Add 10 Anonymous Households (Using new schema format)
 INSERT INTO public.households (id, organisation_id, shelter_id, anonymous_code, people_count, created_by)
 VALUES
@@ -63,6 +99,26 @@ INSERT INTO public.chat_channels (id, organisation_id, shelter_id, name, created
 VALUES
 ('80000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'General Announcements', '99000000-0000-4000-8000-000000000001'),
 ('80000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'Medical Requests', '99000000-0000-4000-8000-000000000001')
+ON CONFLICT (id) DO NOTHING;
+
+-- 7. Add 3 Aid Pledges (RQF-404)
+INSERT INTO public.aid_pledges (id, organisation_id, shelter_id, item_name, quantity, unit, status, created_by)
+VALUES
+('40000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'Rice', 200, 'kg', 'pledged', '99000000-0000-4000-8000-000000000001'),
+('40000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'Bottled Water', 500, 'bottles', 'in_transit', '99000000-0000-4000-8000-000000000001'),
+('40000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'Blankets', 100, 'pcs', 'pledged', '99000000-0000-4000-8000-000000000001')
+ON CONFLICT (id) DO NOTHING;
+
+-- 8. Add 1 Convoy with drivers and 2 stops (RQF-404)
+INSERT INTO public.convoys (id, organisation_id, shelter_id, code, vehicle_count, status, driver_names, created_by)
+VALUES
+('50000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'CONVOY-001', 2, 'en_route', ARRAY['Driver Hassan', 'Driver Lim'], '99000000-0000-4000-8000-000000000001')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.convoy_steps (id, organisation_id, shelter_id, convoy_id, step_order, label, status, created_by)
+VALUES
+('51000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 1, 'Depot loaded', 'arrived', '99000000-0000-4000-8000-000000000001'),
+('51000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 2, 'Arrive at shelter', 'pending', '99000000-0000-4000-8000-000000000001')
 ON CONFLICT (id) DO NOTHING;
 
 commit;

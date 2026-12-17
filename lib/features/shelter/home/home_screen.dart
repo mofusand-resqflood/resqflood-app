@@ -1,194 +1,100 @@
+// ResQFlood | Shelter Manager | Home: Main dashboard
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
-import '../../../services/occupancy_service.dart';
-import '../occupancy/widgets/capacity_status_card.dart';
-import '../occupancy/widgets/hourly_arrivals_chart.dart';
+import '../../../models/aid_pledge.dart';
+import '../../../services/pledge_service.dart';
 import 'widgets/active_delivery_card.dart';
+import 'widgets/quick_launchpad.dart';
+import 'widgets/top_need_card.dart';
 
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
     this.onOpenLiveTracking,
+    this.onOpenNeedsTab,
+    this.onOpenStockTab,
+    this.pledgeService,
   });
 
   final VoidCallback? onOpenLiveTracking;
-
-  @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen> {
-  final OccupancyService _service = OccupancyService();
-  late Future<Map<String, dynamic>> _dashboard;
-
-  @override
-  void initState() {
-    super.initState();
-    _dashboard = _service.loadDashboard();
-  }
-
-  Future<void> _refresh() async {
-    final request = _service.loadDashboard();
-    setState(() => _dashboard = request);
-    await request;
-  }
+  final VoidCallback? onOpenNeedsTab;
+  final VoidCallback? onOpenStockTab;
+  final PledgeService? pledgeService;
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<Map<String, dynamic>>(
-      future: _dashboard,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting &&
-            !snapshot.hasData) {
-          return const Center(
-            child: Padding(
-              padding: EdgeInsets.all(40),
-              child: CircularProgressIndicator(),
-            ),
-          );
-        }
+    final service = pledgeService ?? PledgeService.instance;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
 
-        if (snapshot.hasError) {
-          return ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              ActiveDeliveryCard(
-                onOpenLiveTracking: widget.onOpenLiveTracking ?? () {},
-              ),
-              const SizedBox(height: 20),
-              const Icon(Icons.cloud_off, size: 40),
-              const SizedBox(height: 12),
-              Text(
-                'Could not load shelter occupancy.',
-                style: Theme.of(context).textTheme.titleMedium,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 6),
-              Text('${snapshot.error}', textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              Center(
-                child: FilledButton.icon(
-                  onPressed: _refresh,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Retry'),
-                ),
-              ),
-            ],
-          );
-        }
-
-        final data = snapshot.data;
-        if (data == null) return const SizedBox.shrink();
-
-        final shelter =
-            Map<String, dynamic>.from(data['shelter'] as Map);
-        final arrivals =
-            List<Map<String, dynamic>>.from(data['arrivals'] as List);
-
-        return RefreshIndicator(
-          onRefresh: _refresh,
-          child: ListView(
-            key: const PageStorageKey<String>('shelter_occupancy_dashboard'),
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-            children: [
-              ActiveDeliveryCard(
-                onOpenLiveTracking: widget.onOpenLiveTracking ?? () {},
-              ),
-              const SizedBox(height: 12),
-              Text(
-                shelter['name']?.toString() ?? 'Your shelter',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-              ),
-              if ((shelter['address'] ?? '').toString().isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4, bottom: 12),
-                  child: Text(
-                    shelter['address'].toString(),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-              CapacityStatusCard(
-                capacity: data['capacity'] as int,
-                occupied: data['people_count'] as int,
-                households: data['household_count'] as int,
-                shelterStatus: data['status'] as String,
-              ),
-              const SizedBox(height: 12),
-              HourlyArrivalsChart(arrivals: arrivals),
-              const SizedBox(height: 12),
-              Text(
-                'Current needs',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 8),
-              _NeedSummary(
-                food: data['food_needed'] as int,
-                water: data['water_needed'] as int,
-                medical: data['medical_needed'] as int,
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: _refresh,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Refresh dashboard'),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _NeedSummary extends StatelessWidget {
-  const _NeedSummary({
-    required this.food,
-    required this.water,
-    required this.medical,
-  });
-
-  final int food;
-  final int water;
-  final int medical;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Expanded(child: _NeedItem(label: 'Food', value: food)),
-            Expanded(child: _NeedItem(label: 'Water', value: water)),
-            Expanded(child: _NeedItem(label: 'Medical', value: medical)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _NeedItem extends StatelessWidget {
-  const _NeedItem({required this.label, required this.value});
-
-  final String label;
-  final int value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return ListView(
+      key: const PageStorageKey<String>('shelter_home'),
+      padding: const EdgeInsets.only(bottom: 88),
       children: [
-        Text(
-          '$value',
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+        ActiveDeliveryCard(
+          onOpenLiveTracking: onOpenLiveTracking,
         ),
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
+        QuickLaunchpad(
+          onOpenNeeds: onOpenNeedsTab,
+          onOpenStock: onOpenStockTab,
+          pledgeService: service,
+        ),
+        TopNeedCard(
+          pledgeService: service,
+        ),
+        ValueListenableBuilder<List<AidPledge>>(
+          valueListenable: service.pledgesNotifier,
+          builder: (context, pledges, _) {
+            if (pledges.isEmpty) {
+              return const SizedBox.shrink();
+            }
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Registered Aid Pledges (${pledges.length})',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  ...pledges.map((pledge) {
+                    final qtyText =
+                        pledge.quantity == pledge.quantity.roundToDouble()
+                            ? pledge.quantity.toInt().toString()
+                            : pledge.quantity.toString();
+                    return Card(
+                      key: Key('offered_pledge_card_${pledge.id ?? pledge.aidType}'),
+                      margin: const EdgeInsets.only(bottom: 10),
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: colors.primaryContainer,
+                          child: Icon(
+                            Icons.volunteer_activism,
+                            color: colors.onPrimaryContainer,
+                          ),
+                        ),
+                        title: Text(
+                          '${pledge.aidType} ($qtyText ${pledge.unit})',
+                        ),
+                        subtitle: Text(
+                          '${pledge.destinationPps} · '
+                          '${DateFormat('d MMM, h:mm a').format(pledge.deliveryTime)}',
+                        ),
+                        trailing: Chip(
+                          label: Text(pledge.status),
+                          backgroundColor: colors.secondaryContainer,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ),
+                    );
+                  }),
+                ],
+              ),
+            );
+          },
+        ),
       ],
     );
   }
