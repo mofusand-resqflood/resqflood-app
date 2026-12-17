@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../models/rescue_case.dart';
 import '../../../services/case_service.dart';
 import 'widgets/priority_filter_bar.dart';
-import 'case_details_screen.dart';
+import 'widgets/case_summary_card.dart';
 
 class RequestsScreen extends StatefulWidget {
   const RequestsScreen({super.key, this.caseService});
@@ -87,114 +87,12 @@ class _RequestsScreenState extends State<RequestsScreen> {
             itemCount: filteredCases.length,
             padding: const EdgeInsets.all(16),
             itemBuilder: (context, index) {
-              final rescueCase = filteredCases[index];
-              return _buildCaseCard(rescueCase);
+              return CaseSummaryCard(rescueCase: filteredCases[index]);
             },
           ),
         ),
       ],
     );
   }
-
-  Widget _buildCaseCard(RescueCase rescueCase) {
-    Color priorityColor;
-    String priorityLabel;
-
-    switch (rescueCase.priority) {
-      case 'P1': priorityColor = Colors.red; priorityLabel = 'CRITICAL'; break;
-      case 'P2': priorityColor = Colors.orange; priorityLabel = 'HIGH'; break;
-      case 'P3': priorityColor = Colors.blue; priorityLabel = 'MEDIUM'; break;
-      default: priorityColor = Colors.grey; priorityLabel = 'LOW';
-    }
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: priorityColor.withValues(alpha: 0.3), width: 1),      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () {
-          // RQF-370: every case opens its details. Accepting a free case
-          // and assigning a team (RQF-365) are done on that screen.
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => CaseDetailsScreen(caseId: rescueCase.id),
-            ),
-          );
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(color: priorityColor.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(4)),
-                    child: Text(priorityLabel, style: TextStyle(color: priorityColor, fontWeight: FontWeight.bold, fontSize: 12)),
-                  ),
-                  Text(rescueCase.caseRef, style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(rescueCase.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Icon(rescueCase.assignedTeamId == null ? Icons.warning_amber_rounded : Icons.directions_run, size: 16, color: Colors.grey),
-                  const SizedBox(width: 4),
-                  Text(
-                    rescueCase.assignedTeamId == null ? 'Unassigned' : 'Active (${rescueCase.status})',
-                    style: const TextStyle(color: Colors.grey, fontSize: 13),
-                  ),
-                  const Spacer(),
-                  if (rescueCase.isSmsOrigin)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.teal.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.sms_outlined, size: 13, color: Colors.teal),
-                          SizedBox(width: 3),
-                          Text(
-                            'SMS',
-                            style: TextStyle(
-                              color: Colors.teal,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  else if (rescueCase.isOfflineSync)
-                    const Icon(Icons.cloud_off, size: 16, color: Colors.orange),
-                  if (rescueCase.isDuplicate) const Padding(padding: EdgeInsets.only(left: 8.0), child: Icon(Icons.copy, size: 16, color: Colors.purple)),
-                ],
-              ),
-              // Add a visual cue for RQF-365
-              if (rescueCase.assignedTeamId == null) ...[
-                const SizedBox(height: 12),
-                const Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Text('Tap to open and accept', style: TextStyle(color: Colors.blue, fontWeight: FontWeight.bold, fontSize: 12)),
-                    Icon(Icons.arrow_forward_ios, size: 10, color: Colors.blue),
-                  ],
-                )
-              ]
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
+ 
