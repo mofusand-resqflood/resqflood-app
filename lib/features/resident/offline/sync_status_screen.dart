@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -10,15 +10,37 @@ import '../../../services/sync_service.dart';
 import 'widgets/offline_queue_list.dart';
 
 class SyncStatusScreen extends StatefulWidget {
-  const SyncStatusScreen({super.key});
+  const SyncStatusScreen({
+    super.key,
+    this.residentId,
+    this.itemsLoader,
+    this.itemsStream,
+    this.acknowledgedLoader,
+    this.syncRunner,
+  });
+
+  /// RQF-330: the app leaves these null. Tests pass fakes so the screen can be
+  /// checked without Supabase or the device database.
+  final String? residentId;
+  final Future<List<OfflineItem>> Function()? itemsLoader;
+  final Stream<List<OfflineItem>>? itemsStream;
+  final Future<List<SosRequest>> Function(String residentId)?
+  acknowledgedLoader;
+  final Future<void> Function()? syncRunner;
 
   @override
   State<SyncStatusScreen> createState() => _SyncStatusScreenState();
 }
 
 class _SyncStatusScreenState extends State<SyncStatusScreen> {
-  final OfflineQueueService _queueService = OfflineQueueService.instance;
-  final SyncService _syncService = SyncService.instance;
+  OfflineQueueService get _queueService => OfflineQueueService.instance;
+  SyncService get _syncService => SyncService.instance;
+
+  bool get _usesFakes =>
+      widget.itemsLoader != null ||
+      widget.itemsStream != null ||
+      widget.acknowledgedLoader != null ||
+      widget.syncRunner != null;
 
   List<OfflineItem> _waitingItems = [];
   List<SosRequest> _acknowledgedRequests = [];
@@ -34,19 +56,21 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
   void initState() {
     super.initState();
 
-    _syncing = _syncService.isSyncing;
+    _syncing = widget.syncRunner == null && _syncService.isSyncing;
 
-    _queueSubscription = _queueService.itemsStream.listen((items) {
-      if (!mounted) return;
-      _updateQueue(items);
-    });
+    _queueSubscription = (widget.itemsStream ?? _queueService.itemsStream)
+        .listen((items) {
+          if (!mounted) return;
+          _updateQueue(items);
+        });
 
     unawaited(_loadQueue());
     unawaited(_loadAcknowledgedRequests());
-    unawaited(_queueService.refreshQueueCount());
+    if (!_usesFakes) unawaited(_queueService.refreshQueueCount());
   }
 
   String? _currentResidentId() {
+    if (widget.residentId != null) return widget.residentId;
     try {
       return Supabase.instance.client.auth.currentUser?.id;
     } catch (_) {
@@ -76,7 +100,7 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
 
   Future<void> _loadQueue() async {
     try {
-      final items = await _queueService.getAllItems();
+      final items = await (widget.itemsLoader ?? _queueService.getAllItems)();
       if (!mounted) return;
       _updateQueue(items);
     } catch (_) {
@@ -94,8 +118,7 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
     }
 
     try {
-      final client = Supabase.instance.client;
-      final residentId = client.auth.currentUser?.id;
+      final residentId = _currentResidentId();
 
       if (residentId == null) {
         if (!mounted) return;
@@ -106,20 +129,26 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
         return;
       }
 
-      final rows = await client
-          .from('requests')
-          .select()
-          .eq('resident_id', residentId)
-          .eq('status', 'acknowledged')
-          .order('created_at', ascending: false);
+      final List<SosRequest> requests;
+      final loader = widget.acknowledgedLoader;
+      if (loader != null) {
+        requests = await loader(residentId);
+      } else {
+        final rows = await Supabase.instance.client
+            .from('requests')
+            .select()
+            .eq('resident_id', residentId)
+            .eq('status', 'acknowledged')
+            .order('created_at', ascending: false);
 
-      final requests = (rows as List)
-          .map(
-            (row) => SosRequest.fromJson(
-              Map<String, dynamic>.from(row as Map),
-            ),
-          )
-          .toList();
+        requests = (rows as List)
+            .map(
+              (row) => SosRequest.fromJson(
+                Map<String, dynamic>.from(row as Map),
+              ),
+            )
+            .toList();
+      }
 
       if (!mounted) return;
       setState(() {
@@ -140,7 +169,7 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
     await Future.wait([
       _loadQueue(),
       _loadAcknowledgedRequests(),
-      _queueService.refreshQueueCount(),
+      if (!_usesFakes) _queueService.refreshQueueCount(),
     ]);
   }
 
@@ -150,7 +179,7 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
     setState(() => _syncing = true);
 
     try {
-      await _syncService.syncPendingItems();
+      await (widget.syncRunner ?? _syncService.syncPendingItems)();
       await _refresh();
 
       if (!mounted) return;
@@ -171,7 +200,7 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
     } finally {
       if (mounted) {
         setState(() {
-          _syncing = _syncService.isSyncing;
+          _syncing = widget.syncRunner == null && _syncService.isSyncing;
         });
       }
     }
@@ -429,3 +458,4 @@ class _AcknowledgedRequestCard extends StatelessWidget {
         '$hour:$minute $period';
   }
 }
+ 

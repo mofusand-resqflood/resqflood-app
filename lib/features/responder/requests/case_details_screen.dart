@@ -21,6 +21,7 @@ import '../../../services/location_broadcast_service.dart';
 import '../../../services/mission_service.dart';
 import '../home/widgets/mission_status_buttons.dart';
 import 'widgets/assign_team_sheet.dart';
+import 'widgets/case_timeline.dart';
 import 'widgets/incident_info_section.dart';
 import 'widgets/visual_evidence_gallery.dart';
  
@@ -117,12 +118,35 @@ class CaseMissionBackend implements MissionStatusBackend {
     required String status,
     required String note,
   }) async {
-    // case_updates belongs to resident requests, so cases have no history
-    // table. The step is saved in cases.status; only the time is returned.
-    return {
-      'id': requestId,
-      'created_at': DateTime.now().toUtc().toIso8601String(),
-    };
+    // The timeline shows who made the change, so use the profile name and role.
+    final user = _db.auth.currentUser;
+    Map<String, dynamic>? profile;
+    if (user != null) {
+      try {
+        profile = await _db
+            .from('profiles')
+            .select('full_name, role')
+            .eq('id', user.id)
+            .maybeSingle();
+      } catch (_) {
+        profile = null;
+      }
+    }
+    final name = (profile?['full_name']?.toString().trim().isNotEmpty ?? false)
+        ? profile!['full_name'].toString().trim()
+        : (user?.phone ?? 'Responder');
+    final role = profile?['role']?.toString() ?? 'first_responder';
+ 
+    final row = await _db.from('case_updates').insert({
+      'case_id': requestId,
+      'message': note.isNotEmpty ? note : 'Status updated to $status',
+      'update_type': 'status',
+      'status': CaseStatusMap.fromMission(status),
+      'actor_name': name,
+      'actor_role': role,
+    }).select('id, created_at').single();
+ 
+    return row;
   }
 }
  
@@ -250,9 +274,9 @@ class CaseDetailsScreen extends StatelessWidget {
                             Expanded(
                               child: Text(
                                 rescueCase.latitude != null &&
-                                        rescueCase.longitude != null
+                                    rescueCase.longitude != null
                                     ? '${rescueCase.latitude!.toStringAsFixed(5)}, '
-                                          '${rescueCase.longitude!.toStringAsFixed(5)}'
+                                    '${rescueCase.longitude!.toStringAsFixed(5)}'
                                     : 'GPS Not Provided',
                                 style: textTheme.titleMedium?.copyWith(
                                   fontWeight: FontWeight.w600,
@@ -401,6 +425,15 @@ class CaseDetailsScreen extends StatelessWidget {
                           ],
                         ),
                       ),
+ 
+                      const SizedBox(height: 16),
+ 
+                      // --- RQF-374: CASE HISTORY TIMELINE ---
+                      _buildCard(
+                        title: 'CASE HISTORY TIMELINE',
+                        icon: Icons.history,
+                        child: CaseTimeline(caseId: rescueCase.id),
+                      ),
                     ],
                   ),
                 ),
@@ -497,9 +530,9 @@ class CaseDetailsScreen extends StatelessWidget {
   }
  
   Future<void> _acceptMission(
-    BuildContext context,
-    RescueCase rescueCase,
-  ) async {
+      BuildContext context,
+      RescueCase rescueCase,
+      ) async {
     final messenger = ScaffoldMessenger.of(context);
     void say(String text, Color color) {
       messenger.showSnackBar(
@@ -572,12 +605,12 @@ class CaseDetailsScreen extends StatelessWidget {
 class _CaseBroadcast extends LocationBroadcastService {
   @override
   Future<TeamLocationPayload?> onMissionStatusUpdated(
-    ResponderMissionStatus nextStatus, {
-    String? requestId,
-    String? teamId,
-    String? stationId,
-    String? responderId,
-  }) async => null;
+      ResponderMissionStatus nextStatus, {
+        String? requestId,
+        String? teamId,
+        String? stationId,
+        String? responderId,
+      }) async => null;
 }
  
 /// The RQF-362 mission buttons, pointed at a `cases` row.
@@ -618,4 +651,3 @@ class _CasePhaseControlsState extends State<_CasePhaseControls> {
     );
   }
 }
- 

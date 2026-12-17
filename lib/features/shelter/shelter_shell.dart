@@ -1,9 +1,11 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
+import '../../models/aid_pledge.dart';
 import '../../services/session_service.dart';
 import 'chat/chat_screen.dart';
+import 'checkin/shelter_checkin_sheet.dart';
 import 'deliver/deliver_screen.dart';
-import 'home/widgets/active_delivery_card.dart';
+import 'home/home_screen.dart';
 import 'needs/needs_screen.dart';
 import 'pledge/new_aid_pledge_sheet.dart';
 import 'stock/stock_screen.dart';
@@ -25,15 +27,30 @@ class ShelterShell extends StatefulWidget {
 class _ShelterShellState extends State<ShelterShell> {
   int _selectedIndex = 0;
 
-  static const int _deliverTabIndex = 3;
+  static const int _needsTabIndex = 1;
+  static const int _stockTabIndex = 2;
+  static const int _deliverTabIndex = 4;
 
   static const List<String> _tabTitles = [
     'Shelter Home',
     'Needs',
     'Stock',
+    'Resident Check-in',
     'Deliver',
     'Chat',
   ];
+
+  void _openNeedsTab() {
+    setState(() {
+      _selectedIndex = _needsTabIndex;
+    });
+  }
+
+  void _openStockTab() {
+    setState(() {
+      _selectedIndex = _stockTabIndex;
+    });
+  }
 
   void _openDeliverTab() {
     setState(() {
@@ -57,39 +74,21 @@ class _ShelterShellState extends State<ShelterShell> {
   }
 
   Future<void> _openNewPledge() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (context) => const NewAidPledgeSheet(),
-    );
-  }
-
-  Widget _buildHomeTab() {
-    return ListView(
-      key: const PageStorageKey<String>('shelter_home'),
-      padding: const EdgeInsets.only(bottom: 24),
-      children: [
-        ActiveDeliveryCard(
-          onOpenLiveTracking: _openDeliverTab,
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-          child: Text(
-            'Welcome to your shelter dashboard.',
-            style: Theme.of(context).textTheme.bodyLarge,
-            textAlign: TextAlign.center,
-          ),
-        ),
-      ],
+    await NewAidPledgeSheet.show(
+      context,
+      prefill: AidPledgePrefill.fromPlusButton(),
     );
   }
 
   List<Widget> get _pages => [
-        _buildHomeTab(),
+        HomeScreen(
+          onOpenLiveTracking: _openDeliverTab,
+          onOpenNeedsTab: _openNeedsTab,
+          onOpenStockTab: _openStockTab,
+        ),
         const NeedsScreen(),
         const StockScreen(),
+        const ShelterCheckinSheet(),
         const DeliverScreen(),
         const ChatScreen(),
       ];
@@ -164,6 +163,11 @@ class _ShelterShellState extends State<ShelterShell> {
             icon: Icon(Icons.inventory_2_outlined),
             selectedIcon: Icon(Icons.inventory_2),
             label: 'Stock',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.qr_code_scanner_outlined),
+            selectedIcon: Icon(Icons.qr_code_scanner),
+            label: 'Check-in',
           ),
           const NavigationDestination(
             icon: Icon(Icons.local_shipping_outlined),
