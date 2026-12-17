@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../models/aid_pledge.dart';
+import '../../../services/dashboard_metrics_service.dart';
 import '../../../services/pledge_service.dart';
 import 'widgets/active_delivery_card.dart';
+import 'widgets/alert_banner.dart';
 import 'widgets/quick_launchpad.dart';
+import 'widgets/summary_metrics_grid.dart';
 import 'widgets/top_need_card.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -14,13 +17,40 @@ class HomeScreen extends StatelessWidget {
     this.onOpenLiveTracking,
     this.onOpenNeedsTab,
     this.onOpenStockTab,
+    this.onOpenHouseholds,
+    this.onOpenOccupancy,
     this.pledgeService,
+    this.dashboardMetricsService,
+    this.shelterId,
   });
 
   final VoidCallback? onOpenLiveTracking;
   final VoidCallback? onOpenNeedsTab;
   final VoidCallback? onOpenStockTab;
+  final VoidCallback? onOpenHouseholds;
+  final VoidCallback? onOpenOccupancy;
   final PledgeService? pledgeService;
+  final DashboardMetricsService? dashboardMetricsService;
+
+  /// Optional. Without it the grid uses the signed-in manager's shelter.
+  final String? shelterId;
+
+  /// Opens the tab that matches the tapped number.
+  void _onMetricTap(BuildContext context, ShelterMetricType type) {
+    final VoidCallback? open = switch (type) {
+      ShelterMetricType.pledges => onOpenLiveTracking,
+      ShelterMetricType.families => onOpenHouseholds,
+      ShelterMetricType.space => onOpenOccupancy,
+      ShelterMetricType.lowStock => onOpenStockTab,
+    };
+    if (open != null) {
+      open();
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Opening ${type.name}...')),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +62,20 @@ class HomeScreen extends StatelessWidget {
       key: const PageStorageKey<String>('shelter_home'),
       padding: const EdgeInsets.only(bottom: 88),
       children: [
+        // RQF-410: latest command alert
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          child: AlertBanner(onTap: onOpenNeedsTab),
+        ),
+        // RQF-410: live summary numbers
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: SummaryMetricsGrid(
+            service: dashboardMetricsService ?? DashboardMetricsService(),
+            shelterId: shelterId,
+            onMetricTap: (type) => _onMetricTap(context, type),
+          ),
+        ),
         ActiveDeliveryCard(
           onOpenLiveTracking: onOpenLiveTracking,
         ),

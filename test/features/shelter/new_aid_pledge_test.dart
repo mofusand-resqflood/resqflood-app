@@ -203,6 +203,9 @@ void main() {
       await tester.pumpAndSettle();
 
       // 2a. Home Quick Action ("New Pledge")
+      // RQF-410: the alert banner and metrics grid sit above it now.
+      await tester.ensureVisible(find.byKey(const Key('home_quick_pledge_button')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('home_quick_pledge_button')));
       await tester.pumpAndSettle();
 
