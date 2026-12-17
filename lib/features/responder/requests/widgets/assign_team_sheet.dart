@@ -11,10 +11,14 @@ class AssignTeamSheet extends StatefulWidget {
   final String caseId;
   final String caseRef;
 
+  /// Tests pass a fake service. The app uses the real one.
+  final CaseService? caseService;
+
   const AssignTeamSheet({
     super.key,
     required this.caseId,
     required this.caseRef,
+    this.caseService,
   });
 
   @override
@@ -22,7 +26,7 @@ class AssignTeamSheet extends StatefulWidget {
 }
 
 class _AssignTeamSheetState extends State<AssignTeamSheet> {
-  final CaseService _service = CaseService();
+  late final CaseService _service = widget.caseService ?? CaseService();
 
   bool _isLoading = true;
   bool _isAssigning = false;

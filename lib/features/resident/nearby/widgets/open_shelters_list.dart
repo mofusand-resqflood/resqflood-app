@@ -4,11 +4,14 @@ import '../../../../models/shelter.dart';
 import '../../../../services/nearby_service.dart';
 
 class OpenSheltersList extends StatelessWidget {
-  const OpenSheltersList({super.key});
+  const OpenSheltersList({super.key, this.nearbyService});
+
+  /// Tests pass a fake service. The app uses the real one.
+  final NearbyService? nearbyService;
 
   @override
   Widget build(BuildContext context) {
-    final service = NearbyService();
+    final service = nearbyService ?? NearbyService();
 
     return StreamBuilder<List<Shelter>>(
       stream: service.getOpenShelters(),

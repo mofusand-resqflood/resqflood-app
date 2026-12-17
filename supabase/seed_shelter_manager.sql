@@ -65,6 +65,20 @@ VALUES
 ('30000000-0000-4000-8000-000000000020', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'PL-004', 'Solar Lanterns', 15, 5, 'pcs', '99000000-0000-4000-8000-000000000001')
 ON CONFLICT (id) DO NOTHING;
 
+-- 4b. Give each stock item its category (the Stock tab filters by category).
+-- The SKU prefix tells which of the 6 categories an item belongs to.
+UPDATE public.stock_items
+SET category = CASE left(sku, 2)
+  WHEN 'FD' THEN 'Food and Water'
+  WHEN 'IC' THEN 'Infant Care'
+  WHEN 'MD' THEN 'Medical'
+  WHEN 'SH' THEN 'Shelter'
+  WHEN 'HY' THEN 'Hygiene'
+  WHEN 'PL' THEN 'Power and Light'
+  ELSE category
+END
+WHERE id::text LIKE '30000000-0000-4000-8000-0000000000%';
+
 -- 5. Add 10 Anonymous Households (Using new schema format)
 INSERT INTO public.households (id, organisation_id, shelter_id, anonymous_code, people_count, created_by)
 VALUES
