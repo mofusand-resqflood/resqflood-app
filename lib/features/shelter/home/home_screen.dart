@@ -31,13 +31,30 @@ class HomeScreen extends StatelessWidget {
   final VoidCallback? onOpenOccupancy;
   final PledgeService? pledgeService;
   final DashboardMetricsService? dashboardMetricsService;
+
+  /// Optional. Without it the grid uses the signed-in manager's shelter.
   final String? shelterId;
+
+  /// Opens the tab that matches the tapped number.
+  void _onMetricTap(BuildContext context, ShelterMetricType type) {
+    final VoidCallback? open = switch (type) {
+      ShelterMetricType.pledges => onOpenLiveTracking,
+      ShelterMetricType.families => onOpenHouseholds,
+      ShelterMetricType.space => onOpenOccupancy,
+      ShelterMetricType.lowStock => onOpenStockTab,
+    };
+    if (open != null) {
+      open();
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Opening ${type.name}...')),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final service = pledgeService ?? PledgeService.instance;
-    final metricsService =
-        dashboardMetricsService ?? DashboardMetricsService();
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
@@ -45,26 +62,20 @@ class HomeScreen extends StatelessWidget {
       key: const PageStorageKey<String>('shelter_home'),
       padding: const EdgeInsets.only(bottom: 88),
       children: [
-        // RQF-410: Latest command alert banner
+        // RQF-410: latest command alert
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-          child: AlertBanner(
-            onTap: onOpenNeedsTab,
-          ),
+          child: AlertBanner(onTap: onOpenNeedsTab),
         ),
-
-        // RQF-410: Realtime summary metrics grid
+        // RQF-410: live summary numbers
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           child: SummaryMetricsGrid(
-            service: metricsService,
+            service: dashboardMetricsService ?? DashboardMetricsService(),
             shelterId: shelterId,
             onMetricTap: (type) => _onMetricTap(context, type),
           ),
         ),
-
-        const SizedBox(height: 8),
-
         ActiveDeliveryCard(
           onOpenLiveTracking: onOpenLiveTracking,
         ),
@@ -94,13 +105,11 @@ class HomeScreen extends StatelessWidget {
                   const SizedBox(height: 8),
                   ...pledges.map((pledge) {
                     final qtyText =
-                    pledge.quantity == pledge.quantity.roundToDouble()
-                        ? pledge.quantity.toInt().toString()
-                        : pledge.quantity.toString();
+                        pledge.quantity == pledge.quantity.roundToDouble()
+                            ? pledge.quantity.toInt().toString()
+                            : pledge.quantity.toString();
                     return Card(
-                      key: Key(
-                        'offered_pledge_card_${pledge.id ?? pledge.aidType}',
-                      ),
+                      key: Key('offered_pledge_card_${pledge.id ?? pledge.aidType}'),
                       margin: const EdgeInsets.only(bottom: 10),
                       child: ListTile(
                         leading: CircleAvatar(
@@ -115,7 +124,7 @@ class HomeScreen extends StatelessWidget {
                         ),
                         subtitle: Text(
                           '${pledge.destinationPps} · '
-                              '${DateFormat('d MMM, h:mm a').format(pledge.deliveryTime)}',
+                          '${DateFormat('d MMM, h:mm a').format(pledge.deliveryTime)}',
                         ),
                         trailing: Chip(
                           label: Text(pledge.status),
@@ -131,50 +140,6 @@ class HomeScreen extends StatelessWidget {
           },
         ),
       ],
-    );
-  }
-
-  void _onMetricTap(BuildContext context, ShelterMetricType type) {
-    switch (type) {
-      case ShelterMetricType.lowStock:
-        if (onOpenStockTab != null) {
-          onOpenStockTab!();
-        } else {
-          _showFallback(context, 'Opening Low Stock Items...');
-        }
-        break;
-      case ShelterMetricType.pledges:
-        if (onOpenNeedsTab != null) {
-          onOpenNeedsTab!();
-        } else if (onOpenLiveTracking != null) {
-          onOpenLiveTracking!();
-        } else {
-          _showFallback(context, 'Opening Active Pledges...');
-        }
-        break;
-      case ShelterMetricType.families:
-        if (onOpenHouseholds != null) {
-          onOpenHouseholds!();
-        } else {
-          _showFallback(context, 'Opening Families Aided / households...');
-        }
-        break;
-      case ShelterMetricType.space:
-        if (onOpenOccupancy != null) {
-          onOpenOccupancy!();
-        } else {
-          _showFallback(context, 'Opening Shelter Space details...');
-        }
-        break;
-    }
-  }
-
-  void _showFallback(BuildContext context, String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: Colors.blueGrey.shade800,
-      ),
     );
   }
 }

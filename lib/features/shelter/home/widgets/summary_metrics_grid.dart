@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+
 import '../../../../services/dashboard_metrics_service.dart';
 
 enum ShelterMetricType { pledges, families, space, lowStock }
 
-class SummaryMetricsGrid extends StatelessWidget {
+class SummaryMetricsGrid extends StatefulWidget {
   final DashboardMetricsService service;
   final String? shelterId;
   final void Function(ShelterMetricType type)? onMetricTap;
@@ -16,9 +17,42 @@ class SummaryMetricsGrid extends StatelessWidget {
   });
 
   @override
+  State<SummaryMetricsGrid> createState() => _SummaryMetricsGridState();
+}
+
+class _SummaryMetricsGridState extends State<SummaryMetricsGrid> {
+  late Stream<DashboardMetrics> _stream;
+
+  @override
+  void initState() {
+    super.initState();
+    _stream = widget.service.watchMetrics(shelterId: widget.shelterId);
+  }
+
+  @override
+  void didUpdateWidget(covariant SummaryMetricsGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.service != widget.service ||
+        oldWidget.shelterId != widget.shelterId) {
+      _stream = widget.service.watchMetrics(shelterId: widget.shelterId);
+    }
+  }
+
+  void _handleTap(BuildContext context, ShelterMetricType type) {
+    final onTap = widget.onMetricTap;
+    if (onTap != null) {
+      onTap(type);
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Opening ${type.name}...')),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     return StreamBuilder<DashboardMetrics>(
-      stream: service.watchMetrics(shelterId: shelterId),
+      stream: _stream,
       builder: (context, snapshot) {
         final metrics = snapshot.data ?? const DashboardMetrics();
 
@@ -30,21 +64,23 @@ class SummaryMetricsGrid extends StatelessWidget {
             crossAxisCount: 2,
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
-            mainAxisExtent: 132, // fixed compact height on mobile and web
+            mainAxisExtent: 132,
           ),
           itemBuilder: (context, index) {
             switch (index) {
               case 0:
                 return _MetricCard(
+                  key: const Key('metric_active_pledges'),
                   title: 'Active Pledges',
                   value: '${metrics.activePledges}',
-                  subtitle: 'Pending & in transit',
+                  subtitle: 'Offered & in transit',
                   icon: Icons.volunteer_activism,
                   color: Colors.blue.shade700,
                   onTap: () => _handleTap(context, ShelterMetricType.pledges),
                 );
               case 1:
                 return _MetricCard(
+                  key: const Key('metric_families_aided'),
                   title: 'Families Aided',
                   value: '${metrics.familiesAided}',
                   subtitle: 'Registered households',
@@ -54,6 +90,7 @@ class SummaryMetricsGrid extends StatelessWidget {
                 );
               case 2:
                 return _MetricCard(
+                  key: const Key('metric_shelter_space'),
                   title: 'Shelter Space',
                   value: '${metrics.spacePercentage}%',
                   subtitle: '${metrics.bedsLeft} beds left',
@@ -65,6 +102,7 @@ class SummaryMetricsGrid extends StatelessWidget {
                 );
               default:
                 return _MetricCard(
+                  key: const Key('metric_low_stock'),
                   title: 'Low Stock Items',
                   value: '${metrics.lowStockItems}',
                   subtitle: metrics.lowStockItems > 0
@@ -82,16 +120,6 @@ class SummaryMetricsGrid extends StatelessWidget {
       },
     );
   }
-
-  void _handleTap(BuildContext context, ShelterMetricType type) {
-    if (onMetricTap != null) {
-      onMetricTap!(type);
-      return;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Opening ${type.name}...')),
-    );
-  }
 }
 
 class _MetricCard extends StatelessWidget {
@@ -103,6 +131,7 @@ class _MetricCard extends StatelessWidget {
   final VoidCallback onTap;
 
   const _MetricCard({
+    super.key,
     required this.title,
     required this.value,
     required this.subtitle,
@@ -140,8 +169,11 @@ class _MetricCard extends StatelessWidget {
                     ),
                     child: Icon(icon, color: color, size: 18),
                   ),
-                  Icon(Icons.chevron_right,
-                      color: Colors.grey.shade400, size: 18),
+                  Icon(
+                    Icons.chevron_right,
+                    color: Colors.grey.shade400,
+                    size: 18,
+                  ),
                 ],
               ),
               const Spacer(),
@@ -154,6 +186,8 @@ class _MetricCard extends StatelessWidget {
               ),
               Text(
                 title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),

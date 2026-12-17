@@ -203,6 +203,9 @@ void main() {
       await tester.pumpAndSettle();
 
       // 2a. Home Quick Action ("New Pledge")
+      // RQF-410: the alert banner and metrics grid sit above it now.
+      await tester.ensureVisible(find.byKey(const Key('home_quick_pledge_button')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('home_quick_pledge_button')));
       await tester.pumpAndSettle();
 
@@ -218,13 +221,27 @@ void main() {
       expect(PledgeService.instance.pledges.first.status, AidPledge.statusOffered);
 
       // 2b. Home Top Priority Need ("Pledge Now")
+      // Let the "Aid pledge registered" snack bar go so it cannot cover the card.
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+
+      // RQF-411: the card now ranks the sample sectors; with no database the
+      // rule-based fallback picks Sector 4 (largest unmet need).
       await tester.ensureVisible(find.byKey(const Key('home_top_need_pledge_button')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('home_top_need_pledge_button')));
       await tester.pumpAndSettle();
 
       expect(find.text('Pre-filled from Home Top Need'), findsOneWidget);
-      expect(find.text('Bottled Water (1.5L)'), findsOneWidget);
-      expect(find.text('300'), findsOneWidget);
+      expect(find.text('Drinking Water'), findsOneWidget);
+      expect(find.text('120'), findsOneWidget);
+
+      // The destination PPS is not part of a sector need, so the manager picks it.
+      await tester.ensureVisible(find.byKey(const Key('pledge_destination_pps_field')));
+      await tester.enterText(
+        find.byKey(const Key('pledge_destination_pps_field')),
+        'SMK Shah Alam Shelter',
+      );
 
       await tester.ensureVisible(find.byKey(const Key('pledge_submit_button')));
       await tester.tap(find.byKey(const Key('pledge_submit_button')));
