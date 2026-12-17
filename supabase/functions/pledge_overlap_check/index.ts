@@ -61,7 +61,7 @@ export const OPEN_STATUSES = new Set([
 ]);
 
 const MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
-const MODEL_TIMEOUT_MS = 6000;
+const MODEL_TIMEOUT_MS = 10000;
 
 // CORS headers are needed so the Flutter web app (Chrome) may call this function.
 const HEADERS = {
