@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../../models/aid_pledge.dart';
 import '../../../services/pledge_service.dart';
+import 'widgets/overlap_check_card.dart';
 
 /// Modal bottom sheet allowing a shelter manager to register a new aid pledge
 /// with status `Offered` (RQF-427).
@@ -58,6 +59,32 @@ class _NewAidPledgeSheetState extends State<NewAidPledgeSheet> {
 
   bool _submitting = false;
   String? _submitError;
+  OverlapCheckResult get _overlapResult => OverlapCheckResult.evaluateRule(
+    sector: _targetAreaController.text,
+    category: _selectedCategory,
+    unit: _selectedUnit,
+    existingPledges: const [
+      // TODO: Replace with live open pledges from PledgeService/Supabase
+      OverlapPledgeEntry(
+        id: 'p1',
+        agencyName: 'Red Crescent',
+        sector: 'Shah Alam, Selangor',
+        category: 'Food & Water',
+        quantity: 100,
+        unit: 'packs',
+        status: 'open',
+      ),
+      OverlapPledgeEntry(
+        id: 'p2',
+        agencyName: 'Mercy Malaysia',
+        sector: 'Shah Alam, Selangor',
+        category: 'Food & Water',
+        quantity: 80,
+        unit: 'packs',
+        status: 'pledged',
+      ),
+    ],
+  );
 
   PledgeService get _service =>
       widget.pledgeService ?? PledgeService.instance;
@@ -468,6 +495,9 @@ class _NewAidPledgeSheetState extends State<NewAidPledgeSheet> {
                   border: OutlineInputBorder(),
                 ),
               ),
+
+              const SizedBox(height: 12),
+              OverlapCheckCard(result: _overlapResult),
 
               if (_submitError != null) ...[
                 const SizedBox(height: 12),
