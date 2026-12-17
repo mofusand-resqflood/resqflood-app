@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 import '../../../../core/app_routes.dart';
 
@@ -29,6 +29,13 @@ class QuickActionsGrid extends StatelessWidget {
       color: Colors.teal,
       route: AppRoutes.nearby,
       onTap: onOpenNearby,
+    ),
+    const _QuickAction(
+      title: 'Shelter QR Pass',
+      subtitle: 'Show your personal check-in QR',
+      icon: Icons.qr_code_2,
+      color: Colors.green,
+      route: AppRoutes.shelterQrPass,
     ),
     const _QuickAction(
       title: 'Report a road',
@@ -127,3 +134,5 @@ class _QuickAction {
   final String route;
   final VoidCallback? onTap;
 }
+
+

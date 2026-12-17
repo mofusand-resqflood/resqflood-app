@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/painting.dart';
@@ -191,6 +191,7 @@ class SessionService extends ChangeNotifier {
       key.startsWith('rqf.responder.') ||
       key.startsWith('rqf.shelter.') ||
       key.startsWith('resident_last_') ||
+      key.startsWith('rqf321.resident_shelter_qr.') ||
       key == 'cached_open_shelters' ||
       key == 'cached_latest_announcement';
 
