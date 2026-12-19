@@ -172,13 +172,6 @@ class _NewAidPledgeSheetState extends State<NewAidPledgeSheet> {
       final created = await _service.create(draft);
       if (!mounted) return;
       widget.onCreated?.call(created);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Aid pledge registered: ${created.aidType} (${created.status})',
-          ),
-        ),
-      );
       Navigator.of(context).pop(created);
     } catch (error) {
       if (!mounted) return;

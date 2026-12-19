@@ -1,9 +1,11 @@
-// ResQFlood | Shelter Manager | Home: Three quick actions
 import 'package:flutter/material.dart';
 
 import '../../../../models/aid_pledge.dart';
 import '../../../../services/pledge_service.dart';
+import '../../checkin/shelter_checkin_sheet.dart';
+import '../../occupancy/occupancy_sheet.dart';
 import '../../pledge/new_aid_pledge_sheet.dart';
+import '../../profile/org_profile_sheet.dart';
 
 class QuickLaunchpad extends StatelessWidget {
   const QuickLaunchpad({
@@ -25,6 +27,42 @@ class QuickLaunchpad extends StatelessWidget {
     );
   }
 
+  Future<void> _openCheckIn(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => SizedBox(
+        height: MediaQuery.of(context).size.height * 0.95,
+        child: const ShelterCheckinSheet(),
+      ),
+    );
+  }
+
+  Future<void> _openOccupancy(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => SizedBox(
+        height: MediaQuery.of(context).size.height * 0.85,
+        child: const OccupancySheet(),
+      ),
+    );
+  }
+
+  Future<void> _openOrgProfile(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => SizedBox(
+        height: MediaQuery.of(context).size.height * 0.85,
+        child: const OrgProfileSheet(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -36,7 +74,7 @@ class QuickLaunchpad extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Quick Actions',
+            'Quick Launchpad',
             style: theme.textTheme.titleMedium,
           ),
           const SizedBox(height: 10),
@@ -50,6 +88,43 @@ class QuickLaunchpad extends StatelessWidget {
                   containerColor: colors.primaryContainer,
                   foregroundColor: colors.onPrimaryContainer,
                   onTap: () => _openQuickPledge(context),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _QuickActionTile(
+                  key: const Key('home_quick_checkin_button'),
+                  icon: Icons.qr_code_scanner,
+                  label: 'Shelter Check-in',
+                  containerColor: colors.secondaryContainer,
+                  foregroundColor: colors.onSecondaryContainer,
+                  onTap: () => _openCheckIn(context),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _QuickActionTile(
+                  key: const Key('home_quick_occupancy_button'),
+                  icon: Icons.people_alt_outlined,
+                  label: 'Occupancy',
+                  containerColor: colors.tertiaryContainer,
+                  foregroundColor: colors.onTertiaryContainer,
+                  onTap: () => _openOccupancy(context),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _QuickActionTile(
+                  key: const Key('home_quick_org_profile_button'),
+                  icon: Icons.business_outlined,
+                  label: 'Org Profile',
+                  containerColor: colors.primaryContainer,
+                  foregroundColor: colors.onPrimaryContainer,
+                  onTap: () => _openOrgProfile(context),
                 ),
               ),
               const SizedBox(width: 10),
@@ -107,12 +182,12 @@ class _QuickActionTile extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, color: foregroundColor),
-              const SizedBox(height: 6),
+              Icon(icon, color: foregroundColor, size: 20),
+              const SizedBox(height: 3),
               Text(
                 label,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(

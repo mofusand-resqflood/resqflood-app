@@ -79,7 +79,7 @@ class HomeScreen extends StatelessWidget {
                           '${pledge.aidType} ($qtyText ${pledge.unit})',
                         ),
                         subtitle: Text(
-                          '${pledge.destinationPps} · '
+                          '${pledge.destinationPps} ┬╖ '
                           '${DateFormat('d MMM, h:mm a').format(pledge.deliveryTime)}',
                         ),
                         trailing: Chip(
