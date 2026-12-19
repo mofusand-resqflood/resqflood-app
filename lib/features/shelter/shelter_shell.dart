@@ -142,7 +142,9 @@ class _ShelterShellState extends State<ShelterShell> {
         index: _selectedIndex,
         children: _pages,
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: _selectedIndex == 5
+          ? null
+          : FloatingActionButton(
         key: const Key('shelter_new_pledge_button'),
         tooltip: 'Create new aid pledge',
         onPressed: _openNewPledge,
