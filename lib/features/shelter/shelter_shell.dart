@@ -29,6 +29,7 @@ class _ShelterShellState extends State<ShelterShell> {
 
   static const int _needsTabIndex = 1;
   static const int _stockTabIndex = 2;
+  static const int _checkinTabIndex = 3;
   static const int _deliverTabIndex = 4;
 
   static const List<String> _tabTitles = [
@@ -49,6 +50,12 @@ class _ShelterShellState extends State<ShelterShell> {
   void _openStockTab() {
     setState(() {
       _selectedIndex = _stockTabIndex;
+    });
+  }
+
+  void _openCheckinTab() {
+    setState(() {
+      _selectedIndex = _checkinTabIndex;
     });
   }
 
@@ -85,6 +92,8 @@ class _ShelterShellState extends State<ShelterShell> {
           onOpenLiveTracking: _openDeliverTab,
           onOpenNeedsTab: _openNeedsTab,
           onOpenStockTab: _openStockTab,
+          onOpenHouseholds: _openCheckinTab,
+          onOpenOccupancy: _openCheckinTab,
         ),
         const NeedsScreen(),
         const StockScreen(),
