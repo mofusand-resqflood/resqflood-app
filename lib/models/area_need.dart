@@ -1,137 +1,162 @@
 // ResQFlood | Shelter Manager | Needs
 import 'aid_pledge.dart';
 
-/// Aggregated flood-relief need for an area / PPS (RQF-427 / RQF-414).
-/// Contains only aggregated, privacy-safe data.
+double _toDouble(Object? value) {
+  if (value is num) return value.toDouble();
+  return double.tryParse('${value ?? ''}') ?? 0;
+}
+
+double? _toDoubleOrNull(Object? value) {
+  if (value == null) return null;
+  if (value is num) return value.toDouble();
+  return double.tryParse('$value');
+}
+
+int _toInt(Object? value) => _toDouble(value).round();
+
+/// One supply bar on an area card: how much is needed and how much is
+/// supplied (current stock plus open pledges) for one category (RQF-414).
+class SupplyProgress {
+  const SupplyProgress({
+    required this.category,
+    required this.needed,
+    required this.supplied,
+  });
+
+  /// Same names as [AidPledge.categories], so it can pre-fill the pledge form.
+  final String category;
+  final double needed;
+  final double supplied;
+
+  bool get hasNeed => needed > 0;
+
+  /// 0.0 to 1.0, or null when no need is reported for this category.
+  double? get ratio =>
+      hasNeed ? (supplied / needed).clamp(0.0, 1.0).toDouble() : null;
+
+  int? get percent => ratio == null ? null : (ratio! * 100).round();
+}
+
+/// Aggregated flood-relief need for one area. It is built only from the
+/// `area_need_summary` privacy view: counts, totals and labels. It has no
+/// field for a name, phone number or household code (RQF-414).
 class AreaNeed {
   const AreaNeed({
     required this.id,
     required this.targetArea,
     required this.destinationPps,
-    required this.aidType,
-    required this.category,
-    required this.quantityNeeded,
-    required this.unit,
-    required this.urgency,
-    required this.evacueeCount,
-    required this.accessAdvisory,
-    this.recommendedConvoyRequirements = const [],
-    this.notes = '',
-    this.affectedHouseholds = 0,
-    this.waterLevelMeters,
+    this.zone,
+    this.severity = 'unknown',
+    this.evacueeCount = 0,
+    this.householdCount = 0,
+    this.waterLevelM,
+    this.roadAccess = 'clear',
+    this.blockedRoadCount = 0,
+    this.supply = const [],
+    this.stockMatchPct,
   });
 
+  /// The shelter id of the area.
   final String id;
   final String targetArea;
   final String destinationPps;
-  final String aidType;
-  final String category;
-  final double quantityNeeded;
-  final String unit;
-  final String urgency;
+  final String? zone;
+
+  /// critical, high, moderate, low or unknown.
+  final String severity;
   final int evacueeCount;
-  final String accessAdvisory;
-  final List<String> recommendedConvoyRequirements;
-  final String notes;
+  final int householdCount;
 
-  /// Aggregated household count (no personal data).
-  final int affectedHouseholds;
+  /// Highest recent water depth near the area in metres, or null.
+  final double? waterLevelM;
 
-  /// Aggregated water level in metres, if provided by the privacy view.
-  final double? waterLevelMeters;
+  /// clear, limited or blocked.
+  final String roadAccess;
+  final int blockedRoadCount;
+  final List<SupplyProgress> supply;
 
-  /// Parses only aggregated privacy-safe columns from the `area_needs` view.
-  factory AreaNeed.fromJson(Map<String, dynamic> json) {
-    final reqRaw = json['recommended_convoy_requirements'] ??
-        json['tags'] ??
-        json['equipment_tags'];
-    final reqs = reqRaw is List
-        ? reqRaw.map((e) => e.toString()).toList(growable: false)
-        : const <String>[];
+  /// Share of the needs that current stock covers, 0 to 100, or null.
+  final int? stockMatchPct;
 
-    final access = (json['access_advisory'] ??
-        json['road_accessibility'] ??
-        '')
-        .toString();
-
-    // Water level: column first, else parse "0.4m" from access advisory.
-    double? water;
-    final rawWater = json['water_level_m'] ?? json['water_level'];
-    if (rawWater is num) {
-      water = rawWater.toDouble();
-    } else if (rawWater is String) {
-      water = double.tryParse(rawWater.replaceAll(RegExp(r'[^0-9.]'), ''));
-    }
-    if (water == null && access.isNotEmpty) {
-      final m = RegExp(r'(\d+(?:\.\d+)?)\s*m', caseSensitive: false)
-          .firstMatch(access);
-      if (m != null) water = double.tryParse(m.group(1)!);
-    }
-
-    final rawEvac = json['evacuee_count'] ??
-        json['affected_evacuees'] ??
-        json['evacuees'];
-    final evac = rawEvac is num
-        ? rawEvac.toInt()
-        : int.tryParse(rawEvac?.toString() ?? '') ?? 0;
-
-    final rawHouseholds = json['affected_households'] ??
-        json['household_count'] ??
-        json['families'];
-    final households = rawHouseholds is num
-        ? rawHouseholds.toInt()
-        : int.tryParse(rawHouseholds?.toString() ?? '') ?? 0;
-
-    final rawQty = json['quantity_needed'] ?? json['quantity'];
-    final qtyNeeded = rawQty is num
-        ? rawQty.toDouble()
-        : double.tryParse(rawQty?.toString() ?? '') ?? 0;
-
+  /// Reads one row of the privacy view. Unknown keys are ignored.
+  factory AreaNeed.fromRow(Map<String, dynamic> row) {
     return AreaNeed(
-      id: json['id']?.toString() ?? '',
-      targetArea: (json['target_area'] ??
-          json['zone_name'] ??
-          json['area'] ??
-          '')
-          .toString(),
-      destinationPps: (json['destination_pps'] ??
-          json['shelter_name'] ??
-          json['pps_name'] ??
-          '')
-          .toString(),
-      aidType: (json['aid_type'] ??
-          json['item_name'] ??
-          json['need_type'] ??
-          'Supplies')
-          .toString(),
-      category: (json['category'] ?? json['need_type'] ?? 'General')
-          .toString(),
-      quantityNeeded: qtyNeeded,
-      unit: (json['unit'] ?? 'units').toString(),
-      urgency: (json['urgency'] ?? json['severity'] ?? 'Medium').toString(),
-      evacueeCount: evac,
-      accessAdvisory: access,
-      recommendedConvoyRequirements: reqs,
-      notes: (json['notes'] ?? json['description'] ?? '').toString(),
-      affectedHouseholds: households,
-      waterLevelMeters: water,
+      id: '${row['shelter_id']}',
+      targetArea: '${row['target_area'] ?? ''}',
+      destinationPps: '${row['destination_pps'] ?? ''}',
+      zone: row['zone'] == null ? null : '${row['zone']}',
+      severity: '${row['severity'] ?? 'unknown'}'.toLowerCase(),
+      evacueeCount: _toInt(row['evacuee_count']),
+      householdCount: _toInt(row['household_count']),
+      waterLevelM: _toDoubleOrNull(row['water_level_m']),
+      roadAccess: '${row['road_access'] ?? 'clear'}'.toLowerCase(),
+      blockedRoadCount: _toInt(row['blocked_road_count']),
+      supply: [
+        SupplyProgress(
+          category: 'Food & Water',
+          needed: _toDouble(row['need_food_water']),
+          supplied: _toDouble(row['supplied_food_water']),
+        ),
+        SupplyProgress(
+          category: 'Medical',
+          needed: _toDouble(row['need_medical']),
+          supplied: _toDouble(row['supplied_medical']),
+        ),
+        SupplyProgress(
+          category: 'Bedding & Shelter',
+          needed: _toDouble(row['need_bedding']),
+          supplied: _toDouble(row['supplied_bedding']),
+        ),
+      ],
+      stockMatchPct:
+          row['stock_match_pct'] == null ? null : _toInt(row['stock_match_pct']),
     );
   }
 
+  String get severityLabel => severity.isEmpty
+      ? 'Unknown'
+      : '${severity[0].toUpperCase()}${severity.substring(1)}';
+
+  int get severityRank {
+    switch (severity) {
+      case 'critical':
+        return 4;
+      case 'high':
+        return 3;
+      case 'moderate':
+        return 2;
+      case 'low':
+        return 1;
+      default:
+        return 0;
+    }
+  }
+
+  /// The category with the lowest supply share, or null if nothing is needed.
+  String? get mostUnmetCategory {
+    SupplyProgress? worst;
+    for (final item in supply) {
+      if (!item.hasNeed) continue;
+      if (worst == null || item.ratio! < worst.ratio!) worst = item;
+    }
+    return worst?.category;
+  }
+
+  /// Opens the pledge form with the area already selected.
   AidPledgePrefill toPledgePrefill({String sourceLabel = 'Area Needs'}) {
+    final convoy = <String>[
+      if (roadAccess != 'clear') AidPledge.convoy4wdHighClearance,
+      if (waterLevelM != null && waterLevelM! >= 0.3)
+        AidPledge.convoyWaterproofWrap,
+    ];
     return AidPledgePrefill(
       sourceLabel: sourceLabel,
-      aidType: aidType,
-      category: category,
-      quantity: quantityNeeded,
-      unit: unit,
+      category: mostUnmetCategory,
       targetArea: targetArea,
       destinationPps: destinationPps,
       deliveryTime: DateTime.now().add(const Duration(hours: 2)),
-      convoyRequirements: recommendedConvoyRequirements,
-      notes: notes.isNotEmpty
-          ? notes
-          : 'Fulfilling $urgency priority need for $destinationPps.',
+      convoyRequirements: convoy,
+      notes: 'Offering help for $destinationPps ($severityLabel need).',
     );
   }
 }
