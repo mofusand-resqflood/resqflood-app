@@ -1,20 +1,30 @@
-// ResQFlood | Shelter Manager | Home: Three quick actions
+// ResQFlood | Shelter Manager | Home: Quick launchpad
 import 'package:flutter/material.dart';
 
 import '../../../../models/aid_pledge.dart';
 import '../../../../services/pledge_service.dart';
+import '../../checkin/shelter_checkin_sheet.dart';
+import '../../occupancy/occupancy_sheet.dart';
 import '../../pledge/new_aid_pledge_sheet.dart';
+import '../../profile/org_profile_sheet.dart';
 
 class QuickLaunchpad extends StatelessWidget {
   const QuickLaunchpad({
     super.key,
     this.onOpenNeeds,
     this.onOpenStock,
+    this.onOpenCheckin,
     this.pledgeService,
   });
 
   final VoidCallback? onOpenNeeds;
   final VoidCallback? onOpenStock;
+
+  /// The app shell already keeps one check-in screen (with its camera) in the
+  /// Check-in tab. When it gives this callback, the button switches to that
+  /// tab. Opening a second one would start a second camera and fail.
+  /// Without the callback, the button opens the check-in sheet.
+  final VoidCallback? onOpenCheckin;
   final PledgeService? pledgeService;
 
   Future<void> _openQuickPledge(BuildContext context) async {
@@ -22,6 +32,24 @@ class QuickLaunchpad extends StatelessWidget {
       context,
       prefill: AidPledgePrefill.fromHomeQuickAction(),
       pledgeService: pledgeService,
+    );
+  }
+
+  /// Opens one of the three launchpad sheets (RQF-413).
+  Future<void> _openSheet(
+    BuildContext context,
+    Widget sheet, {
+    double heightFactor = 0.9,
+  }) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SizedBox(
+        height: MediaQuery.of(sheetContext).size.height * heightFactor,
+        child: sheet,
+      ),
     );
   }
 
@@ -35,9 +63,54 @@ class QuickLaunchpad extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Quick Actions',
-            style: theme.textTheme.titleMedium,
+          Text('Quick Launchpad', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _QuickActionTile(
+                  key: const Key('home_quick_checkin_button'),
+                  icon: Icons.qr_code_scanner,
+                  label: 'Shelter Check-in',
+                  containerColor: colors.secondaryContainer,
+                  foregroundColor: colors.onSecondaryContainer,
+                  onTap: () {
+                    final openTab = onOpenCheckin;
+                    if (openTab != null) {
+                      openTab();
+                      return;
+                    }
+                    _openSheet(
+                      context,
+                      const ShelterCheckinSheet(),
+                      heightFactor: 0.95,
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _QuickActionTile(
+                  key: const Key('home_quick_occupancy_button'),
+                  icon: Icons.people_alt_outlined,
+                  label: 'Occupancy',
+                  containerColor: colors.tertiaryContainer,
+                  foregroundColor: colors.onTertiaryContainer,
+                  onTap: () => _openSheet(context, const OccupancySheet()),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _QuickActionTile(
+                  key: const Key('home_quick_org_profile_button'),
+                  icon: Icons.business_outlined,
+                  label: 'Org Profile',
+                  containerColor: colors.primaryContainer,
+                  foregroundColor: colors.onPrimaryContainer,
+                  onTap: () => _openSheet(context, const OrgProfileSheet()),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           Row(
@@ -116,9 +189,9 @@ class _QuickActionTile extends StatelessWidget {
               Text(
                 label,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: foregroundColor,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  color: foregroundColor,
+                  fontWeight: FontWeight.w600,
+                ),
                 textAlign: TextAlign.center,
               ),
             ],

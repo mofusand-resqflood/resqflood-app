@@ -82,6 +82,7 @@ class HomeScreen extends StatelessWidget {
         QuickLaunchpad(
           onOpenNeeds: onOpenNeedsTab,
           onOpenStock: onOpenStockTab,
+          onOpenCheckin: onOpenHouseholds,
           pledgeService: service,
         ),
         TopNeedCard(

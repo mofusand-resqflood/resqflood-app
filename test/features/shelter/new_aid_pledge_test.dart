@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:resqflood_app/features/shelter/needs/needs_screen.dart';
 import 'package:resqflood_app/features/shelter/pledge/new_aid_pledge_sheet.dart';
 import 'package:resqflood_app/features/shelter/shelter_shell.dart';
 import 'package:resqflood_app/models/aid_pledge.dart';
+import 'package:resqflood_app/services/needs_service.dart';
 import 'package:resqflood_app/services/pledge_service.dart';
 
 void main() {
@@ -251,30 +253,49 @@ void main() {
       expect(PledgeService.instance.pledges.first.status, AidPledge.statusOffered);
     });
 
-    testWidgets('Entry point 3: Needs tab Pledge Aid opens sheet pre-filled with area need', (tester) async {
+    testWidgets('Entry point 3: Needs tab Offer Help opens sheet with the area selected', (tester) async {
+      // RQF-414: the Needs tab reads the privacy view, so the test uses a fake.
+      final needs = NeedsService(
+        rowLoader: (_) async => [
+          {
+            'shelter_id': 'shelter-klang',
+            'destination_pps': 'Dewan Klang',
+            'target_area': 'Klang, Selangor',
+            'zone': null,
+            'severity': 'critical',
+            'evacuee_count': 200,
+            'household_count': 0,
+            'water_level_m': null,
+            'road_access': 'limited',
+            'blocked_road_count': 2,
+            'need_food_water': 0,
+            'supplied_food_water': 0,
+            'need_medical': 0,
+            'supplied_medical': 0,
+            'need_bedding': 200,
+            'supplied_bedding': 0,
+            'stock_match_pct': 0,
+          },
+        ],
+      );
       await tester.pumpWidget(
-        const MaterialApp(
-          home: ShelterShell(),
+        MaterialApp(
+          home: Scaffold(body: NeedsScreen(needsService: needs)),
         ),
       );
       await tester.pumpAndSettle();
 
-      // Switch to Needs tab in bottom NavigationBar
-      await tester.tap(find.text('Needs').last);
-      await tester.pumpAndSettle();
-
-      // Tap Pledge Aid on Klang Hygiene need card
-      await tester.drag(find.byKey(const Key('shelter_needs_list')), const Offset(0, -160));
-      await tester.pumpAndSettle();
-      final klangButton = find.byKey(const Key('needs_pledge_button_need-klang-hygiene'));
-      await tester.tap(klangButton);
+      await tester.ensureVisible(find.byKey(const Key('needs_pledge_button_shelter-klang')));
+      await tester.tap(find.byKey(const Key('needs_pledge_button_shelter-klang')));
       await tester.pumpAndSettle();
 
       expect(find.text('Pre-filled from Area Needs'), findsOneWidget);
-      expect(find.text('Family Hygiene & Sanitary Kits'), findsOneWidget);
-      expect(find.text('120'), findsOneWidget);
-      expect(find.text('Klang, Selangor'), findsOneWidget);
-      expect(find.descendant(of: find.byType(NewAidPledgeSheet), matching: find.text('Dewan Klang')), findsOneWidget);
+      expect(find.widgetWithText(TextFormField, 'Klang, Selangor'), findsOneWidget);
+      expect(find.widgetWithText(TextFormField, 'Dewan Klang'), findsOneWidget);
+
+      // The area is selected. The manager types what they will send.
+      await tester.enterText(find.byKey(const Key('pledge_aid_type_field')), 'Blankets');
+      await tester.enterText(find.byKey(const Key('pledge_quantity_field')), '200');
 
       await tester.ensureVisible(find.byKey(const Key('pledge_submit_button')));
       await tester.tap(find.byKey(const Key('pledge_submit_button')));
@@ -283,7 +304,8 @@ void main() {
       expect(PledgeService.instance.pledges.length, 1);
       final saved = PledgeService.instance.pledges.first;
       expect(saved.status, AidPledge.statusOffered);
-      expect(saved.aidType, 'Family Hygiene & Sanitary Kits');
+      expect(saved.aidType, 'Blankets');
+      expect(saved.targetArea, 'Klang, Selangor');
       expect(saved.destinationPps, 'Dewan Klang');
     });
   });
