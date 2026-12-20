@@ -13,11 +13,18 @@ class QuickLaunchpad extends StatelessWidget {
     super.key,
     this.onOpenNeeds,
     this.onOpenStock,
+    this.onOpenCheckin,
     this.pledgeService,
   });
 
   final VoidCallback? onOpenNeeds;
   final VoidCallback? onOpenStock;
+
+  /// The app shell already keeps one check-in screen (with its camera) in the
+  /// Check-in tab. When it gives this callback, the button switches to that
+  /// tab. Opening a second one would start a second camera and fail.
+  /// Without the callback, the button opens the check-in sheet.
+  final VoidCallback? onOpenCheckin;
   final PledgeService? pledgeService;
 
   Future<void> _openQuickPledge(BuildContext context) async {
@@ -56,10 +63,7 @@ class QuickLaunchpad extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Quick Launchpad',
-            style: theme.textTheme.titleMedium,
-          ),
+          Text('Quick Launchpad', style: theme.textTheme.titleMedium),
           const SizedBox(height: 10),
           Row(
             children: [
@@ -70,11 +74,18 @@ class QuickLaunchpad extends StatelessWidget {
                   label: 'Shelter Check-in',
                   containerColor: colors.secondaryContainer,
                   foregroundColor: colors.onSecondaryContainer,
-                  onTap: () => _openSheet(
-                    context,
-                    const ShelterCheckinSheet(),
-                    heightFactor: 0.95,
-                  ),
+                  onTap: () {
+                    final openTab = onOpenCheckin;
+                    if (openTab != null) {
+                      openTab();
+                      return;
+                    }
+                    _openSheet(
+                      context,
+                      const ShelterCheckinSheet(),
+                      heightFactor: 0.95,
+                    );
+                  },
                 ),
               ),
               const SizedBox(width: 10),
@@ -178,9 +189,9 @@ class _QuickActionTile extends StatelessWidget {
               Text(
                 label,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: foregroundColor,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  color: foregroundColor,
+                  fontWeight: FontWeight.w600,
+                ),
                 textAlign: TextAlign.center,
               ),
             ],

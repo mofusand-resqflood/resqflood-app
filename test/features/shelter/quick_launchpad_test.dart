@@ -53,6 +53,26 @@ void main() {
       expect(find.byType(ShelterCheckinSheet), findsOneWidget);
     });
 
+    testWidgets('Check-in goes to the Check-in tab when the app gives one', (
+      tester,
+    ) async {
+      var opened = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: QuickLaunchpad(onOpenCheckin: () => opened++),
+            ),
+          ),
+        ),
+      );
+
+      await tapAndOpen(tester, 'home_quick_checkin_button');
+
+      expect(opened, 1);
+      expect(find.byType(ShelterCheckinSheet), findsNothing);
+    });
+
     testWidgets('Occupancy button opens the occupancy sheet', (tester) async {
       await pumpLaunchpad(tester);
       await tapAndOpen(tester, 'home_quick_occupancy_button');
