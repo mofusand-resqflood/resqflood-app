@@ -1,18 +1,36 @@
+// ResQFlood | Shelter Manager | Chat: agency and district chat data
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../models/chat_message.dart';
 
+/// Talks to Supabase for the agency chat (RQF-424).
+///
+/// Access rules are enforced by Row Level Security in the database
+/// (see supabase/migrations/20261220000100_rqf424_agency_chat.sql): a manager
+/// only ever receives channels of their own organisation or district.
+///
+/// The Supabase client is only touched when a method is called, so a screen
+/// can be built in a test with a fake subclass of this service.
 class ChatService {
-  ChatService._();
-  static final ChatService instance = ChatService._();
+  ChatService();
+
+  static final ChatService instance = ChatService();
 
   SupabaseClient get _db => Supabase.instance.client;
+
+  /// The signed-in user's id, or null when nobody is signed in.
+  String? get currentUserId {
+    try {
+      return _db.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
 
   Stream<List<ChatChannel>> watchChannels() {
     return _db.from('chat_channels').stream(primaryKey: ['id']).map((rows) {
       final list = rows.map((r) => ChatChannel.fromJson(r)).toList();
-      list.sort(
-            (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-      );
+      list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       return list;
     });
   }
@@ -26,7 +44,7 @@ class ChatService {
   }
 
   Future<Map<String, DateTime>> fetchReadMarkers() async {
-    final userId = _db.auth.currentUser?.id;
+    final userId = currentUserId;
     if (userId == null) return {};
 
     final rows = await _db
@@ -46,17 +64,14 @@ class ChatService {
   }
 
   Future<void> markChannelRead(String channelId) async {
-    final userId = _db.auth.currentUser?.id;
+    final userId = currentUserId;
     if (userId == null) return;
 
-    await _db.from('chat_channel_reads').upsert(
-      {
-        'user_id': userId,
-        'channel_id': channelId,
-        'last_read_at': DateTime.now().toUtc().toIso8601String(),
-      },
-      onConflict: 'user_id,channel_id',
-    );
+    await _db.from('chat_channel_reads').upsert({
+      'user_id': userId,
+      'channel_id': channelId,
+      'last_read_at': DateTime.now().toUtc().toIso8601String(),
+    }, onConflict: 'user_id,channel_id');
   }
 
   Future<void> sendMessage({
@@ -66,11 +81,11 @@ class ChatService {
     final user = _db.auth.currentUser;
     if (user == null) throw Exception('Not signed in.');
 
-    String senderName =
+    var senderName =
         user.userMetadata?['full_name']?.toString() ??
-            user.phone ??
-            'Shelter Manager';
-    String senderRole = 'shelter_manager';
+        user.phone ??
+        'Shelter Manager';
+    var senderRole = 'shelter_manager';
 
     try {
       final profile = await _db
@@ -80,7 +95,8 @@ class ChatService {
           .maybeSingle();
 
       if (profile != null) {
-        senderName = profile['full_name']?.toString() ?? senderName;
+        final fullName = profile['full_name']?.toString().trim() ?? '';
+        if (fullName.isNotEmpty) senderName = fullName;
         senderRole = profile['role']?.toString() ?? senderRole;
       }
     } catch (_) {}

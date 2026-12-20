@@ -1,22 +1,53 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../models/chat_message.dart';
 import '../../../services/chat_service.dart';
 import 'widgets/channel_selector.dart';
 import 'widgets/message_list.dart';
 
+/// Warning text shown above the chat (RQF-424 acceptance criteria).
+const String chatPrivacyWarning =
+    'Privacy warning: Do not include victim names, phone numbers, NRIC or '
+    'medical details. Share only aggregated operational information.';
+
+/// True when [text] looks like it contains victim personal data.
+///
+/// This is a simple safety net on top of the warning banner. It checks for
+/// NRIC numbers, Malaysian phone numbers and a few sensitive phrases.
+bool containsVictimPersonalData(String text) {
+  final lower = text.toLowerCase();
+  // NRIC formats
+  if (RegExp(r'\b\d{6}-\d{2}-\d{4}\b').hasMatch(text)) return true;
+  if (RegExp(r'\b\d{12}\b').hasMatch(text)) return true;
+  // Malaysian phone numbers
+  final compact = text.replaceAll(RegExp(r'[\s\-]'), '');
+  if (RegExp(r'(\+?6?01\d{7,9})').hasMatch(compact)) return true;
+
+  const keywords = [
+    'nric',
+    'ic number',
+    'phone number',
+    'medical record',
+    'full name',
+    'victim name',
+  ];
+  return keywords.any(lower.contains);
+}
+
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key});
+  const ChatScreen({super.key, this.service});
+
+  /// Defaults to the real [ChatService]. Tests pass a fake one.
+  final ChatService? service;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
 class _ChatScreenState extends State<ChatScreen> {
-  final ChatService _service = ChatService.instance;
+  late final ChatService _service = widget.service ?? ChatService.instance;
   final TextEditingController _controller = TextEditingController();
 
   StreamSubscription<List<ChatChannel>>? _channelsSub;
@@ -35,47 +66,53 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
-    _currentUserId = Supabase.instance.client.auth.currentUser?.id;
+    _currentUserId = _service.currentUserId;
     _loadReads();
 
-    _channelsSub = _service.watchChannels().listen(
-          (channels) {
-        if (!mounted) return;
-        setState(() {
-          _channels = channels;
-          _loading = false;
-          _error = null;
+    try {
+      _channelsSub = _service.watchChannels().listen(
+        (channels) {
+          if (!mounted) return;
+          setState(() {
+            _channels = channels;
+            _loading = false;
+            _error = null;
 
-          if (_selectedChannelId == null && channels.isNotEmpty) {
-            _selectedChannelId = channels.first.id;
-            _markRead(channels.first.id);
-          } else if (_selectedChannelId != null &&
-              !channels.any((c) => c.id == _selectedChannelId)) {
-            _selectedChannelId =
-            channels.isNotEmpty ? channels.first.id : null;
-          }
-        });
-      },
-      onError: (e) {
-        if (!mounted) return;
-        setState(() {
-          _error = e.toString();
-          _loading = false;
-        });
-      },
-    );
+            if (_selectedChannelId == null && channels.isNotEmpty) {
+              _selectedChannelId = channels.first.id;
+              _markRead(channels.first.id);
+            } else if (_selectedChannelId != null &&
+                !channels.any((c) => c.id == _selectedChannelId)) {
+              _selectedChannelId = channels.isNotEmpty
+                  ? channels.first.id
+                  : null;
+            }
+          });
+        },
+        onError: (Object e) {
+          if (!mounted) return;
+          setState(() {
+            _error = e.toString();
+            _loading = false;
+          });
+        },
+      );
 
-    _messagesSub = _service.watchAllMessages().listen(
-          (messages) {
-        if (!mounted) return;
-        setState(() => _messages = messages);
-        _markSelectedIfNeeded();
-      },
-      onError: (e) {
-        if (!mounted) return;
-        setState(() => _error = e.toString());
-      },
-    );
+      _messagesSub = _service.watchAllMessages().listen(
+        (messages) {
+          if (!mounted) return;
+          setState(() => _messages = messages);
+          _markSelectedIfNeeded();
+        },
+        onError: (Object e) {
+          if (!mounted) return;
+          setState(() => _error = e.toString());
+        },
+      );
+    } catch (e) {
+      _error = e.toString();
+      _loading = false;
+    }
   }
 
   Future<void> _loadReads() async {
@@ -132,39 +169,19 @@ class _ChatScreenState extends State<ChatScreen> {
     return _messages.where((m) => m.channelId == id).toList();
   }
 
-  bool _containsPersonalData(String text) {
-    final lower = text.toLowerCase();
-    // NRIC formats
-    if (RegExp(r'\b\d{6}-\d{2}-\d{4}\b').hasMatch(text)) return true;
-    if (RegExp(r'\b\d{12}\b').hasMatch(text)) return true;
-    // Malaysian phone numbers
-    final compact = text.replaceAll(RegExp(r'[\s\-]'), '');
-    if (RegExp(r'(\+?6?01\d{7,9})').hasMatch(compact)) return true;
-
-    const keywords = [
-      'nric',
-      'ic number',
-      'phone number',
-      'medical record',
-      'full name',
-      'victim name',
-    ];
-    return keywords.any(lower.contains);
-  }
-
   Future<void> _send() async {
     final text = _controller.text.trim();
     final channelId = _selectedChannelId;
     if (text.isEmpty || channelId == null || _sending) return;
 
-    if (_containsPersonalData(text)) {
+    if (containsVictimPersonalData(text)) {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Message blocked'),
           content: const Text(
             'Do not send victim personal data such as names, phone numbers, NRIC or medical details. '
-                'Share only aggregated operational information.',
+            'Share only aggregated operational information.',
           ),
           actions: [
             TextButton(
@@ -215,7 +232,10 @@ class _ChatScreenState extends State<ChatScreen> {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text('Could not load chat: $_error', textAlign: TextAlign.center),
+          child: Text(
+            'Could not load chat: $_error',
+            textAlign: TextAlign.center,
+          ),
         ),
       );
     }
@@ -224,18 +244,21 @@ class _ChatScreenState extends State<ChatScreen> {
       children: [
         // Privacy warning text (AC)
         Container(
+          key: const Key('chat_privacy_warning'),
           width: double.infinity,
           color: Colors.orange.shade50,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             children: [
-              Icon(Icons.privacy_tip_outlined,
-                  size: 16, color: Colors.orange.shade800),
+              Icon(
+                Icons.privacy_tip_outlined,
+                size: 16,
+                color: Colors.orange.shade800,
+              ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  'Privacy warning: Do not include victim names, phone numbers, NRIC or medical details. '
-                      'Share only aggregated operational information.',
+                  chatPrivacyWarning,
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: Colors.orange.shade900,
                     fontWeight: FontWeight.w600,
@@ -271,7 +294,9 @@ class _ChatScreenState extends State<ChatScreen> {
         SafeArea(
           top: false,
           child: Container(
-            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+            // Right padding keeps the Send button clear of the floating "+"
+            // button that the shelter shell shows on every tab.
+            padding: const EdgeInsets.fromLTRB(12, 8, 84, 8),
             decoration: BoxDecoration(
               color: theme.colorScheme.surface,
               border: Border(top: BorderSide(color: Colors.grey.shade200)),
@@ -280,6 +305,7 @@ class _ChatScreenState extends State<ChatScreen> {
               children: [
                 Expanded(
                   child: TextField(
+                    key: const Key('chat_input_field'),
                     controller: _controller,
                     enabled: _selectedChannelId != null,
                     textInputAction: TextInputAction.send,
@@ -301,16 +327,19 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
                 const SizedBox(width: 6),
                 IconButton.filled(
-                  onPressed: _sending || _selectedChannelId == null ? null : _send,
+                  key: const Key('chat_send_button'),
+                  onPressed: _sending || _selectedChannelId == null
+                      ? null
+                      : _send,
                   icon: _sending
                       ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
                       : const Icon(Icons.send),
                 ),
               ],
