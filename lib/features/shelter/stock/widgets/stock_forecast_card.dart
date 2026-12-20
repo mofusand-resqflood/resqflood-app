@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../../services/stock_forecast_service.dart';
 import 'emergency_restock_sheet.dart';
 
-class StockForecastCard extends StatelessWidget {
+class StockForecastCard extends StatefulWidget {
   const StockForecastCard({
     super.key,
     this.shelterId,
@@ -17,17 +17,58 @@ class StockForecastCard extends StatelessWidget {
   final VoidCallback? onDispatched;
 
   @override
+  State<StockForecastCard> createState() => _StockForecastCardState();
+}
+
+class _StockForecastCardState extends State<StockForecastCard>
+    with AutomaticKeepAliveClientMixin {
+  late Future<List<StockForecast>> _forecast;
+
+  StockForecastService get _service =>
+      widget.service ?? StockForecastService.instance;
+
+  // The Stock tab list rebuilds on every search key. Keeping the future in the
+  // state means the forecast is asked for once, not on every rebuild.
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    _forecast = _load();
+  }
+
+  Future<List<StockForecast>> _load() {
+    final future = _service.fetchForecast(shelterId: widget.shelterId);
+    // The FutureBuilder shows the error. This only stops Flutter from also
+    // reporting it as unhandled before the next frame listens to the future.
+    future.ignore();
+    return future;
+  }
+
+  void _reload() {
+    final next = _load();
+    setState(() {
+      _forecast = next;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
     final textTheme = Theme.of(context).textTheme;
-    final svc = service ?? StockForecastService.instance;
 
     return FutureBuilder<List<StockForecast>>(
-      future: svc.fetchForecast(shelterId: shelterId),
+      future: _forecast,
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        if (snapshot.connectionState != ConnectionState.done) {
           return const Padding(
             padding: EdgeInsets.all(16),
-            child: Center(child: CircularProgressIndicator()),
+            child: Center(
+              child: CircularProgressIndicator(
+                key: Key('stock_forecast_loading'),
+              ),
+            ),
           );
         }
 
@@ -45,15 +86,22 @@ class StockForecastCard extends StatelessWidget {
                       const SizedBox(width: 8),
                       Text(
                         'AI Stock Forecast',
-                        style: textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.bold),
+                        style: textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Forecast unavailable: ${snapshot.error}',
+                    'Forecast unavailable right now. Check your connection.',
+                    key: const Key('stock_forecast_error'),
                     style: textTheme.bodySmall?.copyWith(color: Colors.grey),
+                  ),
+                  TextButton(
+                    key: const Key('stock_forecast_retry'),
+                    onPressed: _reload,
+                    child: const Text('Try again'),
                   ),
                 ],
               ),
@@ -75,6 +123,7 @@ class StockForecastCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       'No stock items predicted to run out in under 12 hours.',
+                      key: const Key('stock_forecast_empty'),
                       style: textTheme.bodySmall,
                     ),
                   ),
@@ -97,8 +146,9 @@ class StockForecastCard extends StatelessWidget {
                     const SizedBox(width: 8),
                     Text(
                       'AI Stock Forecast',
-                      style: textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.bold),
+                      style: textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     const Spacer(),
                     Container(
@@ -113,6 +163,7 @@ class StockForecastCard extends StatelessWidget {
                       ),
                       child: Text(
                         '${items.length} critical (<12h)',
+                        key: const Key('stock_forecast_count'),
                         style: TextStyle(
                           color: Colors.red.shade700,
                           fontSize: 11,
@@ -128,11 +179,16 @@ class StockForecastCard extends StatelessWidget {
                   style: textTheme.bodySmall?.copyWith(color: Colors.grey),
                 ),
                 const SizedBox(height: 12),
-                ...items.map((f) => _ForecastRow(
-                  forecast: f,
-                  service: svc,
-                  onDispatched: onDispatched,
-                )),
+                ...items.map(
+                  (f) => _ForecastRow(
+                    forecast: f,
+                    service: _service,
+                    onDispatched: () {
+                      _reload();
+                      widget.onDispatched?.call();
+                    },
+                  ),
+                ),
               ],
             ),
           ),
@@ -162,6 +218,7 @@ class _ForecastRow extends StatelessWidget {
     if (hours >= 8) urgencyColor = Colors.orange.shade800;
 
     return Container(
+      key: Key('stock_forecast_row_${forecast.stockItemId}'),
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -177,17 +234,19 @@ class _ForecastRow extends StatelessWidget {
               Expanded(
                 child: Text(
                   forecast.name,
-                  style: textTheme.titleSmall
-                      ?.copyWith(fontWeight: FontWeight.bold),
+                  style: textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
               Container(
-                padding:
-                const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: urgencyColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: urgencyColor.withValues(alpha: 0.4)),
+                  border: Border.all(
+                    color: urgencyColor.withValues(alpha: 0.4),
+                  ),
                 ),
                 child: Text(
                   '${hours.toStringAsFixed(1)}h left',
@@ -203,16 +262,16 @@ class _ForecastRow extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             'In stock: ${forecast.quantity.toStringAsFixed(0)} ${forecast.unit} · '
-                'Burn rate: ${forecast.burnRatePerHour.toStringAsFixed(2)} ${forecast.unit}/hour',
+            'Burn rate: ${forecast.burnRatePerHour.toStringAsFixed(2)} ${forecast.unit}/hour',
             style: textTheme.bodySmall,
           ),
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerRight,
             child: FilledButton.icon(
+              key: Key('stock_forecast_dispatch_${forecast.stockItemId}'),
               onPressed: () async {
-                final dispatched =
-                await EmergencyRestockSheet.show(
+                final dispatched = await EmergencyRestockSheet.show(
                   context,
                   forecast: forecast,
                   service: service,

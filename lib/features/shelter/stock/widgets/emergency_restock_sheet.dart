@@ -14,18 +14,16 @@ class EmergencyRestockSheet extends StatefulWidget {
   final StockForecastService service;
 
   static Future<bool?> show(
-      BuildContext context, {
-        required StockForecast forecast,
-        required StockForecastService service,
-      }) {
+    BuildContext context, {
+    required StockForecast forecast,
+    required StockForecastService service,
+  }) {
     return showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => EmergencyRestockSheet(
-        forecast: forecast,
-        service: service,
-      ),
+      builder: (_) =>
+          EmergencyRestockSheet(forecast: forecast, service: service),
     );
   }
 
@@ -47,7 +45,8 @@ class _EmergencyRestockSheetState extends State<EmergencyRestockSheet> {
     _qtyController = TextEditingController(text: suggested.toStringAsFixed(0));
     _supplierController = TextEditingController();
     _notesController = TextEditingController(
-      text: 'Emergency restock for ${widget.forecast.name} '
+      text:
+          'Emergency restock for ${widget.forecast.name} '
           '(${widget.forecast.hoursLeft?.toStringAsFixed(1) ?? '?'}h left).',
     );
   }
@@ -61,9 +60,13 @@ class _EmergencyRestockSheetState extends State<EmergencyRestockSheet> {
   }
 
   Future<void> _dispatch() async {
+    // Take these before any await, because the sheet is closed afterwards.
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+
     final qty = double.tryParse(_qtyController.text.trim());
     if (qty == null || qty <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         const SnackBar(
           content: Text('Enter a valid quantity.'),
           backgroundColor: Colors.red,
@@ -83,12 +86,13 @@ class _EmergencyRestockSheetState extends State<EmergencyRestockSheet> {
         notes: _notesController.text.trim(),
       );
 
-      if (!mounted) return;
-      Navigator.pop(context, true);
-      ScaffoldMessenger.of(context).showSnackBar(
+      navigator.pop(true);
+      // Assumption to confirm: nobody is contacted automatically yet.
+      messenger.showSnackBar(
         const SnackBar(
           content: Text(
-            'Emergency restock order dispatched. Command and supplier notified (placeholder).',
+            'Emergency restock order saved. Command and the supplier are not '
+            'contacted automatically yet, so please call them.',
           ),
           backgroundColor: Colors.green,
         ),
@@ -96,9 +100,9 @@ class _EmergencyRestockSheetState extends State<EmergencyRestockSheet> {
     } catch (e) {
       if (mounted) {
         setState(() => _isSubmitting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Could not dispatch order: $e'),
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Could not save the order. Please try again.'),
             backgroundColor: Colors.red,
           ),
         );
@@ -139,19 +143,21 @@ class _EmergencyRestockSheetState extends State<EmergencyRestockSheet> {
               const SizedBox(height: 12),
               Text(
                 'Dispatch Emergency Restock Order',
-                style: textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.bold),
+                style: textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: 4),
               Text(
                 '${f.name} · ${f.quantity.toStringAsFixed(0)} ${f.unit} left · '
-                    '${f.burnRatePerHour.toStringAsFixed(2)} ${f.unit}/h · '
-                    '${f.hoursLeft?.toStringAsFixed(1) ?? '?'}h left',
+                '${f.burnRatePerHour.toStringAsFixed(2)} ${f.unit}/h · '
+                '${f.hoursLeft?.toStringAsFixed(1) ?? '?'}h left',
                 style: textTheme.bodySmall?.copyWith(color: Colors.grey),
               ),
               const SizedBox(height: 16),
 
               TextField(
+                key: const Key('restock_qty_field'),
                 controller: _qtyController,
                 keyboardType: TextInputType.number,
                 decoration: InputDecoration(
@@ -162,16 +168,18 @@ class _EmergencyRestockSheetState extends State<EmergencyRestockSheet> {
               const SizedBox(height: 12),
 
               TextField(
+                key: const Key('restock_supplier_field'),
                 controller: _supplierController,
                 decoration: const InputDecoration(
                   labelText: 'Supplier contact (phone / email)',
-                  hintText: 'Assumption: stored with order; real send TBD',
+                  hintText: 'Saved with the order. Not sent automatically yet.',
                   border: OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 12),
 
               TextField(
+                key: const Key('restock_notes_field'),
                 controller: _notesController,
                 maxLines: 3,
                 decoration: const InputDecoration(
@@ -185,16 +193,17 @@ class _EmergencyRestockSheetState extends State<EmergencyRestockSheet> {
                 width: double.infinity,
                 height: 50,
                 child: FilledButton.icon(
+                  key: const Key('restock_dispatch_button'),
                   onPressed: _isSubmitting ? null : _dispatch,
                   icon: _isSubmitting
                       ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
                       : const Icon(Icons.local_shipping_outlined),
                   label: Text(
                     _isSubmitting

@@ -5,7 +5,6 @@ import { handleRequest as handler2 } from "./member_login/index.ts";
 import { handleRequest as handler3 } from "./mission_impact_report/index.ts";
 import { handleRequest as handler4 } from "./notify_responders/index.ts";
 import { handleRequest as handler7 } from "./shift_briefing/index.ts";
-import { handleRequest as handler9 } from "./stock_forecast/index.ts";
 import { handleRequest as handler10 } from "./thread_summary/index.ts";
 
 const handlers: Record<string, (request: Request) => Response> = {
@@ -14,7 +13,6 @@ const handlers: Record<string, (request: Request) => Response> = {
   mission_impact_report: handler3,
   notify_responders: handler4,
   shift_briefing: handler7,
-  stock_forecast: handler9,
   thread_summary: handler10,
 };
 

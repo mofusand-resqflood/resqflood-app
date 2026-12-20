@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:resqflood_app/models/saved_topic.dart';
-import 'package:flutter/foundation.dart';
 
 class TopicRepository {
   Future<List<SavedTopic>> getSavedTopics() async {
@@ -20,7 +19,7 @@ class TopicRepository {
         final data = jsonDecode(response);
         topics.add(SavedTopic.fromJson(data));
       } catch (e) {
-        debugPrint('Error loading $path: $e');
+        print('Error loading $path: $e');
       }
     }
 
