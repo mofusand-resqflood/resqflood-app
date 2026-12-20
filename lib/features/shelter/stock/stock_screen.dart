@@ -3,6 +3,7 @@ import '../../../models/stock_item.dart';
 import '../../../services/stock_service.dart';
 import 'widgets/inventory_filter_bar.dart';
 import 'widgets/inventory_item_tile.dart';
+import 'widgets/stock_forecast_card.dart';
 
 class StockScreen extends StatefulWidget {
   const StockScreen({super.key, this.stockService});
@@ -23,7 +24,6 @@ class _StockScreenState extends State<StockScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // 👇 We just return the Column directly now
     return Column(
       children: [
         InventoryFilterBar(
@@ -49,21 +49,46 @@ class _StockScreenState extends State<StockScreen> {
 
               // Apply Filters
               final filteredItems = allItems.where((item) {
-                final matchesSearch = item.name.toLowerCase().contains(_searchQuery.toLowerCase());
-                final matchesCategory = _selectedCategory == 'All' || item.category == _selectedCategory;
+                final matchesSearch = item.name
+                    .toLowerCase()
+                    .contains(_searchQuery.toLowerCase());
+                final matchesCategory = _selectedCategory == 'All' ||
+                    item.category == _selectedCategory;
                 final matchesLowStock = !_showLowStockOnly || item.isLowStock;
                 return matchesSearch && matchesCategory && matchesLowStock;
               }).toList();
 
-              if (filteredItems.isEmpty) {
-                return const Center(child: Text('No items found matching your filters.'));
-              }
+              final itemCount =
+              filteredItems.isEmpty ? 2 : filteredItems.length + 1;
 
               return ListView.builder(
                 padding: const EdgeInsets.all(16),
-                itemCount: filteredItems.length,
+                itemCount: itemCount,
                 itemBuilder: (context, index) {
-                  return InventoryItemTile(item: filteredItems[index]);
+                  // 👇 RQF-419: AI Stock Forecast at the top
+                  if (index == 0) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: StockForecastCard(
+                        onDispatched: () {
+                          // Stream refreshes automatically if stock_items changes.
+                          setState(() {});
+                        },
+                      ),
+                    );
+                  }
+
+                  if (filteredItems.isEmpty) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 48),
+                      child: Center(
+                        child: Text('No items found matching your filters.'),
+                      ),
+                    );
+                  }
+
+                  final item = filteredItems[index - 1];
+                  return InventoryItemTile(item: item);
                 },
               );
             },
