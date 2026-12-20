@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-
 import 'package:resqflood_app/features/shelter/checkin/shelter_checkin_sheet.dart';
 import 'package:resqflood_app/features/shelter/home/widgets/quick_launchpad.dart';
 import 'package:resqflood_app/features/shelter/occupancy/occupancy_sheet.dart';
 import 'package:resqflood_app/features/shelter/profile/org_profile_sheet.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   setUpAll(() async {
@@ -19,6 +18,10 @@ void main() {
   });
 
   Future<void> pumpLaunchpad(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(body: SingleChildScrollView(child: QuickLaunchpad())),
@@ -33,6 +36,14 @@ void main() {
   }
 
   group('RQF-413 Quick Launchpad navigation', () {
+    testWidgets('shows the three launchpad buttons', (tester) async {
+      await pumpLaunchpad(tester);
+
+      expect(find.text('Shelter Check-in'), findsOneWidget);
+      expect(find.text('Occupancy'), findsOneWidget);
+      expect(find.text('Org Profile'), findsOneWidget);
+    });
+
     testWidgets('Shelter Check-in button opens the check-in sheet', (
       tester,
     ) async {
@@ -56,6 +67,14 @@ void main() {
       await tapAndOpen(tester, 'home_quick_org_profile_button');
 
       expect(find.byType(OrgProfileSheet), findsOneWidget);
+    });
+
+    testWidgets('the older quick actions are still there', (tester) async {
+      await pumpLaunchpad(tester);
+
+      expect(find.byKey(const Key('home_quick_pledge_button')), findsOneWidget);
+      expect(find.byKey(const Key('home_quick_needs_button')), findsOneWidget);
+      expect(find.byKey(const Key('home_quick_stock_button')), findsOneWidget);
     });
   });
 }

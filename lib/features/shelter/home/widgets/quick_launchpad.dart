@@ -1,3 +1,4 @@
+// ResQFlood | Shelter Manager | Home: Quick launchpad
 import 'package:flutter/material.dart';
 
 import '../../../../models/aid_pledge.dart';
@@ -27,38 +28,20 @@ class QuickLaunchpad extends StatelessWidget {
     );
   }
 
-  Future<void> _openCheckIn(BuildContext context) async {
+  /// Opens one of the three launchpad sheets (RQF-413).
+  Future<void> _openSheet(
+    BuildContext context,
+    Widget sheet, {
+    double heightFactor = 0.9,
+  }) async {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (context) => SizedBox(
-        height: MediaQuery.of(context).size.height * 0.95,
-        child: const ShelterCheckinSheet(),
-      ),
-    );
-  }
-
-  Future<void> _openOccupancy(BuildContext context) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (context) => SizedBox(
-        height: MediaQuery.of(context).size.height * 0.85,
-        child: const OccupancySheet(),
-      ),
-    );
-  }
-
-  Future<void> _openOrgProfile(BuildContext context) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (context) => SizedBox(
-        height: MediaQuery.of(context).size.height * 0.85,
-        child: const OrgProfileSheet(),
+      showDragHandle: true,
+      builder: (sheetContext) => SizedBox(
+        height: MediaQuery.of(sheetContext).size.height * heightFactor,
+        child: sheet,
       ),
     );
   }
@@ -82,23 +65,16 @@ class QuickLaunchpad extends StatelessWidget {
             children: [
               Expanded(
                 child: _QuickActionTile(
-                  key: const Key('home_quick_pledge_button'),
-                  icon: Icons.volunteer_activism,
-                  label: 'New Pledge',
-                  containerColor: colors.primaryContainer,
-                  foregroundColor: colors.onPrimaryContainer,
-                  onTap: () => _openQuickPledge(context),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _QuickActionTile(
                   key: const Key('home_quick_checkin_button'),
                   icon: Icons.qr_code_scanner,
                   label: 'Shelter Check-in',
                   containerColor: colors.secondaryContainer,
                   foregroundColor: colors.onSecondaryContainer,
-                  onTap: () => _openCheckIn(context),
+                  onTap: () => _openSheet(
+                    context,
+                    const ShelterCheckinSheet(),
+                    heightFactor: 0.95,
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
@@ -109,7 +85,18 @@ class QuickLaunchpad extends StatelessWidget {
                   label: 'Occupancy',
                   containerColor: colors.tertiaryContainer,
                   foregroundColor: colors.onTertiaryContainer,
-                  onTap: () => _openOccupancy(context),
+                  onTap: () => _openSheet(context, const OccupancySheet()),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _QuickActionTile(
+                  key: const Key('home_quick_org_profile_button'),
+                  icon: Icons.business_outlined,
+                  label: 'Org Profile',
+                  containerColor: colors.primaryContainer,
+                  foregroundColor: colors.onPrimaryContainer,
+                  onTap: () => _openSheet(context, const OrgProfileSheet()),
                 ),
               ),
             ],
@@ -119,12 +106,12 @@ class QuickLaunchpad extends StatelessWidget {
             children: [
               Expanded(
                 child: _QuickActionTile(
-                  key: const Key('home_quick_org_profile_button'),
-                  icon: Icons.business_outlined,
-                  label: 'Org Profile',
+                  key: const Key('home_quick_pledge_button'),
+                  icon: Icons.volunteer_activism,
+                  label: 'New Pledge',
                   containerColor: colors.primaryContainer,
                   foregroundColor: colors.onPrimaryContainer,
-                  onTap: () => _openOrgProfile(context),
+                  onTap: () => _openQuickPledge(context),
                 ),
               ),
               const SizedBox(width: 10),
@@ -182,12 +169,12 @@ class _QuickActionTile extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, color: foregroundColor, size: 20),
-              const SizedBox(height: 3),
+              Icon(icon, color: foregroundColor),
+              const SizedBox(height: 6),
               Text(
                 label,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
