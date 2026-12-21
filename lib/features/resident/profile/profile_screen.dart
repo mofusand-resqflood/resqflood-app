@@ -7,6 +7,7 @@ import '../../../models/household_profile.dart';
 import '../../../services/profile_service.dart';
 import '../../../services/session_service.dart';
 import '../../../services/settings_service.dart';
+import 'emergency_helplines_screen.dart';
 
 /// Resident profile (RQF-333): basic information, language, household
 /// summary, Save Profile button, PPS Registration QR shortcut and sign out.
@@ -462,6 +463,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context)
                     .pushNamed(AppRoutes.emergencyContacts),
+              ),
+            ),
+            // RQF-338: offline flood emergency helplines
+            Card(
+              child: ListTile(
+                key: const Key('profile_flood_helplines_shortcut'),
+                leading: const Icon(
+                  Icons.emergency_share_outlined,
+                  size: 36,
+                  color: Colors.red,
+                ),
+                title: Text(t.emergencyHelplinesTitle),
+                subtitle: Text(t.emergencyHelplinesSubtitle),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const EmergencyHelplinesScreen(),
+                    ),
+                  );
+                },
               ),
             ),
             const Divider(height: 32),
