@@ -51,7 +51,9 @@ function bytesToHex(bytes: Uint8Array): string {
     .join("");
 }
 
-function hexToBytes(hex: string): Uint8Array {
+// No return type on purpose: newer TypeScript versions accept the plain
+// Uint8Array<ArrayBuffer> it infers for crypto.subtle, but not the wider one.
+function hexToBytes(hex: string) {
   const bytes = new Uint8Array(hex.length / 2);
 
   for (let i = 0; i < bytes.length; i++) {
@@ -128,7 +130,11 @@ function isCurrentlyLocked(member: MemberRecord): boolean {
   return Number.isFinite(lockExpiry) && lockExpiry > Date.now();
 }
 
-export async function handleMemberLogin(req: Request): Promise<Response> {
+// Tests pass their own client factory. The deployed function uses the default.
+export async function handleMemberLogin(
+  req: Request,
+  makeClient: typeof createClient = createClient,
+): Promise<Response> {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
@@ -170,7 +176,7 @@ export async function handleMemberLogin(req: Request): Promise<Response> {
     }, 400);
   }
 
-  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+  const adminClient = makeClient(supabaseUrl, serviceRoleKey, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
@@ -317,5 +323,7 @@ export async function handleMemberLogin(req: Request): Promise<Response> {
 }
 
 if (import.meta.main) {
-  serve(handleMemberLogin);
+  // Only the request is passed on, so the server's second argument can never
+  // be mistaken for the client factory.
+  serve((req: Request) => handleMemberLogin(req));
 }

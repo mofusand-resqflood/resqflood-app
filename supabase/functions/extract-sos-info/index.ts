@@ -22,10 +22,67 @@ interface ExtractedSosInfo {
 
 const MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 
-serve(async (req: Request) => {
+function jsonError(body: unknown, status: number): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+// RQF-311: only a signed-in resident may use this function, so the public
+// project key alone cannot use up the Gemini quota. The app sends the
+// resident's session automatically, and falls back to the manual form if this
+// answers 401.
+export async function requireSignedInUser(
+  req: Request,
+  fetchFn: typeof fetch = fetch,
+): Promise<Response | null> {
+  const match = /^Bearer\s+(\S+)$/i.exec(req.headers.get("Authorization") ?? "");
+  if (!match) return jsonError({ error: "Sign in required." }, 401);
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  let publicKey = Deno.env.get("SUPABASE_ANON_KEY");
+  if (!publicKey) {
+    try {
+      const keys = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}");
+      publicKey = keys.default;
+    } catch {
+      // Fail closed below.
+    }
+  }
+  if (!supabaseUrl || typeof publicKey !== "string" || !publicKey) {
+    return jsonError({ error: "Authentication unavailable." }, 503);
+  }
+
+  try {
+    const res = await fetchFn(`${supabaseUrl}/auth/v1/user`, {
+      headers: { apikey: publicKey, Authorization: `Bearer ${match[1]}` },
+    });
+    if (!res.ok) {
+      return res.status === 401 || res.status === 403
+        ? jsonError({ error: "Sign in required." }, 401)
+        : jsonError({ error: "Authentication unavailable." }, 503);
+    }
+    const user = await res.json();
+    if (!user || typeof user.id !== "string" || !user.id || user.is_anonymous) {
+      return jsonError({ error: "Sign in required." }, 401);
+    }
+    return null;
+  } catch {
+    return jsonError({ error: "Authentication unavailable." }, 503);
+  }
+}
+
+export async function handleRequest(
+  req: Request,
+  fetchFn: typeof fetch = fetch,
+): Promise<Response> {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
+
+  const authError = await requireSignedInUser(req, fetchFn);
+  if (authError) return authError;
 
   try {
     const { message } = await req.json();
@@ -78,7 +135,7 @@ Resident message:
     let lastErrorText = "";
 
     for (const model of MODELS) {
-      response = await fetch(
+      response = await fetchFn(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiApiKey}`,
         {
           method: "POST",
@@ -158,4 +215,11 @@ Resident message:
       },
     );
   }
-});
+}
+
+// Start the server when run directly, and also on the Supabase platform
+// (SUPABASE_URL is always set there). Unit tests import this file without
+// either, so they do not start a server.
+if (import.meta.main || Deno.env.get("SUPABASE_URL")) {
+  serve((req: Request) => handleRequest(req));
+}

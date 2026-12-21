@@ -156,11 +156,14 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
     if (selectedShelter != null) {
       if (!context.mounted) return;
 
-      // AC: Use the chosen PPS for Transporting to PPS
+      // RQF-377: keep the chosen PPS. The mission buttons add it to the case
+      // history when the responder taps "Transporting to PPS".
+      ChosenPps.choose(selectedShelter);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Routing to ${selectedShelter.name} (${selectedShelter.freePlaces} spaces)',
+            'Destination PPS: ${selectedShelter.name} (${selectedShelter.freePlaces} spaces). '
+            'It is saved when you tap Transporting to PPS.',
           ),
           backgroundColor: Colors.blue.shade800,
         ),

@@ -50,6 +50,21 @@ class TeamLocationService {
 
   static final TeamLocationService instance = TeamLocationService._();
 
+  /// RQF-367: the latest position of every team that is broadcasting, for the
+  /// Home operational map. The database only returns the teams this
+  /// responder is allowed to see.
+  Future<List<TeamLocationSnapshot>> loadBroadcastingTeams() async {
+    final rows = await Supabase.instance.client
+        .from('team_locations')
+        .select()
+        .eq('is_broadcasting', true);
+
+    return rows
+        .map(TeamLocationSnapshot.fromRow)
+        .whereType<TeamLocationSnapshot>()
+        .toList();
+  }
+
   Stream<TeamLocationSnapshot?> watchResponderLocation(String requestId) {
     return Supabase.instance.client
         .from('team_locations')

@@ -7,3 +7,7 @@ verify_jwt = false
 
 [functions.ask_procedures]
 verify_jwt = false
+
+# RQF-311: the function checks for a signed-in resident itself (like ask_procedures).
+[functions.extract-sos-info]
+verify_jwt = false

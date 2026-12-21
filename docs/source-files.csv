@@ -187,7 +187,7 @@ First Responder,test/responder/pin_lockout_test.dart,test/responder/pin_lockout_
 First Responder,test/responder/mission_status_order_test.dart,test/responder/mission_status_order_test.dart,Test,Testing,Status order tests
 First Responder,test/responder/hotspot_cluster_test.dart,test/responder/hotspot_cluster_test.dart,Test,Testing,Hotspot clustering tests
 First Responder,test/responder/dispatch_score_test.dart,test/responder/dispatch_score_test.dart,Test,Testing,Dispatch scoring tests
-First Responder,test/responder/priority_sort_test.dart,test/responder/priority_sort_test.dart,Test,Testing,Queue sort tests
+First Responder,test/responder/priority_sort_test.dart,test/features/responder/requests/priority_queue_test.dart,Test,Testing,Queue sort tests
 Shelter Manager,lib/main.dart,lib/main.dart,Core,Core,App start and Supabase init
 Shelter Manager,lib/core/auth_gate.dart,lib/core/auth_gate.dart,Core,Core,Routes managers to ShelterShell
 Shelter Manager,lib/core/app_routes.dart,lib/core/app_routes.dart,Core,Core,Shelter manager routes
@@ -281,7 +281,7 @@ Shelter Manager,supabase/functions/pledge_overlap_check/index.ts,supabase/functi
 Shelter Manager,supabase/functions/intake_forecast/index.ts,supabase/functions/intake_forecast/index.ts,Backend,Occupancy,Intake forecast
 Shelter Manager,supabase/functions/mission_impact_report/index.ts,supabase/functions/mission_impact_report/index.ts,Backend,Profile,Impact report
 Shelter Manager,test/shelter/occupancy_status_test.dart,test/shelter/occupancy_status_test.dart,Test,Testing,85% and 100% status tests
-Shelter Manager,test/shelter/stock_low_flag_test.dart,test/shelter/stock_low_flag_test.dart,Test,Testing,Low stock flag tests
+Shelter Manager,test/shelter/stock_low_flag_test.dart,test/features/shelter/stock_inventory_test.dart,Test,Testing,Low stock flag tests
 Shelter Manager,test/shelter/burn_rate_forecast_test.dart,test/shelter/burn_rate_forecast_test.dart,Test,Testing,Burn rate tests
 Shelter Manager,test/shelter/overlap_check_test.dart,test/shelter/overlap_check_test.dart,Test,Testing,Overlap rule tests
 Shelter Manager,test/shelter/household_id_test.dart,test/shelter/household_id_test.dart,Test,Testing,Household ID tests
