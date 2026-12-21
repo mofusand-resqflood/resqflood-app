@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/app_routes.dart';
 import 'widgets/open_shelters_list.dart';
 import 'widgets/blocked_roads_list.dart';
+import 'widgets/safest_route_card.dart';
 
 class NearbyScreen extends StatelessWidget {
   const NearbyScreen({super.key});
@@ -15,26 +16,8 @@ class NearbyScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: double.infinity,
-              height: 150,
-              decoration: BoxDecoration(
-                color: Colors.blue.shade50,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.blue.shade200),
-              ),
-              child: const Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.map, size: 40, color: Colors.blue),
-                    SizedBox(height: 8),
-                    Text('Evacuation Route Map', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue)),
-                    Text('(Map integration coming in a future update)', style: TextStyle(fontSize: 12, color: Colors.blue)),
-                  ],
-                ),
-              ),
-            ),
+            // 1. SAFEST ROUTE MAP
+            const SafestRouteCard(),
 
             const SizedBox(height: 24),
 
