@@ -453,6 +453,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 onTap: _openPpsQr,
               ),
             ),
+            // RQF-332: download the resident's area for offline use.
+            Card(
+              child: ListTile(
+                key: const Key('profileDownloadMyAreaTile'),
+                leading: const Icon(Icons.download_for_offline, size: 36),
+                title: const Text('Download my area'),
+                subtitle: const Text(
+                  'Save map, shelters and safety tips for offline use',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () =>
+                    Navigator.of(context).pushNamed(AppRoutes.downloadMyArea),
+              ),
+            ),
             // RQF-334: link to the emergency contacts screen.
             Card(
               child: ListTile(
