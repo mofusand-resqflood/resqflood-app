@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "helplines": [
+    {
+      "id": "nadma",
+      "category": "coordination",
+      "agency_en": "NADMA (National Disaster Management Agency)",
+      "agency_bm": "NADMA (Agensi Pengurusan Bencana Negara)",
+      "service_en": "Flood disaster coordination & evacuation info",
+      "service_bm": "Penyelarasan bencana banjir & maklumat pemindahan",
+      "phone": "03-8064 2400",
+      "dial_number": "+60380642400",
+      "alternate": "999",
+      "notes_en": "National disaster command & coordination hotline.",
+      "notes_bm": "Talian pusat arahan & penyelarasan bencana negara."
+    },
+    {
+      "id": "bomba",
+      "category": "rescue",
+      "agency_en": "Fire and Rescue Department (Bomba)",
+      "agency_bm": "Jabatan Bomba dan Penyelamat Malaysia (Bomba)",
+      "service_en": "Flood rescue, trapped victims, water hazards",
+      "service_bm": "Penyelamatan banjir, mangsa terperangkap, bahaya air",
+      "phone": "999",
+      "dial_number": "999",
+      "alternate": "994",
+      "notes_en": "Emergency: 999. Fire/Rescue general: 03-8888 1000.",
+      "notes_bm": "Kecemasan: 999. Am Bomba/Penyelamat: 03-8888 1000."
+    },
+    {
+      "id": "apm",
+      "category": "civil_defence",
+      "agency_en": "Civil Defence Force (APM)",
+      "agency_bm": "Angkatan Pertahanan Awam Malaysia (APM)",
+      "service_en": "Evacuation assistance & civil defence support",
+      "service_bm": "Bantuan pemindahan & sokongan pertahanan awam",
+      "phone": "03-8064 2400",
+      "dial_number": "+60380642400",
+      "alternate": "999",
+      "notes_en": "District civil defence control & evacuation support.",
+      "notes_bm": "Kawalan pertahanan awam daerah & bantuan pemindahan."
+    },
+    {
+      "id": "medical",
+      "category": "medical",
+      "agency_en": "Local Medical & Ambulance (MERS 999)",
+      "agency_bm": "Perubatan Tempatan & Ambulans (MERS 999)",
+      "service_en": "Medical emergencies, ambulance, hospital referral",
+      "service_bm": "Kecemasan perubatan, ambulans, rujukan hospital",
+      "phone": "999",
+      "dial_number": "999",
+      "alternate": "03-8881 0200",
+      "notes_en": "For urgent medical emergencies or ambulance dispatch.",
+      "notes_bm": "Untuk kecemasan perubatan mendesak atau penghantaran ambulans."
+    },
+    {
+      "id": "district_control",
+      "category": "district",
+      "agency_en": "District Flood Control / Local Authority",
+      "agency_bm": "Kawalan Banjir Daerah / Pihak Berkuasa Tempatan",
+      "service_en": "Local evacuation centres (PPS), road closures, district updates",
+      "service_bm": "Pusat pemindahan (PPS), jalan ditutup, maklumat daerah",
+      "phone": "03-5510 1000",
+      "dial_number": "+60355101000",
+      "alternate": "03-5521 1000",
+      "notes_en": "Example: Shah Alam / Petaling district control line. Check local council number for your area.",
+      "notes_bm": "Contoh: talian kawalan daerah Shah Alam / Petaling. Semak nombor majlis tempatan anda."
+    }
+  ]
+}
