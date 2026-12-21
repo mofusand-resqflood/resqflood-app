@@ -14,6 +14,7 @@ import '../features/resident/tracking/shelter_qr_pass_screen.dart';
 import '../features/resident/dashboard/dashboard_screen.dart';
 import '../features/resident/offline/sms_update_screen.dart';
 import '../features/resident/profile/emergency_contacts_screen.dart';
+import '../features/resident/profile/accessibility_settings_screen.dart';
 import '../features/resident/resident_shell.dart';
 import '../features/resident/profile/profile_screen.dart';
 import '../features/resident/profile/household_edit_screen.dart';
@@ -98,8 +99,7 @@ class AppRoutes {
   static const String shelterChat = '/shelter/chat';
   static const String shelterPledges = '/shelter/pledges';
 
-  static final Map<String, WidgetBuilder> _screens =
-      <String, WidgetBuilder>{
+  static final Map<String, WidgetBuilder> _screens = <String, WidgetBuilder>{
     welcome: (_) => const WelcomeScreen(),
     signUp: (_) => const SignUpScreen(),
     signIn: (_) => const SignInScreen(),
@@ -127,13 +127,14 @@ class AppRoutes {
     profile: (_) => const ProfileScreen(),
     householdEdit: (_) => const HouseholdEditScreen(),
     emergencyContacts: (_) => const EmergencyContactsScreen(),
-    accessibilitySettings: _placeholder('Accessibility settings'),
+    accessibilitySettings: (_) => const AccessibilitySettingsScreen(),
 
     responderLogin: (_) => const TacticalLoginScreen(),
     responderUnlock: (_) => const BiometricUnlockScreen(),
     responder: (_) => const ResponderShell(),
     responderCommandCenter: (_) => const CommandCenterScreen(),
-    responderRequests: (_) => const RequestsScreen(), responderCaseDetails: _placeholder('Responder Case Details'),
+    responderRequests: (_) => const RequestsScreen(),
+    responderCaseDetails: _placeholder('Responder Case Details'),
     responderTacticalMap: (_) => const TacticalMapScreen(),
     responderRoadReport: (_) => const RoadReportScreen(),
     responderTeams: (_) => const TeamsScreen(),
@@ -150,37 +151,36 @@ class AppRoutes {
     shelterPledges: (_) => const MyPledgesScreen(),
   };
 
-  static Map<String, WidgetBuilder> get routes =>
-      _screens.map((name, builder) {
-        const publicRoutes = {
-          welcome,
-          signUp,
-          signIn,
-          otp,
-          roleSelection,
-          responderLogin,
-          responderUnlock,
-          shelterLogin,
-        };
+  static Map<String, WidgetBuilder> get routes => _screens.map((name, builder) {
+    const publicRoutes = {
+      welcome,
+      signUp,
+      signIn,
+      otp,
+      roleSelection,
+      responderLogin,
+      responderUnlock,
+      shelterLogin,
+    };
 
-        if (publicRoutes.contains(name)) {
-          return MapEntry(name, builder);
-        }
+    if (publicRoutes.contains(name)) {
+      return MapEntry(name, builder);
+    }
 
-        final role = name.startsWith('/responder')
-            ? 'first_responder'
-            : name.startsWith('/shelter')
-                ? 'shelter_manager'
-                : 'resident';
+    final role = name.startsWith('/responder')
+        ? 'first_responder'
+        : name.startsWith('/shelter')
+        ? 'shelter_manager'
+        : 'resident';
 
-        return MapEntry(
-          name,
-          (_) => AuthGate(
-            requiredRole: role,
-            child: Builder(builder: builder),
-          ),
-        );
-      });
+    return MapEntry(
+      name,
+      (_) => AuthGate(
+        requiredRole: role,
+        child: Builder(builder: builder),
+      ),
+    );
+  });
 
   static WidgetBuilder _placeholder(String title) =>
       (_) => _RoutePlaceholderScreen(title: title);

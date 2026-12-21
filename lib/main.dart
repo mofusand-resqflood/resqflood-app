@@ -1,4 +1,3 @@
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -66,10 +65,7 @@ Future<void> main() async {
     debugPrint('STARTUP 4: Supabase initialised.');
 
     debugPrint('STARTUP 5: Configuring session service...');
-    SessionService.instance.configure(
-      Supabase.instance.client,
-      storage,
-    );
+    SessionService.instance.configure(Supabase.instance.client, storage);
     debugPrint('STARTUP 5: Session service configured.');
 
     debugPrint('STARTUP 6: Starting sync service...');
@@ -135,44 +131,57 @@ class ResQFloodApp extends StatelessWidget {
         home: const AuthGate(),
         routes: AppRoutes.routes,
         builder: (context, child) {
-          final service = SessionService.instance;
-          if (!service.blocking) return child!;
+          return ValueListenableBuilder<bool>(
+            valueListenable: SettingsService.instance.largeTextEnabled,
+            builder: (context, largeText, _) {
+              final service = SessionService.instance;
 
-          return Scaffold(
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: service.error == null
-                    ? const Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          CircularProgressIndicator(),
-                          SizedBox(height: 16),
-                          Text(
-                            'Signing out and clearing local account data…',
-                          ),
-                        ],
-                      )
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            service.error!,
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 16),
-                          FilledButton(
-                            onPressed: () async {
-                              try {
-                                await service.signOut();
-                              } catch (_) {}
-                            },
-                            child: const Text('Retry cleanup'),
-                          ),
-                        ],
+              final Widget content = !service.blocking
+                  ? child!
+                  : Scaffold(
+                      body: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: service.error == null
+                              ? const Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    CircularProgressIndicator(),
+                                    SizedBox(height: 16),
+                                    Text(
+                                      'Signing out and clearing local account data...',
+                                    ),
+                                  ],
+                                )
+                              : Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      service.error!,
+                                      textAlign: TextAlign.center,
+                                    ),
+                                    const SizedBox(height: 16),
+                                    FilledButton(
+                                      onPressed: () async {
+                                        try {
+                                          await service.signOut();
+                                        } catch (_) {}
+                                      },
+                                      child: const Text('Retry cleanup'),
+                                    ),
+                                  ],
+                                ),
+                        ),
                       ),
-              ),
-            ),
+                    );
+
+              return MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(largeText ? 1.3 : 1.0),
+                ),
+                child: content,
+              );
+            },
           );
         },
       ),
