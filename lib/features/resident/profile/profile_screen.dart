@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/app_routes.dart';
@@ -460,9 +460,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 title: const Text('Emergency contacts'),
                 subtitle: const Text('Add, edit or delete people to contact'),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () =>
-                    Navigator.of(context)
-                        .pushNamed(AppRoutes.emergencyContacts),
+                onTap: () => Navigator.of(context)
+                    .pushNamed(AppRoutes.emergencyContacts),
               ),
             ),
             Card(
@@ -474,9 +473,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   'Text size, voice help and location sharing',
                 ),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () =>
-                    Navigator.of(context)
-                        .pushNamed(AppRoutes.accessibilitySettings),
+                onTap: () => Navigator.of(context)
+                    .pushNamed(AppRoutes.accessibilitySettings),
               ),
             ),
             const Divider(height: 32),

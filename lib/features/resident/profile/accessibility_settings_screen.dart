@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 import '../../../services/settings_service.dart';
 import '../../../services/tts_service.dart';
 
+/// Accessibility & privacy settings (RQF-335).
+///
+/// Three switches: Large Text, Voice Help and Location Sharing. Each one is
+/// saved on the phone straight away and restored the next time the app opens.
 class AccessibilitySettingsScreen extends StatelessWidget {
   const AccessibilitySettingsScreen({super.key});
 
@@ -80,7 +84,7 @@ class AccessibilitySettingsScreen extends StatelessWidget {
                   onPressed: () => _save(
                     context,
                     () => TtsService.instance.speak(
-                      settings.languageCode == 'ms'
+                      settings.languageCode == SettingsService.malay
                           ? 'Selamat datang ke ResQFlood. Bantuan suara telah diaktifkan.'
                           : 'Welcome to ResQFlood. Voice help is enabled.',
                     ),
