@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
@@ -15,6 +13,7 @@ class DepthPhotoCapture extends StatefulWidget {
     this.initialFile,
     this.initialDepth,
     this.enabled = true,
+    this.estimator,
   });
 
   final void Function(Uint8List? compressedJpeg, FloodDepthLevel? depth)
@@ -23,6 +22,9 @@ class DepthPhotoCapture extends StatefulWidget {
   final XFile? initialFile;
   final FloodDepthLevel? initialDepth;
   final bool enabled;
+
+  /// Defaults to [DepthEstimator.instance]. Tests pass a fake one.
+  final DepthEstimator? estimator;
 
   @override
   State<DepthPhotoCapture> createState() => _DepthPhotoCaptureState();
@@ -34,6 +36,7 @@ class _DepthPhotoCaptureState extends State<DepthPhotoCapture> {
   Uint8List? _compressedPhoto;
   int? _originalByteSize;
   FloodDepthLevel? _selectedDepth;
+  DepthEstimationResult? _aiResult;
   bool _isProcessing = false;
   bool _aiUnavailableNotice = false;
   String? _errorMessage;
@@ -109,7 +112,8 @@ class _DepthPhotoCaptureState extends State<DepthPhotoCapture> {
       throw StateError('Photo must be under 5 MB after compression.');
     }
 
-    final aiResult = await DepthEstimator.instance.estimateDepth(compressed);
+    final aiResult = await (widget.estimator ?? DepthEstimator.instance)
+        .estimateDepth(compressed);
 
     if (!mounted) return;
 
@@ -117,9 +121,11 @@ class _DepthPhotoCaptureState extends State<DepthPhotoCapture> {
       _compressedPhoto = compressed;
       _originalByteSize = rawBytes.length;
       if (aiResult != null) {
+        _aiResult = aiResult;
         _selectedDepth = aiResult.level;
         _aiUnavailableNotice = false;
       } else {
+        _aiResult = null;
         _aiUnavailableNotice = true;
       }
     });
@@ -171,6 +177,7 @@ class _DepthPhotoCaptureState extends State<DepthPhotoCapture> {
     setState(() {
       _compressedPhoto = null;
       _originalByteSize = null;
+      _aiResult = null;
       _aiUnavailableNotice = false;
       _errorMessage = null;
     });
@@ -181,6 +188,7 @@ class _DepthPhotoCaptureState extends State<DepthPhotoCapture> {
     if (!widget.enabled) return;
     setState(() {
       _selectedDepth = level;
+      _aiResult = null; // User manually corrected/overrode the AI estimate.
     });
     widget.onChanged(_compressedPhoto, _selectedDepth);
   }
@@ -329,11 +337,43 @@ class _DepthPhotoCaptureState extends State<DepthPhotoCapture> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'AI depth detection is unavailable offline/on this build. '
-                            'Please select the water depth manually below.',
+                        'AI depth estimate is not available right now (offline or '
+                            'unclear photo). Please select the water depth manually below.',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: Colors.blue.shade900,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
+            if (_aiResult != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.green.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.green.shade200),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.auto_awesome,
+                      size: 18,
+                      color: Colors.green.shade800,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'AI estimated: ${_aiResult!.rangeText} (${_aiResult!.level.label}). '
+                            'This is only an estimate. Tap another option below to correct it.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: Colors.green.shade900,
                         ),
                       ),
                     ),
@@ -365,7 +405,7 @@ class _DepthPhotoCaptureState extends State<DepthPhotoCapture> {
             if (_selectedDepth != null) ...[
               const SizedBox(height: 6),
               Text(
-                'Selected: ${_selectedDepth!.label} — ${_selectedDepth!.description}',
+                'Selected: ${_selectedDepth!.label} (${_selectedDepth!.rangeLabel}) — ${_selectedDepth!.description}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontWeight: FontWeight.w500,
                 ),

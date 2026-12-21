@@ -70,5 +70,7 @@
         "type": "int"
       }
     }
-  }
+  },
+  "emergencyHelplinesTitle": "Flood Emergency Helplines",
+  "emergencyHelplinesSubtitle": "NADMA, Bomba, APM, medical & district control (offline)"
 }

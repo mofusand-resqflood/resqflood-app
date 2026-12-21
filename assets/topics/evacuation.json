@@ -3,5 +3,72 @@
   "title_en": "Evacuation Guide",
   "title_bm": "Panduan Pemindahan",
   "content_en": "1. Listen to official announcements and alerts.\n2. Prepare a 'Go-Bag' with essentials (ID, meds, money, water).\n3. Turn off electricity and gas before leaving.\n4. Do not walk or drive through floodwater.\n5. Follow designated evacuation routes to the nearest shelter.",
-  "content_bm": "1. Dengar pengumuman dan amaran rasmi.\n2. Sediakan 'Beg Sedia' dengan keperluan asas (ID, ubat, wang, air).\n3. Tutup elektrik dan gas sebelum bertolak.\n4. Jangan berjalan atau memandu melalui air banjir.\n5. Ikut laluan pemindahan yang ditetapkan ke pusat pemindahan terdekat."
+  "content_bm": "1. Dengar pengumuman dan amaran rasmi.\n2. Sediakan 'Beg Sedia' dengan keperluan asas (ID, ubat, wang, air).\n3. Tutup elektrik dan gas sebelum bertolak.\n4. Jangan berjalan atau memandu melalui air banjir.\n5. Ikut laluan pemindahan yang ditetapkan ke pusat pemindahan terdekat.",
+  "helplines": [
+    {
+      "id": "nadma",
+      "category": "coordination",
+      "agency_en": "NADMA (National Disaster Management Agency)",
+      "agency_bm": "NADMA (Agensi Pengurusan Bencana Negara)",
+      "service_en": "Flood disaster reports and coordination (command centre, 24 hours)",
+      "service_bm": "Laporan bencana banjir dan penyelarasan (pusat gerakan, 24 jam)",
+      "phone": "03-8064 2400",
+      "dial_number": "+60380642400",
+      "alternate": "",
+      "notes_en": "For disasters that are not life-threatening. If someone is in danger, call 999.",
+      "notes_bm": "Untuk bencana yang tidak mengancam nyawa. Jika ada nyawa dalam bahaya, hubungi 999."
+    },
+    {
+      "id": "bomba",
+      "category": "rescue",
+      "agency_en": "Fire and Rescue Department (Bomba)",
+      "agency_bm": "Jabatan Bomba dan Penyelamat Malaysia (Bomba)",
+      "service_en": "Flood rescue, trapped people, water hazards",
+      "service_bm": "Penyelamatan banjir, mangsa terperangkap, bahaya air",
+      "phone": "999",
+      "dial_number": "999",
+      "alternate": "112",
+      "notes_en": "Bomba is reached through 999. 112 also works from any mobile phone, even without a SIM card.",
+      "notes_bm": "Bomba dihubungi melalui 999. 112 juga boleh digunakan dari mana-mana telefon bimbit, walaupun tanpa kad SIM."
+    },
+    {
+      "id": "apm",
+      "category": "civil_defence",
+      "agency_en": "Civil Defence Force (APM)",
+      "agency_bm": "Angkatan Pertahanan Awam Malaysia (APM)",
+      "service_en": "Evacuation help and civil defence support",
+      "service_bm": "Bantuan pemindahan dan sokongan pertahanan awam",
+      "phone": "999",
+      "dial_number": "999",
+      "alternate": "03-8920 6080",
+      "notes_en": "For emergencies call 999. The APM office line (03-8920 6080) is for general enquiries, not emergencies.",
+      "notes_bm": "Untuk kecemasan hubungi 999. Talian pejabat APM (03-8920 6080) adalah untuk pertanyaan am, bukan kecemasan."
+    },
+    {
+      "id": "medical",
+      "category": "medical",
+      "agency_en": "Medical emergency and ambulance (MERS 999)",
+      "agency_bm": "Kecemasan perubatan dan ambulans (MERS 999)",
+      "service_en": "Medical emergencies and ambulance",
+      "service_bm": "Kecemasan perubatan dan ambulans",
+      "phone": "999",
+      "dial_number": "999",
+      "alternate": "112",
+      "notes_en": "Call 999 for an ambulance anywhere in Malaysia.",
+      "notes_bm": "Hubungi 999 untuk ambulans di seluruh Malaysia."
+    },
+    {
+      "id": "district_control",
+      "category": "district",
+      "agency_en": "District flood control / local council",
+      "agency_bm": "Kawalan banjir daerah / pihak berkuasa tempatan",
+      "service_en": "Relief centres (PPS), road closures and updates for your district",
+      "service_bm": "Pusat pemindahan (PPS), jalan ditutup dan maklumat untuk daerah anda",
+      "phone": "",
+      "dial_number": "",
+      "alternate": "",
+      "notes_en": "The number is different in each district. Ask the staff at your relief centre (PPS), or check your local council or district office.",
+      "notes_bm": "Nombor ini berbeza bagi setiap daerah. Tanya petugas di pusat pemindahan (PPS) anda, atau semak majlis tempatan atau pejabat daerah anda."
+    }
+  ]
 }
