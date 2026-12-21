@@ -136,6 +136,65 @@ void main() {
     });
   });
 
+  group('RQF-313 DepthEstimator talks to the Edge Function', () {
+    final photo = Uint8List.fromList([1, 2, 3, 4]);
+
+    test('sends the photo and turns the answer into an estimate', () async {
+      Map<String, dynamic>? sent;
+      final estimator = DepthEstimator.forTesting(
+        remoteCall: (body) async {
+          sent = body;
+          return {'available': true, 'level': 'knee', 'confidence': 0.82};
+        },
+      );
+
+      final result = await estimator.estimateDepth(photo);
+
+      expect(sent!['image_base64'], base64Encode(photo));
+      expect(sent!['mime_type'], 'image/jpeg');
+      expect(result, isNotNull);
+      expect(result!.level, FloodDepthLevel.knee);
+      expect(result.isAiEstimated, isTrue);
+      expect(result.confidence, 0.82);
+      expect(result.rangeText, '0.3 to 0.5 m');
+    });
+
+    test('gives null when the function has no estimate', () async {
+      final estimator = DepthEstimator.forTesting(
+        remoteCall: (_) async => {'available': false},
+      );
+      expect(await estimator.estimateDepth(photo), isNull);
+    });
+
+    test('gives null for an unknown level or an empty answer', () async {
+      final unknown = DepthEstimator.forTesting(
+        remoteCall: (_) async => {'available': true, 'level': 'deep'},
+      );
+      final empty = DepthEstimator.forTesting(remoteCall: (_) async => null);
+      expect(await unknown.estimateDepth(photo), isNull);
+      expect(await empty.estimateDepth(photo), isNull);
+    });
+
+    test('gives null when the call fails (offline, signed out)', () async {
+      final estimator = DepthEstimator.forTesting(
+        remoteCall: (_) async => throw Exception('offline'),
+      );
+      expect(await estimator.estimateDepth(photo), isNull);
+    });
+
+    test('does not call the function for an empty photo', () async {
+      var called = false;
+      final estimator = DepthEstimator.forTesting(
+        remoteCall: (_) async {
+          called = true;
+          return {'available': true, 'level': 'knee'};
+        },
+      );
+      expect(await estimator.estimateDepth(Uint8List(0)), isNull);
+      expect(called, isFalse);
+    });
+  });
+
   group('RQF-313 AI estimate in the photo card', () {
     testWidgets('shows the AI depth range and selects that depth', (
       tester,

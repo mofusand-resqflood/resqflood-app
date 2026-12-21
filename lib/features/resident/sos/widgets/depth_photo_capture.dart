@@ -337,8 +337,8 @@ class _DepthPhotoCaptureState extends State<DepthPhotoCapture> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'AI depth detection is unavailable offline/on this build. '
-                            'Please select the water depth manually below.',
+                        'AI depth estimate is not available right now (offline or '
+                            'unclear photo). Please select the water depth manually below.',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: Colors.blue.shade900,
@@ -370,7 +370,7 @@ class _DepthPhotoCaptureState extends State<DepthPhotoCapture> {
                     Expanded(
                       child: Text(
                         'AI estimated: ${_aiResult!.rangeText} (${_aiResult!.level.label}). '
-                            'Tap another option below to correct it.',
+                            'This is only an estimate. Tap another option below to correct it.',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: Colors.green.shade900,
