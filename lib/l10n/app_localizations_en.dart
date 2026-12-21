@@ -195,4 +195,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String sosUseHouseholdCount(int count) {
     return 'Use $count as number of people';
   }
+
+  @override
+  String get emergencyHelplinesTitle => 'Flood Emergency Helplines';
+
+  @override
+  String get emergencyHelplinesSubtitle =>
+      'NADMA, Bomba, APM, medical & district control (offline)';
 }

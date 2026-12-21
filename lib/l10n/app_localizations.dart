@@ -439,6 +439,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use {count} as number of people'**
   String sosUseHouseholdCount(int count);
+
+  /// No description provided for @emergencyHelplinesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Flood Emergency Helplines'**
+  String get emergencyHelplinesTitle;
+
+  /// No description provided for @emergencyHelplinesSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'NADMA, Bomba, APM, medical & district control (offline)'**
+  String get emergencyHelplinesSubtitle;
 }
 
 class _AppLocalizationsDelegate
