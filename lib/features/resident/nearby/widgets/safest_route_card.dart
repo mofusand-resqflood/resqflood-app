@@ -39,6 +39,7 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
   String? _error;
   SafestRouteResult? _route;
   LatLng _origin = _fallbackOrigin;
+  bool _usingFallbackOrigin = false;
   List<BlockedRoad> _blockedRoads = const [];
 
   @override
@@ -50,11 +51,17 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
     _loadSafestRoute();
   }
 
+  LatLng _fallback() {
+    _usingFallbackOrigin = true;
+    return _fallbackOrigin;
+  }
+
   Future<LatLng> _resolveOrigin() async {
+    _usingFallbackOrigin = false;
     if (widget.initialOrigin != null) return widget.initialOrigin!;
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) return _fallbackOrigin;
+      if (!serviceEnabled) return _fallback();
 
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
@@ -62,7 +69,7 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
       }
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        return _fallbackOrigin;
+        return _fallback();
       }
 
       final pos = await Geolocator.getCurrentPosition(
@@ -73,7 +80,7 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
 
       return LatLng(pos.latitude, pos.longitude);
     } catch (_) {
-      return _fallbackOrigin;
+      return _fallback();
     }
   }
 
@@ -117,21 +124,22 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
       }
 
       // Pick nearest shelter based on straight-line distance from origin.
-      final sortedShelters = [...shelters]..sort((a, b) {
-        final dA = Geolocator.distanceBetween(
-          origin.latitude,
-          origin.longitude,
-          a.latitude,
-          a.longitude,
-        );
-        final dB = Geolocator.distanceBetween(
-          origin.latitude,
-          origin.longitude,
-          b.latitude,
-          b.longitude,
-        );
-        return dA.compareTo(dB);
-      });
+      final sortedShelters = [...shelters]
+        ..sort((a, b) {
+          final dA = Geolocator.distanceBetween(
+            origin.latitude,
+            origin.longitude,
+            a.latitude,
+            a.longitude,
+          );
+          final dB = Geolocator.distanceBetween(
+            origin.latitude,
+            origin.longitude,
+            b.latitude,
+            b.longitude,
+          );
+          return dA.compareTo(dB);
+        });
 
       final result = await _routeService.getSafestRoute(
         origin: origin,
@@ -215,147 +223,158 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
               ),
             )
           else if (_route != null) ...[
-              SizedBox(
-                height: 190,
-                child: FlutterMap(
-                  options: MapOptions(
-                    initialCameraFit: CameraFit.bounds(
-                      bounds: LatLngBounds.fromPoints([
-                        _origin,
-                        LatLng(
+            SizedBox(
+              height: 190,
+              child: FlutterMap(
+                options: MapOptions(
+                  initialCameraFit: CameraFit.bounds(
+                    bounds: LatLngBounds.fromPoints([
+                      _origin,
+                      LatLng(
+                        _route!.destination.latitude,
+                        _route!.destination.longitude,
+                      ),
+                      ..._route!.points,
+                    ]),
+                    padding: const EdgeInsets.all(28),
+                  ),
+                  interactionOptions: const InteractionOptions(
+                    flags: InteractiveFlag.pinchZoom | InteractiveFlag.drag,
+                  ),
+                ),
+                children: [
+                  TileLayer(
+                    urlTemplate:
+                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'com.resqflood.app',
+                  ),
+                  PolylineLayer(
+                    polylines: [
+                      Polyline(
+                        points: _route!.points,
+                        strokeWidth: 4.5,
+                        color: _route!.isOfflineFallback
+                            ? Colors.orange
+                            : Colors.blue.shade700,
+                      ),
+                    ],
+                  ),
+                  MarkerLayer(
+                    markers: [
+                      Marker(
+                        point: _origin,
+                        width: 30,
+                        height: 30,
+                        child: const Icon(
+                          Icons.my_location,
+                          color: Colors.blue,
+                          size: 24,
+                        ),
+                      ),
+                      Marker(
+                        point: LatLng(
                           _route!.destination.latitude,
                           _route!.destination.longitude,
                         ),
-                        ..._route!.points,
-                      ]),
-                      padding: const EdgeInsets.all(28),
-                    ),
-                    interactionOptions: const InteractionOptions(
-                      flags: InteractiveFlag.pinchZoom | InteractiveFlag.drag,
-                    ),
-                  ),
-                  children: [
-                    TileLayer(
-                      urlTemplate:
-                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName: 'com.resqflood.app',
-                    ),
-                    PolylineLayer(
-                      polylines: [
-                        Polyline(
-                          points: _route!.points,
-                          strokeWidth: 4.5,
-                          color: _route!.isOfflineFallback
-                              ? Colors.orange
-                              : Colors.blue.shade700,
+                        width: 34,
+                        height: 34,
+                        child: const Icon(
+                          Icons.home_work,
+                          color: Colors.green,
+                          size: 28,
                         ),
-                      ],
-                    ),
-                    MarkerLayer(
-                      markers: [
-                        Marker(
-                          point: _origin,
-                          width: 30,
-                          height: 30,
+                      ),
+                      ..._blockedRoads.map(
+                        (road) => Marker(
+                          point: LatLng(road.latitude, road.longitude),
+                          width: 28,
+                          height: 28,
                           child: const Icon(
-                            Icons.my_location,
-                            color: Colors.blue,
+                            Icons.warning_amber_rounded,
+                            color: Colors.red,
                             size: 24,
                           ),
                         ),
-                        Marker(
-                          point: LatLng(
-                            _route!.destination.latitude,
-                            _route!.destination.longitude,
-                          ),
-                          width: 34,
-                          height: 34,
-                          child: const Icon(
-                            Icons.home_work,
-                            color: Colors.green,
-                            size: 28,
-                          ),
-                        ),
-                        ..._blockedRoads.map(
-                              (road) => Marker(
-                            point: LatLng(road.latitude, road.longitude),
-                            width: 28,
-                            height: 28,
-                            child: const Icon(
-                              Icons.warning_amber_rounded,
-                              color: Colors.red,
-                              size: 24,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'To: ${_route!.destination.name}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                      ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'To: ${_route!.destination.name}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${_route!.distanceLabel} · ${_route!.durationLabel}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: Colors.grey.shade700,
-                      ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${_route!.distanceLabel} · ${_route!.durationLabel}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: Colors.grey.shade700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (_usingFallbackOrigin) ...[
+                    const _StatusBanner(
+                      icon: Icons.location_off,
+                      color: Colors.orange,
+                      text:
+                          'Your location is unavailable, so this route '
+                          'starts from a default point. Turn on location '
+                          'and refresh.',
                     ),
                     const SizedBox(height: 8),
-                    if (_route!.isOfflineFallback)
-                      _StatusBanner(
-                        icon: Icons.wifi_off,
-                        color: Colors.orange,
-                        text:
-                        'Offline fallback: showing straight-line distance. '
-                            'Verify road conditions as you travel.',
-                      )
-                    else if (_route!.hasNearbyBlockedRoad)
-                      _StatusBanner(
-                        icon: Icons.warning_amber_rounded,
-                        color: Colors.red,
-                        text:
-                        'No fully clear detour found. Route passes near '
-                            '${_route!.avoidedBlockedRoads.map((r) => r.roadName).join(', ')}.',
-                      )
-                    else if (_route!.avoidedBlockedRoads.isNotEmpty)
-                        _StatusBanner(
-                          icon: Icons.check_circle_outline,
-                          color: Colors.green,
-                          text:
-                          'Avoiding blocked road(s): '
-                              '${_route!.avoidedBlockedRoads.map((r) => r.roadName).join(', ')}.',
-                        )
-                      else
-                        const _StatusBanner(
-                          icon: Icons.check_circle_outline,
-                          color: Colors.green,
-                          text: 'No reported blocked roads along this route.',
-                        ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: _openNavigation,
-                        icon: const Icon(Icons.navigation_outlined),
-                        label: const Text('Open in Google Maps'),
-                      ),
-                    ),
                   ],
-                ),
+                  if (_route!.isOfflineFallback)
+                    _StatusBanner(
+                      icon: Icons.wifi_off,
+                      color: Colors.orange,
+                      text:
+                          'Offline fallback: showing straight-line distance. '
+                          'Verify road conditions as you travel.',
+                    )
+                  else if (_route!.hasNearbyBlockedRoad)
+                    _StatusBanner(
+                      icon: Icons.warning_amber_rounded,
+                      color: Colors.red,
+                      text:
+                          'No fully clear detour found. Route passes near '
+                          '${_route!.avoidedBlockedRoads.map((r) => r.roadName).join(', ')}.',
+                    )
+                  else if (_route!.avoidedBlockedRoads.isNotEmpty)
+                    _StatusBanner(
+                      icon: Icons.check_circle_outline,
+                      color: Colors.green,
+                      text:
+                          'Avoiding blocked road(s): '
+                          '${_route!.avoidedBlockedRoads.map((r) => r.roadName).join(', ')}.',
+                    )
+                  else
+                    const _StatusBanner(
+                      icon: Icons.check_circle_outline,
+                      color: Colors.green,
+                      text: 'No reported blocked roads along this route.',
+                    ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _openNavigation,
+                      icon: const Icon(Icons.navigation_outlined),
+                      label: const Text('Open in Google Maps'),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
+          ],
         ],
       ),
     );
