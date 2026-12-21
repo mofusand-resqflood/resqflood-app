@@ -25,8 +25,11 @@ class _EmergencyHelplinesScreenState extends State<EmergencyHelplinesScreen> {
     _future = _repo.getEmergencyHelplines();
   }
 
-  Future<void> _dial(String number) async {
-    final cleaned = number.replaceAll(RegExp(r'[^0-9+]'), '');
+  /// Opens the phone dialer for [dialNumber]. If that is not possible, the
+  /// number as shown on screen ([shown]) is copied instead.
+  Future<void> _dial(String dialNumber, String shown) async {
+    final number = shown;
+    final cleaned = dialNumber.replaceAll(RegExp(r'[^0-9+]'), '');
     final uri = Uri(scheme: 'tel', path: cleaned);
     final messenger = ScaffoldMessenger.of(context);
 
@@ -181,29 +184,37 @@ class _EmergencyHelplinesScreenState extends State<EmergencyHelplinesScreen> {
               ),
             ],
             const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                FilledButton.icon(
-                  onPressed: () => _dial(item.dialNumber),
-                  icon: const Icon(Icons.call, size: 18),
-                  label: Text(item.phone),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => _copy(item.phone),
-                  icon: const Icon(Icons.copy, size: 18),
-                  label: Text(isMalay ? 'Salin' : 'Copy'),
-                ),
-                if (item.alternate.isNotEmpty && item.alternate != item.phone)
-                  TextButton.icon(
-                    onPressed: () => _dial(item.alternate),
-                    icon: const Icon(Icons.call_outlined, size: 16),
-                    label: Text('${isMalay ? 'Alternatif' : 'Alternate'}: ${item.alternate}'),
+            // Some entries (such as the district office) have no single
+            // number, so there is nothing to dial or copy.
+            if (item.dialNumber.isNotEmpty)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  FilledButton.icon(
+                    key: Key('helpline_dial_${item.id}'),
+                    onPressed: () => _dial(item.dialNumber, item.phone),
+                    icon: const Icon(Icons.call, size: 18),
+                    label: Text(item.phone),
                   ),
-              ],
-            ),
+                  OutlinedButton.icon(
+                    key: Key('helpline_copy_${item.id}'),
+                    onPressed: () => _copy(item.phone),
+                    icon: const Icon(Icons.copy, size: 18),
+                    label: Text(isMalay ? 'Salin' : 'Copy'),
+                  ),
+                  if (item.alternate.isNotEmpty && item.alternate != item.phone)
+                    TextButton.icon(
+                      key: Key('helpline_alternate_${item.id}'),
+                      onPressed: () => _dial(item.alternate, item.alternate),
+                      icon: const Icon(Icons.call_outlined, size: 16),
+                      label: Text(
+                        '${isMalay ? 'Alternatif' : 'Alternate'}: ${item.alternate}',
+                      ),
+                    ),
+                ],
+              ),
           ],
         ),
       ),

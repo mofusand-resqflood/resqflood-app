@@ -1,70 +1,70 @@
 {
-  "version": 1,
+  "version": 2,
   "helplines": [
     {
       "id": "nadma",
       "category": "coordination",
       "agency_en": "NADMA (National Disaster Management Agency)",
       "agency_bm": "NADMA (Agensi Pengurusan Bencana Negara)",
-      "service_en": "Flood disaster coordination & evacuation info",
-      "service_bm": "Penyelarasan bencana banjir & maklumat pemindahan",
+      "service_en": "Flood disaster reports and coordination (command centre, 24 hours)",
+      "service_bm": "Laporan bencana banjir dan penyelarasan (pusat gerakan, 24 jam)",
       "phone": "03-8064 2400",
       "dial_number": "+60380642400",
-      "alternate": "999",
-      "notes_en": "National disaster command & coordination hotline.",
-      "notes_bm": "Talian pusat arahan & penyelarasan bencana negara."
+      "alternate": "",
+      "notes_en": "For disasters that are not life-threatening. If someone is in danger, call 999.",
+      "notes_bm": "Untuk bencana yang tidak mengancam nyawa. Jika ada nyawa dalam bahaya, hubungi 999."
     },
     {
       "id": "bomba",
       "category": "rescue",
       "agency_en": "Fire and Rescue Department (Bomba)",
       "agency_bm": "Jabatan Bomba dan Penyelamat Malaysia (Bomba)",
-      "service_en": "Flood rescue, trapped victims, water hazards",
+      "service_en": "Flood rescue, trapped people, water hazards",
       "service_bm": "Penyelamatan banjir, mangsa terperangkap, bahaya air",
       "phone": "999",
       "dial_number": "999",
-      "alternate": "994",
-      "notes_en": "Emergency: 999. Fire/Rescue general: 03-8888 1000.",
-      "notes_bm": "Kecemasan: 999. Am Bomba/Penyelamat: 03-8888 1000."
+      "alternate": "112",
+      "notes_en": "Bomba is reached through 999. 112 also works from any mobile phone, even without a SIM card.",
+      "notes_bm": "Bomba dihubungi melalui 999. 112 juga boleh digunakan dari mana-mana telefon bimbit, walaupun tanpa kad SIM."
     },
     {
       "id": "apm",
       "category": "civil_defence",
       "agency_en": "Civil Defence Force (APM)",
       "agency_bm": "Angkatan Pertahanan Awam Malaysia (APM)",
-      "service_en": "Evacuation assistance & civil defence support",
-      "service_bm": "Bantuan pemindahan & sokongan pertahanan awam",
-      "phone": "03-8064 2400",
-      "dial_number": "+60380642400",
-      "alternate": "999",
-      "notes_en": "District civil defence control & evacuation support.",
-      "notes_bm": "Kawalan pertahanan awam daerah & bantuan pemindahan."
+      "service_en": "Evacuation help and civil defence support",
+      "service_bm": "Bantuan pemindahan dan sokongan pertahanan awam",
+      "phone": "999",
+      "dial_number": "999",
+      "alternate": "03-8920 6080",
+      "notes_en": "For emergencies call 999. The APM office line (03-8920 6080) is for general enquiries, not emergencies.",
+      "notes_bm": "Untuk kecemasan hubungi 999. Talian pejabat APM (03-8920 6080) adalah untuk pertanyaan am, bukan kecemasan."
     },
     {
       "id": "medical",
       "category": "medical",
-      "agency_en": "Local Medical & Ambulance (MERS 999)",
-      "agency_bm": "Perubatan Tempatan & Ambulans (MERS 999)",
-      "service_en": "Medical emergencies, ambulance, hospital referral",
-      "service_bm": "Kecemasan perubatan, ambulans, rujukan hospital",
+      "agency_en": "Medical emergency and ambulance (MERS 999)",
+      "agency_bm": "Kecemasan perubatan dan ambulans (MERS 999)",
+      "service_en": "Medical emergencies and ambulance",
+      "service_bm": "Kecemasan perubatan dan ambulans",
       "phone": "999",
       "dial_number": "999",
-      "alternate": "03-8881 0200",
-      "notes_en": "For urgent medical emergencies or ambulance dispatch.",
-      "notes_bm": "Untuk kecemasan perubatan mendesak atau penghantaran ambulans."
+      "alternate": "112",
+      "notes_en": "Call 999 for an ambulance anywhere in Malaysia.",
+      "notes_bm": "Hubungi 999 untuk ambulans di seluruh Malaysia."
     },
     {
       "id": "district_control",
       "category": "district",
-      "agency_en": "District Flood Control / Local Authority",
-      "agency_bm": "Kawalan Banjir Daerah / Pihak Berkuasa Tempatan",
-      "service_en": "Local evacuation centres (PPS), road closures, district updates",
-      "service_bm": "Pusat pemindahan (PPS), jalan ditutup, maklumat daerah",
-      "phone": "03-5510 1000",
-      "dial_number": "+60355101000",
-      "alternate": "03-5521 1000",
-      "notes_en": "Example: Shah Alam / Petaling district control line. Check local council number for your area.",
-      "notes_bm": "Contoh: talian kawalan daerah Shah Alam / Petaling. Semak nombor majlis tempatan anda."
+      "agency_en": "District flood control / local council",
+      "agency_bm": "Kawalan banjir daerah / pihak berkuasa tempatan",
+      "service_en": "Relief centres (PPS), road closures and updates for your district",
+      "service_bm": "Pusat pemindahan (PPS), jalan ditutup dan maklumat untuk daerah anda",
+      "phone": "",
+      "dial_number": "",
+      "alternate": "",
+      "notes_en": "The number is different in each district. Ask the staff at your relief centre (PPS), or check your local council or district office.",
+      "notes_bm": "Nombor ini berbeza bagi setiap daerah. Tanya petugas di pusat pemindahan (PPS) anda, atau semak majlis tempatan atau pejabat daerah anda."
     }
   ]
 }

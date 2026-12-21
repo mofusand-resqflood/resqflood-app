@@ -486,6 +486,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 },
               ),
             ),
+            Card(
+              child: ListTile(
+                key: const Key('profileAccessibilitySettingsTile'),
+                leading: const Icon(Icons.accessibility_new, size: 36),
+                title: const Text('Accessibility & privacy'),
+                subtitle: const Text(
+                  'Text size, voice help and location sharing',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context)
+                    .pushNamed(AppRoutes.accessibilitySettings),
+              ),
+            ),
             const Divider(height: 32),
             ListTile(
               leading: const Icon(Icons.logout),
