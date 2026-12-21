@@ -6,7 +6,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class ShelterQrPassScreen extends StatefulWidget {
-  const ShelterQrPassScreen({super.key});
+  const ShelterQrPassScreen({super.key, this.fetchPass, this.currentUserId});
+
+  /// Replaces the get_my_shelter_qr_pass call. The app leaves it empty and
+  /// tests pass a fake.
+  final Future<Map<String, dynamic>> Function()? fetchPass;
+
+  /// Replaces the signed-in user lookup. The app leaves it empty.
+  final String? Function()? currentUserId;
 
   @override
   State<ShelterQrPassScreen> createState() => _ShelterQrPassScreenState();
@@ -21,10 +28,13 @@ class _ShelterQrPassScreenState extends State<ShelterQrPassScreen> {
   String? _sosToken;
   bool _routeChecked = false;
 
-  String get _cacheKey {
-    final userId = Supabase.instance.client.auth.currentUser?.id;
-    return 'rqf321.resident_shelter_qr.$userId';
+  String? get _userId {
+    final custom = widget.currentUserId;
+    if (custom != null) return custom();
+    return Supabase.instance.client.auth.currentUser?.id;
   }
+
+  String get _cacheKey => 'rqf321.resident_shelter_qr.$_userId';
 
   @override
   void didChangeDependencies() {
@@ -45,14 +55,20 @@ class _ShelterQrPassScreenState extends State<ShelterQrPassScreen> {
 
   Future<void> _loadPersonalPass() async {
     try {
-      final client = Supabase.instance.client;
-      final user = client.auth.currentUser;
-      if (user == null) {
+      if (_userId == null) {
         throw Exception('Please sign in to access your shelter pass.');
       }
 
-      final result = await client.rpc('get_my_shelter_qr_pass');
-      final pass = Map<String, dynamic>.from(result as Map);
+      final fetch = widget.fetchPass;
+      final Map<String, dynamic> pass;
+      if (fetch != null) {
+        pass = Map<String, dynamic>.from(await fetch());
+      } else {
+        final result = await Supabase.instance.client.rpc(
+          'get_my_shelter_qr_pass',
+        );
+        pass = Map<String, dynamic>.from(result as Map);
+      }
       final token = pass['token'] as String?;
 
       if (token == null || token.length != 64) {
@@ -80,9 +96,7 @@ class _ShelterQrPassScreenState extends State<ShelterQrPassScreen> {
       final cached = preferences.getString(_cacheKey);
 
       if (cached != null) {
-        final pass = Map<String, dynamic>.from(
-          jsonDecode(cached) as Map,
-        );
+        final pass = Map<String, dynamic>.from(jsonDecode(cached) as Map);
         final token = pass['token'] as String?;
 
         if (token != null && token.length == 64) {
@@ -142,11 +156,7 @@ class _ShelterQrPassScreenState extends State<ShelterQrPassScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
-                Icons.check_circle,
-                color: Colors.green,
-                size: 56,
-              ),
+              const Icon(Icons.check_circle, color: Colors.green, size: 56),
               const SizedBox(height: 16),
               Text(
                 'You have confirmed your arrival',
@@ -160,6 +170,7 @@ class _ShelterQrPassScreenState extends State<ShelterQrPassScreen> {
               ),
               const SizedBox(height: 24),
               QrImageView(
+                key: ValueKey(_sosToken!),
                 data: _sosToken!,
                 version: QrVersions.auto,
                 size: 240,
@@ -248,6 +259,8 @@ class _ShelterQrPassScreenState extends State<ShelterQrPassScreen> {
           ),
         const SizedBox(height: 20),
         QrImageView(
+          // The key is the token, so the QR always matches the current pass.
+          key: ValueKey(token),
           data: token,
           version: QrVersions.auto,
           size: 240,
@@ -278,4 +291,3 @@ class _ShelterQrPassScreenState extends State<ShelterQrPassScreen> {
     );
   }
 }
- 

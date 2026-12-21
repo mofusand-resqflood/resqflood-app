@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import '../../../../services/location_broadcast_service.dart';
 import '../../../../services/mission_service.dart';
 import '../../../../services/offline_queue_service.dart';
+import '../../maps/widgets/nearby_shelters_sheet.dart' show ChosenPps;
 
 class MissionStatusButtons extends StatefulWidget {
   const MissionStatusButtons({
@@ -172,7 +173,13 @@ class _MissionStatusButtonsState extends State<MissionStatusButtons> {
       } else if (service != null) {
         try {
           update = await service
-              .updateStatus(requestId: requestId, step: step)
+              .updateStatus(
+                requestId: requestId,
+                step: step,
+                // RQF-377: the PPS chosen in Nearby Shelters goes into the
+                // case history with the "Transporting to PPS" step.
+                note: step == MissionStep.transporting ? ChosenPps.note : null,
+              )
               .timeout(saveTimeout);
         } on MissionStatusOrderException {
           rethrow;
@@ -201,6 +208,8 @@ class _MissionStatusButtonsState extends State<MissionStatusButtons> {
               'Tell your dispatcher.';
         }
       });
+
+      if (step == MissionStep.completed) ChosenPps.clear();
 
       if (update != null) {
         widget.onStatusUpdated?.call(update);

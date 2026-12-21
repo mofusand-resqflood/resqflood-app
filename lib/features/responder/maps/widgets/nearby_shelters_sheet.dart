@@ -3,8 +3,36 @@ import 'package:geolocator/geolocator.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../models/shelter.dart';
 
+/// RQF-377: the PPS the responder picked in this sheet. The mission buttons
+/// read it when the responder taps "Transporting to PPS", so the destination
+/// is saved in the case history. It is cleared when the mission is completed.
+class ChosenPps {
+  ChosenPps._();
+
+  static final ValueNotifier<Shelter?> current = ValueNotifier<Shelter?>(null);
+
+  static void choose(Shelter shelter) => current.value = shelter;
+
+  static void clear() => current.value = null;
+
+  /// Text added to the "Transporting to PPS" history entry, or null when no
+  /// PPS was chosen.
+  static String? get note {
+    final shelter = current.value;
+    if (shelter == null) return null;
+    final spaces = shelter.freePlaces < 0 ? 0 : shelter.freePlaces;
+    return 'Destination PPS: ${shelter.name} ($spaces spaces left).';
+  }
+}
+
+/// Loads the shelters shown in the sheet (nearest first). Tests pass a fake.
+typedef ShelterLoader = Future<List<Shelter>> Function();
+
 class NearbySheltersSheet extends StatefulWidget {
-  const NearbySheltersSheet({super.key});
+  const NearbySheltersSheet({super.key, this.loadShelters});
+
+  /// Replaces the Supabase and GPS lookup. The app leaves it empty.
+  final ShelterLoader? loadShelters;
 
   @override
   State<NearbySheltersSheet> createState() => _NearbySheltersSheetState();
@@ -21,30 +49,35 @@ class _NearbySheltersSheetState extends State<NearbySheltersSheet> {
     _fetchShelters();
   }
 
+  Future<List<Shelter>> _loadFromSupabase() async {
+    // 1. Get current location (fallback to Shah Alam for testing if GPS fails)
+    double userLat = 3.0738;
+    double userLng = 101.5183;
+    try {
+      final position = await Geolocator.getCurrentPosition();
+      userLat = position.latitude;
+      userLng = position.longitude;
+    } catch (_) {}
+
+    // 2. Fetch ALL shelters from Supabase (not just open ones)
+    final response = await Supabase.instance.client.from('shelters').select();
+
+    final List<Shelter> shelters = response.map((json) {
+      final lat = (json['latitude'] ?? 0.0).toDouble();
+      final lng = (json['longitude'] ?? 0.0).toDouble();
+      final dist = Geolocator.distanceBetween(userLat, userLng, lat, lng);
+
+      return Shelter.fromJson(json, distance: dist);
+    }).toList();
+
+    // 3. Sort by distance
+    shelters.sort((a, b) => (a.distance ?? 0).compareTo(b.distance ?? 0));
+    return shelters;
+  }
+
   Future<void> _fetchShelters() async {
     try {
-      // 1. Get current location (fallback to Shah Alam for testing if GPS fails)
-      double userLat = 3.0738;
-      double userLng = 101.5183;
-      try {
-        final position = await Geolocator.getCurrentPosition();
-        userLat = position.latitude;
-        userLng = position.longitude;
-      } catch (_) {}
-
-      // 2. Fetch ALL shelters from Supabase (not just open ones)
-      final response = await Supabase.instance.client.from('shelters').select();
-
-      final List<Shelter> shelters = response.map((json) {
-        final lat = (json['latitude'] ?? 0.0).toDouble();
-        final lng = (json['longitude'] ?? 0.0).toDouble();
-        final dist = Geolocator.distanceBetween(userLat, userLng, lat, lng);
-
-        return Shelter.fromJson(json, distance: dist);
-      }).toList();
-
-      // 3. Sort by distance
-      shelters.sort((a, b) => (a.distance ?? 0).compareTo(b.distance ?? 0));
+      final shelters = await (widget.loadShelters ?? _loadFromSupabase)();
 
       if (mounted) {
         setState(() {
