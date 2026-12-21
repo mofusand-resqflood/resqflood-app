@@ -16,6 +16,7 @@ import '../../../services/mission_service.dart';
 import '../shell/profile_sheet.dart';
 import 'widgets/current_mission_card.dart';
 import 'widgets/dispatch_command_card.dart';
+import 'widgets/live_operational_map.dart';
 import 'widgets/mini_operational_map.dart';
 
 class CommandCenterScreen extends StatefulWidget {
@@ -29,6 +30,7 @@ class CommandCenterScreen extends StatefulWidget {
     this.activeRequestId,
     this.missionService,
     this.mapData,
+    this.mapLoader,
     this.showMapTiles = true,
     this.showAppBar = true,
     this.showMiniMap = true,
@@ -49,15 +51,19 @@ class CommandCenterScreen extends StatefulWidget {
 
   /// Whether to display the mini operational map below the cards.
   ///
-  /// ResponderShell sets this to false because the map has its own Maps tab.
+  /// RQF-367: the Home tab shows the map, so ResponderShell leaves this true.
   final bool showMiniMap;
 
   /// Passed to [CurrentMissionCard]. Defaults to a Supabase-backed service.
   final MissionService? missionService;
 
-  /// Data for the mini operational map.
-  /// Defaults to [MiniOperationalMapData.sample] until live feeds exist.
+  /// Fixed data for the mini operational map. Tests use this.
+  /// When it is null the app loads the live map (cases, teams, road closures
+  /// and PPS locations from Supabase).
   final MiniOperationalMapData? mapData;
+
+  /// Loads the live map layers. Tests pass a fake. The app uses the real one.
+  final OperationalMapLoader? mapLoader;
 
   /// Tests set this to false so no map tiles are downloaded.
   final bool showMapTiles;
@@ -134,10 +140,17 @@ class _CommandCenterScreenState extends State<CommandCenterScreen> {
           const DispatchCommandCard(),
           if (widget.showMiniMap) ...[
             const SizedBox(height: 12),
-            MiniOperationalMap(
-              data: widget.mapData ?? MiniOperationalMapData.sample(),
-              showTiles: widget.showMapTiles,
-            ),
+            if (widget.mapData != null)
+              MiniOperationalMap(
+                data: widget.mapData!,
+                showTiles: widget.showMapTiles,
+              )
+            else
+              LiveOperationalMap(
+                loader: widget.mapLoader,
+                excludeTeamId: widget.teamId,
+                showTiles: widget.showMapTiles,
+              ),
           ],
         ],
       ),
