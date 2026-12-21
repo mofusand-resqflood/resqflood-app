@@ -107,8 +107,7 @@ class _ResponderShellState extends State<ResponderShell> {
 
   // All five responder destinations stay mounted in the IndexedStack.
   late final List<Widget> _pages = [
-    widget.homePage ??
-        const CommandCenterScreen(showAppBar: false, showMiniMap: false),
+    widget.homePage ?? const CommandCenterScreen(showAppBar: false),
     widget.requestsPage ?? const RequestsScreen(),
     widget.mapsPage ?? const TacticalMapScreen(),
     widget.teamsPage ?? const TeamsScreen(),

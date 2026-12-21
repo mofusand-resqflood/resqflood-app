@@ -5,9 +5,10 @@
 // hazard zones, road closures and PPS (relief centre) locations on
 // OpenStreetMap tiles (flutter_map).
 //
-// The map only draws the data it is given. Live data feeds for teams,
-// hazard zones and road closures are built in their own stories, so
-// MiniOperationalMapData.sample() gives clearly labelled sample data.
+// The map only draws the data it is given. The Home tab gives it live data
+// through LiveOperationalMap (live_operational_map.dart). There is no hazard
+// zone table yet, so no hazard zones are drawn there.
+// MiniOperationalMapData.sample() is clearly labelled sample data for tests.
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';

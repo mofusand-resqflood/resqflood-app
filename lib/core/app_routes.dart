@@ -14,6 +14,7 @@ import '../features/resident/tracking/shelter_qr_pass_screen.dart';
 import '../features/resident/dashboard/dashboard_screen.dart';
 import '../features/resident/offline/sms_update_screen.dart';
 import '../features/resident/profile/emergency_contacts_screen.dart';
+import '../features/resident/profile/accessibility_settings_screen.dart';
 import '../features/resident/resident_shell.dart';
 import '../features/resident/profile/profile_screen.dart';
 import '../features/resident/profile/household_edit_screen.dart';
@@ -127,7 +128,7 @@ class AppRoutes {
     profile: (_) => const ProfileScreen(),
     householdEdit: (_) => const HouseholdEditScreen(),
     emergencyContacts: (_) => const EmergencyContactsScreen(),
-    accessibilitySettings: _placeholder('Accessibility settings'),
+    accessibilitySettings: (_) => const AccessibilitySettingsScreen(),
 
     responderLogin: (_) => const TacticalLoginScreen(),
     responderUnlock: (_) => const BiometricUnlockScreen(),
