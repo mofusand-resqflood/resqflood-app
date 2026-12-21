@@ -5,14 +5,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../models/emergency_contact.dart';
+import '../../../services/offline_queue_service.dart';
 import '../../../services/session_work.dart';
+import '../../../services/share_link_service.dart';
 
 // ===========================================================================
 // RQF-334: As a resident, I can manage my emergency contacts.
+// RQF-339: Batch safe check-in & low-battery last-known GPS alert.
 //
 // This file holds:
 //   1. Data layer: Supabase table access + local cache + repository.
-//   2. EmergencyContactsScreen: the list (add, edit, delete).
+//   2. EmergencyContactsScreen: the list (add, edit, delete, select & alert).
 //   3. The add / edit form (bottom sheet).
 // ===========================================================================
 
@@ -33,7 +36,7 @@ abstract interface class EmergencyContactsRemote {
 /// sure a resident can only see and change their own contacts.
 class SupabaseEmergencyContactsRemote implements EmergencyContactsRemote {
   SupabaseEmergencyContactsRemote([SupabaseClient? client])
-    : _client = client ?? Supabase.instance.client;
+      : _client = client ?? Supabase.instance.client;
 
   final SupabaseClient _client;
 
@@ -52,7 +55,7 @@ class SupabaseEmergencyContactsRemote implements EmergencyContactsRemote {
     return rows
         .map<EmergencyContact>(
           (row) => EmergencyContact.fromJson(Map<String, dynamic>.from(row)),
-        )
+    )
         .toList();
   }
 
@@ -129,10 +132,10 @@ class EmergencyContactsCache implements EmergencyContactsCacheStore {
       return decoded
           .map(
             (item) => EmergencyContact.fromJson(
-              Map<String, dynamic>.from(item as Map),
-            ),
-          )
-          // Never show contacts that belong to another account.
+          Map<String, dynamic>.from(item as Map),
+        ),
+      )
+      // Never show contacts that belong to another account.
           .where((contact) => contact.residentId == residentId)
           .toList();
     } catch (_) {
@@ -250,11 +253,11 @@ class EmergencyContactsRepository {
 
   /// Changes an existing contact. Returns the updated contact.
   Future<EmergencyContact> edit(
-    EmergencyContact contact, {
-    required String name,
-    required String phone,
-    String relationship = '',
-  }) async {
+      EmergencyContact contact, {
+        required String name,
+        required String phone,
+        String relationship = '',
+      }) async {
     final userId = _requireUserId();
     if (contact.id == null || contact.residentId != userId) {
       throw StateError('This contact cannot be edited.');
@@ -298,15 +301,15 @@ class EmergencyContactsRepository {
   }) {
     final error =
         EmergencyContact.validateName(name) ??
-        EmergencyContact.validatePhone(phone) ??
-        EmergencyContact.validateRelationship(relationship);
+            EmergencyContact.validatePhone(phone) ??
+            EmergencyContact.validateRelationship(relationship);
     if (error != null) throw ArgumentError(error);
   }
 
   void _checkDuplicatePhone(String phone, {String? ignoreId}) {
     final normalized = EmergencyContact.normalizePhone(phone);
     final exists = _contacts.any(
-      (c) => c.id != ignoreId && c.phone == normalized,
+          (c) => c.id != ignoreId && c.phone == normalized,
     );
     if (exists) {
       throw ArgumentError('This phone number is already in your contacts.');
@@ -347,10 +350,163 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
   bool _fromCache = false;
   String? _loadError;
 
+  final Set<String> _selectedIds = <String>{};
+  final ShareLinkService _shareLinkService = ShareLinkService();
+  int? _mockBatteryPercent;
+
+  List<EmergencyContact> get _selectedContacts => _contacts
+      .where((c) => c.id != null && _selectedIds.contains(c.id))
+      .toList();
+
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  void _toggleSelection(EmergencyContact contact) {
+    final id = contact.id;
+    if (id == null) return;
+    setState(() {
+      if (!_selectedIds.add(id)) _selectedIds.remove(id);
+    });
+  }
+
+  void _toggleSelectAll() {
+    setState(() {
+      if (_selectedIds.length == _contacts.length) {
+        _selectedIds.clear();
+      } else {
+        _selectedIds
+          ..clear()
+          ..addAll(_contacts.map((c) => c.id).whereType<String>());
+      }
+    });
+  }
+
+  Future<void> _sendSafeCheckIn() async {
+    final selected = _selectedContacts;
+    if (selected.isEmpty) {
+      _showMessage('Select at least one emergency contact first.');
+      return;
+    }
+
+    setState(() => _busy = true);
+    try {
+      final linkResult = await _shareLinkService.createShareLink();
+      if (!linkResult.isSuccess || linkResult.mapLink == null) {
+        if (!mounted) return;
+        _showMessage(
+          linkResult.issue == ShareLinkIssue.sharingDisabled
+              ? 'Location Sharing is turned off in Settings.'
+              : 'Could not get your location right now.',
+        );
+        return;
+      }
+
+      final message = ShareLinkService.buildSafeCheckInMessage(
+        mapLink: linkResult.mapLink!,
+        source: linkResult.source ?? ShareLocationSource.lastKnown,
+        capturedAt: linkResult.capturedAt,
+      );
+      final phones = selected.map((c) => c.phone).toList();
+      final names = selected.map((c) => c.name).toList();
+
+      if (_fromCache) {
+        await OfflineQueueService.instance.queueSafeCheckIn(
+          recipientPhones: phones,
+          recipientNames: names,
+          message: message,
+        );
+        if (!mounted) return;
+        _showMessage(
+          'Offline: Safe Check-In queued for ${selected.length} contact(s).',
+        );
+        return;
+      }
+
+      final launched = await ShareLinkService.launchBatchSms(
+        phoneNumbers: phones,
+        message: message,
+      );
+      if (!mounted) return;
+      if (launched) {
+        _showMessage(
+          'Opening Safe Check-In for ${selected.length} contact(s).',
+        );
+      } else {
+        await OfflineQueueService.instance.queueSafeCheckIn(
+          recipientPhones: phones,
+          recipientNames: names,
+          message: message,
+        );
+        if (!mounted) return;
+        _showMessage(
+          'SMS app unavailable — Safe Check-In queued in offline storage.',
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      _showMessage('Could not send Safe Check-In. Please try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _triggerLowBatteryAlert({int batteryPercent = 10}) async {
+    final targets = _selectedContacts.isNotEmpty
+        ? _selectedContacts
+        : _contacts;
+    if (targets.isEmpty) {
+      _showMessage('Add at least one emergency contact first.');
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _mockBatteryPercent = batteryPercent;
+    });
+
+    try {
+      final linkResult = await _shareLinkService.createShareLink();
+      if (!linkResult.isSuccess || linkResult.mapLink == null) {
+        if (!mounted) return;
+        _showMessage('Could not get last-known location for battery alert.');
+        return;
+      }
+
+      final message = ShareLinkService.buildLowBatteryAlertMessage(
+        batteryPercent: batteryPercent,
+        mapLink: linkResult.mapLink!,
+        source: linkResult.source ?? ShareLocationSource.lastKnown,
+        capturedAt: linkResult.capturedAt,
+      );
+      final phones = targets.map((c) => c.phone).toList();
+
+      await OfflineQueueService.instance.queueLowBatteryAlert(
+        batteryPercent: batteryPercent,
+        recipientPhones: phones,
+        message: message,
+      );
+
+      if (!_fromCache) {
+        await ShareLinkService.launchBatchSms(
+          phoneNumbers: phones,
+          message: message,
+        );
+      }
+
+      if (!mounted) return;
+      _showMessage(
+        'Low-battery ($batteryPercent%) alert queued for '
+            '${targets.length} contact(s).',
+      );
+    } catch (_) {
+      if (!mounted) return;
+      _showMessage('Could not queue low-battery alert.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _load() async {
@@ -372,7 +528,7 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
       setState(() {
         _loading = false;
         _loadError =
-            'Could not load your emergency contacts. '
+        'Could not load your emergency contacts. '
             'Check your internet connection and try again.';
       });
     }
@@ -414,7 +570,7 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
         _errorText(
           error,
           'Could not add the contact. Check your internet connection '
-          'and try again.',
+              'and try again.',
         ),
       );
     } finally {
@@ -443,7 +599,7 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
         _errorText(
           error,
           'Could not save your changes. Check your internet connection '
-          'and try again.',
+              'and try again.',
         ),
       );
     } finally {
@@ -484,7 +640,7 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
         _errorText(
           error,
           'Could not delete the contact. Check your internet connection '
-          'and try again.',
+              'and try again.',
         ),
       );
     } finally {
@@ -501,18 +657,18 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
         title: const Text('Emergency contacts'),
         bottom: _busy
             ? const PreferredSize(
-                preferredSize: Size.fromHeight(4),
-                child: LinearProgressIndicator(),
-              )
+          preferredSize: Size.fromHeight(4),
+          child: LinearProgressIndicator(),
+        )
             : null,
       ),
       floatingActionButton: canAdd
           ? FloatingActionButton.extended(
-              key: const Key('emergencyContactsAddButton'),
-              onPressed: _addContact,
-              icon: const Icon(Icons.person_add_alt_1),
-              label: const Text('Add contact'),
-            )
+        key: const Key('emergencyContactsAddButton'),
+        onPressed: _addContact,
+        icon: const Icon(Icons.person_add_alt_1),
+        label: const Text('Add contact'),
+      )
           : null,
       body: _buildBody(context),
     );
@@ -560,7 +716,7 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
                 title: Text('Showing your saved copy'),
                 subtitle: Text(
                   'You seem to be offline. Pull down to refresh. '
-                  'Changes need an internet connection.',
+                      'Changes need an internet connection.',
                 ),
               ),
             ),
@@ -568,9 +724,66 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
             padding: EdgeInsets.fromLTRB(4, 4, 4, 12),
             child: Text(
               'People we should contact about you during a flood '
-              'emergency.',
+                  'emergency.',
             ),
           ),
+          if (_contacts.isNotEmpty) ...[
+            Card(
+              key: const Key('safeCheckInActionCard'),
+              color: Colors.green.shade50,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: Colors.green.shade200),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          '${_selectedIds.length} of ${_contacts.length} selected',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        TextButton(
+                          onPressed: _busy ? null : _toggleSelectAll,
+                          child: Text(
+                            _selectedIds.length == _contacts.length
+                                ? 'Clear all'
+                                : 'Select all',
+                          ),
+                        ),
+                      ],
+                    ),
+                    FilledButton.icon(
+                      key: const Key('sendSafeCheckInButton'),
+                      onPressed: _busy ? null : _sendSafeCheckIn,
+                      icon: const Icon(Icons.check_circle_outline),
+                      label: const Text('Send Safe Check-In'),
+                    ),
+                    const SizedBox(height: 6),
+                    OutlinedButton.icon(
+                      key: const Key('testLowBatteryAlertButton'),
+                      onPressed: _busy
+                          ? null
+                          : () => _triggerLowBatteryAlert(batteryPercent: 10),
+                      icon: const Icon(Icons.battery_alert),
+                      label: Text(
+                        _mockBatteryPercent != null &&
+                            _mockBatteryPercent! <=
+                                ShareLinkService.lowBatteryThresholdPercent
+                            ? 'Low-battery alert sent ($_mockBatteryPercent%)'
+                            : 'Low-Battery Alert (10%)',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
           if (_contacts.isEmpty)
             const Padding(
               key: Key('emergencyContactsEmpty'),
@@ -581,7 +794,7 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
                   SizedBox(height: 12),
                   Text(
                     'No emergency contacts yet.\n'
-                    'Tap "Add contact" to add one.',
+                        'Tap "Add contact" to add one.',
                     textAlign: TextAlign.center,
                   ),
                 ],
@@ -597,14 +810,15 @@ class _EmergencyContactsScreenState extends State<EmergencyContactsScreen> {
     final subtitle = contact.relationship.isEmpty
         ? contact.phone
         : '${contact.relationship} · ${contact.phone}';
-    final initial = contact.name.isEmpty
-        ? '?'
-        : contact.name.characters.first.toUpperCase();
+    final isSelected = contact.id != null && _selectedIds.contains(contact.id);
 
     return Card(
       key: Key('emergencyContact_${contact.id}'),
       child: ListTile(
-        leading: CircleAvatar(child: Text(initial)),
+        leading: Checkbox(
+          value: isSelected,
+          onChanged: _busy ? null : (_) => _toggleSelection(contact),
+        ),
         title: Text(contact.name),
         subtitle: Text(subtitle),
         onTap: _busy ? null : () => _editContact(contact),
@@ -657,9 +871,9 @@ class EmergencyContactInput {
 
 /// Opens the form. Returns `null` when the resident cancels.
 Future<EmergencyContactInput?> showEmergencyContactForm(
-  BuildContext context, {
-  EmergencyContact? initial,
-}) {
+    BuildContext context, {
+      EmergencyContact? initial,
+    }) {
   return showModalBottomSheet<EmergencyContactInput>(
     context: context,
     isScrollControlled: true,

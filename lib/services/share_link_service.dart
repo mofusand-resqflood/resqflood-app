@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'location_service.dart';
 
@@ -40,11 +41,11 @@ class ShareLinkResult {
     required ShareLocationSource source,
     DateTime? capturedAt,
   }) : this._(
-         mapLink: mapLink,
-         message: message,
-         source: source,
-         capturedAt: capturedAt,
-       );
+    mapLink: mapLink,
+    message: message,
+    source: source,
+    capturedAt: capturedAt,
+  );
 
   const ShareLinkResult.failure(ShareLinkIssue issue) : this._(issue: issue);
 
@@ -70,7 +71,7 @@ class ShareLinkService {
     LocationService? locationService,
     Future<SharedPreferences> Function()? preferences,
   }) : _locationService = locationService ?? LocationService(),
-       _preferences = preferences ?? SharedPreferences.getInstance;
+        _preferences = preferences ?? SharedPreferences.getInstance;
 
   /// SharedPreferences key for the resident "Location Sharing" setting.
   ///
@@ -81,6 +82,9 @@ class ShareLinkService {
 
   /// Used when the resident has never changed the setting.
   static const bool defaultLocationSharingEnabled = true;
+
+  /// Battery threshold at or below which a low-battery GPS alert triggers.
+  static const int lowBatteryThresholdPercent = 10;
 
   static const String _mapBaseUrl = 'https://www.google.com/maps/search/';
 
@@ -143,7 +147,7 @@ class ShareLinkService {
         ShareLocationSource.currentGps => 'My current location:',
         ShareLocationSource.lastKnown => 'My last known location:',
         ShareLocationSource.sosRequest =>
-          'My location when I sent my SOS request:',
+        'My location when I sent my SOS request:',
       },
       mapLink.toString(),
     ];
@@ -166,11 +170,99 @@ class ShareLinkService {
       ..add('')
       ..add(
         'This link shows where I was at the time above. '
-        'I will share again if I move.',
+            'I will share again if I move.',
       )
       ..add('Sent from the ResQFlood app.');
 
     return lines.join('\n');
+  }
+
+  /// Builds a "Safe Check-In" message for selected emergency contacts.
+  static String buildSafeCheckInMessage({
+    required Uri mapLink,
+    required ShareLocationSource source,
+    DateTime? capturedAt,
+    double? accuracyMeters,
+    String? note,
+  }) {
+    final lines = <String>[
+      'ResQFlood SAFE CHECK-IN: I am safe right now.',
+      '',
+      switch (source) {
+        ShareLocationSource.currentGps => 'My current location:',
+        ShareLocationSource.lastKnown => 'My last known location:',
+        ShareLocationSource.sosRequest => 'My SOS request location:',
+      },
+      mapLink.toString(),
+    ];
+
+    if (capturedAt != null) {
+      lines.add('Time: ${formatTime(capturedAt)}');
+    }
+    if (accuracyMeters != null &&
+        accuracyMeters.isFinite &&
+        accuracyMeters > 0) {
+      lines.add('Accuracy: about ${accuracyMeters.round()} m');
+    }
+    if (note != null && note.trim().isNotEmpty) {
+      lines.add('Note: ${note.trim()}');
+    }
+
+    lines
+      ..add('')
+      ..add('Sent from the ResQFlood app.');
+
+    return lines.join('\n');
+  }
+
+  /// Builds an urgent low-battery (<= 10%) last-known GPS alert message.
+  static String buildLowBatteryAlertMessage({
+    required int batteryPercent,
+    required Uri mapLink,
+    required ShareLocationSource source,
+    DateTime? capturedAt,
+  }) {
+    final lines = <String>[
+      'ResQFlood LOW BATTERY ALERT: My phone battery is at $batteryPercent%.',
+      'This may be my last update before my phone shuts down.',
+      '',
+      switch (source) {
+        ShareLocationSource.currentGps => 'My current location:',
+        ShareLocationSource.lastKnown => 'My last known location:',
+        ShareLocationSource.sosRequest => 'My SOS request location:',
+      },
+      mapLink.toString(),
+    ];
+
+    if (capturedAt != null) {
+      lines.add('Location time: ${formatTime(capturedAt)}');
+    }
+
+    lines
+      ..add('')
+      ..add('Sent automatically from the ResQFlood app.');
+
+    return lines.join('\n');
+  }
+
+  /// Opens the device SMS app pre-filled for a batch of [phoneNumbers].
+  /// Returns `true` if the launcher succeeded.
+  static Future<bool> launchBatchSms({
+    required List<String> phoneNumbers,
+    required String message,
+  }) async {
+    final recipients = phoneNumbers
+        .map((p) => p.replaceAll(RegExp(r'[^0-9+]'), ''))
+        .where((p) => p.isNotEmpty)
+        .join(',');
+    if (recipients.isEmpty) return false;
+
+    final uri = Uri(
+      scheme: 'sms',
+      path: recipients,
+      queryParameters: {'body': message},
+    );
+    return launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   /// Formats a time in the phone's local time zone, for example
