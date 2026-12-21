@@ -13,6 +13,7 @@ class DepthPhotoCapture extends StatefulWidget {
     this.initialFile,
     this.initialDepth,
     this.enabled = true,
+    this.estimator,
   });
 
   final void Function(Uint8List? compressedJpeg, FloodDepthLevel? depth)
@@ -21,6 +22,9 @@ class DepthPhotoCapture extends StatefulWidget {
   final XFile? initialFile;
   final FloodDepthLevel? initialDepth;
   final bool enabled;
+
+  /// Defaults to [DepthEstimator.instance]. Tests pass a fake one.
+  final DepthEstimator? estimator;
 
   @override
   State<DepthPhotoCapture> createState() => _DepthPhotoCaptureState();
@@ -108,7 +112,8 @@ class _DepthPhotoCaptureState extends State<DepthPhotoCapture> {
       throw StateError('Photo must be under 5 MB after compression.');
     }
 
-    final aiResult = await DepthEstimator.instance.estimateDepth(compressed);
+    final aiResult = await (widget.estimator ?? DepthEstimator.instance)
+        .estimateDepth(compressed);
 
     if (!mounted) return;
 

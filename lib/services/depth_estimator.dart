@@ -1,6 +1,16 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
+
+/// Formats a depth in metres for display: 0.3 -> "0.3", 0.15 -> "0.15".
+///
+/// One decimal is enough for most values. A second decimal is kept only when
+/// it matters, so the ankle level shows "0.15" and not a rounded "0.1".
+String formatMeters(double meters) {
+  final two = meters.toStringAsFixed(2);
+  return two.endsWith('0') ? meters.toStringAsFixed(1) : two;
+}
 
 /// Supported water depth levels for RQF-312 & RQF-313.
 enum FloodDepthLevel {
@@ -24,8 +34,9 @@ enum FloodDepthLevel {
   final double minMeters;
   final double maxMeters;
 
+  /// The depth range in metres, such as "0.3 to 0.5 m".
   String get rangeLabel =>
-      '${minMeters.toStringAsFixed(1)} to ${maxMeters.toStringAsFixed(1)} m';
+      '${formatMeters(minMeters)} to ${formatMeters(maxMeters)} m';
 
   static FloodDepthLevel? fromValue(String? raw) {
     if (raw == null) return null;
@@ -54,12 +65,16 @@ class DepthEstimationResult {
   String get rangeText {
     final min = minMeters ?? level.minMeters;
     final max = maxMeters ?? level.maxMeters;
-    return '${min.toStringAsFixed(1)} to ${max.toStringAsFixed(1)} m';
+    return '${formatMeters(min)} to ${formatMeters(max)} m';
   }
 }
 
 class DepthEstimator {
   DepthEstimator._();
+
+  /// For tests: a separate estimator that a test can override.
+  @visibleForTesting
+  DepthEstimator.forTesting();
 
   static final DepthEstimator instance = DepthEstimator._();
 
@@ -79,6 +94,7 @@ class DepthEstimator {
         _cachedModelAvailable = false;
         return false;
       }
+      // A valid FlatBuffer TFLite model has at least 8 bytes and 'TFL3' magic.
       final bytes = data.buffer.asUint8List(
         data.offsetInBytes,
         data.lengthInBytes,
