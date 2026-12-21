@@ -136,9 +136,9 @@ class ResQFloodApp extends StatelessWidget {
         routes: AppRoutes.routes,
         builder: (context, child) {
           final service = SessionService.instance;
-          if (!service.blocking) return child!;
+          if (!service.blocking) return _withLargeText(child!);
 
-          return Scaffold(
+          return _withLargeText(Scaffold(
             body: Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -173,9 +173,24 @@ class ResQFloodApp extends StatelessWidget {
                       ),
               ),
             ),
-          );
+          ));
         },
       ),
+    ),
+  );
+
+  /// Large Text (RQF-335): scales the text of every screen. When the setting
+  /// is off, the phone's own text size setting is left alone.
+  static Widget _withLargeText(Widget child) => ValueListenableBuilder<bool>(
+    valueListenable: SettingsService.instance.largeTextEnabled,
+    builder: (context, largeText, _) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        textScaler: SettingsService.textScalerFor(
+          MediaQuery.textScalerOf(context),
+          largeText: largeText,
+        ),
+      ),
+      child: child,
     ),
   );
 }
