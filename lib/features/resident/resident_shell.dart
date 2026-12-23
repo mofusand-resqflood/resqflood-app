@@ -2,8 +2,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'profile/emergency_contacts_screen.dart';
 import 'profile/profile_screen.dart';
 import 'chatbot/chatbot_tab.dart';
+import '../../services/emergency_alert_service.dart';
 import '../../services/offline_queue_service.dart';
 import 'dashboard/dashboard_screen.dart';
 import 'nearby/nearby_screen.dart';
@@ -23,6 +25,11 @@ class _ResidentShellState extends State<ResidentShell> {
 
   late final StreamSubscription<int> _queueCountSubscription;
 
+  // RQF-339: sends the low-battery alert (10% or lower) during an active SOS.
+  final LowBatteryAlertService _lowBatteryAlerts = LowBatteryAlertService(
+    readContacts: const EmergencyContactsCache().read,
+  );
+
   @override
   void initState() {
     super.initState();
@@ -39,6 +46,7 @@ class _ResidentShellState extends State<ResidentShell> {
 
     unawaited(queueService.refreshQueueCount());
     unawaited(_recoverLostSosPhoto());
+    _lowBatteryAlerts.start();
   }
 
   Future<void> _recoverLostSosPhoto() async {
@@ -62,6 +70,7 @@ class _ResidentShellState extends State<ResidentShell> {
 
   @override
   void dispose() {
+    _lowBatteryAlerts.stop();
     unawaited(_queueCountSubscription.cancel());
 
     super.dispose();

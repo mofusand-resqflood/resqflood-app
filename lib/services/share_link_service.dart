@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'location_service.dart';
 
@@ -32,6 +33,8 @@ class ShareLinkResult {
     this.source,
     this.capturedAt,
     this.issue,
+    this.latitude,
+    this.longitude,
   });
 
   const ShareLinkResult.success({
@@ -39,11 +42,15 @@ class ShareLinkResult {
     required String message,
     required ShareLocationSource source,
     DateTime? capturedAt,
+    double? latitude,
+    double? longitude,
   }) : this._(
          mapLink: mapLink,
          message: message,
          source: source,
          capturedAt: capturedAt,
+         latitude: latitude,
+         longitude: longitude,
        );
 
   const ShareLinkResult.failure(ShareLinkIssue issue) : this._(issue: issue);
@@ -53,6 +60,10 @@ class ShareLinkResult {
   final ShareLocationSource? source;
   final DateTime? capturedAt;
   final ShareLinkIssue? issue;
+
+  /// RQF-339: the coordinates behind [mapLink] (null on failure).
+  final double? latitude;
+  final double? longitude;
 
   bool get isSuccess => issue == null && mapLink != null && message != null;
 }
@@ -81,6 +92,13 @@ class ShareLinkService {
 
   /// Used when the resident has never changed the setting.
   static const bool defaultLocationSharingEnabled = true;
+
+  /// RQF-339: at or below this battery level during an active SOS, the
+  /// low-battery last-known GPS alert is sent to the emergency contacts.
+  static const int lowBatteryThresholdPercent = 10;
+
+  static bool isLowBattery(int batteryPercent) =>
+      batteryPercent <= lowBatteryThresholdPercent;
 
   static const String _mapBaseUrl = 'https://www.google.com/maps/search/';
 
@@ -173,6 +191,121 @@ class ShareLinkService {
     return lines.join('\n');
   }
 
+  /// RQF-339: "GPS: 3.139003,101.686855" line, or "GPS: Unavailable".
+  static String _gpsLine(double? latitude, double? longitude) {
+    if (!isValidCoordinate(latitude, longitude)) return 'GPS: Unavailable';
+    return 'GPS: ${latitude!.toStringAsFixed(6)},'
+        '${longitude!.toStringAsFixed(6)}';
+  }
+
+  static String _sourceLine(ShareLocationSource source) => switch (source) {
+    ShareLocationSource.currentGps => 'My current location:',
+    ShareLocationSource.lastKnown => 'My last known location:',
+    ShareLocationSource.sosRequest => 'My location when I sent my SOS request:',
+  };
+
+  /// RQF-339: message for the batch "Send Safe Check-In" action.
+  /// Contains my status (safe), the coordinates, the map link and the time.
+  /// No phone number, name or request ID is included.
+  static String buildSafeCheckInMessage({
+    required Uri mapLink,
+    required ShareLocationSource source,
+    double? latitude,
+    double? longitude,
+    DateTime? capturedAt,
+    double? accuracyMeters,
+  }) {
+    final lines = <String>[
+      'ResQFlood SAFE CHECK-IN',
+      'Status: I am safe.',
+      '',
+      _sourceLine(source),
+      _gpsLine(latitude, longitude),
+      mapLink.toString(),
+    ];
+
+    if (capturedAt != null) {
+      lines.add('Location time: ${formatTime(capturedAt)}');
+    }
+
+    if (accuracyMeters != null &&
+        accuracyMeters.isFinite &&
+        accuracyMeters > 0) {
+      lines.add('Accuracy: about ${accuracyMeters.round()} m');
+    }
+
+    lines
+      ..add('')
+      ..add('Sent from the ResQFlood app.');
+
+    return lines.join('\n');
+  }
+
+  /// RQF-339: message for the low-battery last-known GPS alert.
+  static String buildLowBatteryAlertMessage({
+    required int batteryPercent,
+    required Uri mapLink,
+    required ShareLocationSource source,
+    double? latitude,
+    double? longitude,
+    DateTime? capturedAt,
+  }) {
+    final lines = <String>[
+      'ResQFlood LOW BATTERY ALERT',
+      'My phone battery is at $batteryPercent% and I have an active '
+          'rescue request. My phone may switch off soon.',
+      '',
+      _sourceLine(source),
+      _gpsLine(latitude, longitude),
+      mapLink.toString(),
+    ];
+
+    if (capturedAt != null) {
+      lines.add('Location time: ${formatTime(capturedAt)}');
+    }
+
+    lines
+      ..add('')
+      ..add('Sent from the ResQFlood app.');
+
+    return lines.join('\n');
+  }
+
+  /// RQF-339: the sms: link for a batch of [phoneNumbers].
+  /// Returns `null` when there is no usable number.
+  static Uri? buildBatchSmsUri({
+    required List<String> phoneNumbers,
+    required String message,
+  }) {
+    final recipients = phoneNumbers
+        .map((p) => p.replaceAll(RegExp(r'[^0-9+]'), ''))
+        .where((p) => p.isNotEmpty)
+        .join(',');
+    if (recipients.isEmpty) return null;
+
+    // Explicit encoding avoids converting spaces to "+" in non-HTTP URIs.
+    return Uri.parse('sms:$recipients?body=${Uri.encodeComponent(message)}');
+  }
+
+  /// RQF-339: opens the SMS app addressed to all [phoneNumbers] with the
+  /// message filled in. The app never sends an SMS by itself: the resident
+  /// presses Send. Returns `true` when the SMS app opened.
+  static Future<bool> launchBatchSms({
+    required List<String> phoneNumbers,
+    required String message,
+    Future<bool> Function(Uri uri)? launcher,
+  }) async {
+    final uri = buildBatchSmsUri(phoneNumbers: phoneNumbers, message: message);
+    if (uri == null) return false;
+
+    try {
+      return await (launcher ??
+          (u) => launchUrl(u, mode: LaunchMode.externalApplication))(uri);
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Formats a time in the phone's local time zone, for example
   /// "10 Dec 2026, 8:05 AM (UTC+08:00)".
   static String formatTime(DateTime time) {
@@ -226,6 +359,8 @@ class ShareLinkService {
         mapLink: mapLink,
         source: source,
         capturedAt: location.capturedAt,
+        latitude: location.latitude,
+        longitude: location.longitude,
         message: buildShareMessage(
           mapLink: mapLink,
           source: source,
@@ -243,6 +378,8 @@ class ShareLinkService {
         mapLink: mapLink,
         source: ShareLocationSource.sosRequest,
         capturedAt: fallbackCapturedAt,
+        latitude: fallbackLatitude,
+        longitude: fallbackLongitude,
         message: buildShareMessage(
           mapLink: mapLink,
           source: ShareLocationSource.sosRequest,

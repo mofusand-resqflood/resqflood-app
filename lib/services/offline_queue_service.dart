@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/offline_item.dart';
 import 'local_database.dart';
+import 'share_link_service.dart';
 
 typedef QueueItemAddedCallback = Future<void> Function();
 
@@ -447,4 +448,98 @@ extension ResponderOfflineQueue on OfflineQueueService {
 
   Future<int> getResponderQueuedCount() async =>
       (await pendingResponderItems()).length;
+}
+
+// ---------------------------------------------------------------------------
+// RQF-339: batch safe check-in and low-battery last-known GPS alert.
+//
+// Both alerts are text messages for the resident's emergency contacts. When
+// the phone is offline they are saved in the same SQLite queue as the other
+// offline items (request type `emergency_alert`). When the phone is online
+// again, SyncService calls [EmergencyAlert.deliver], which opens the SMS app
+// with the saved message.
+// ---------------------------------------------------------------------------
+
+/// What an `emergency_alert` queue item is.
+enum EmergencyAlertKind {
+  safeCheckIn('safe_check_in'),
+  lowBattery('low_battery');
+
+  const EmergencyAlertKind(this.value);
+
+  final String value;
+}
+
+class EmergencyAlert {
+  const EmergencyAlert._();
+
+  /// Opens the SMS app for a queued alert. Throws when it cannot, so the
+  /// item stays in the queue and is tried again later.
+  static Future<void> deliver(
+    OfflineItem item, {
+    Future<bool> Function(Uri uri)? launcher,
+  }) async {
+    final data = item.decodedPayload;
+    final phones = (data['recipient_phones'] as List<dynamic>? ?? const [])
+        .whereType<String>()
+        .toList();
+    final message = (data['message'] as String? ?? '').trim();
+
+    if (phones.isEmpty || message.isEmpty) {
+      throw StateError('Queued alert is missing its contacts or message.');
+    }
+
+    final opened = await ShareLinkService.launchBatchSms(
+      phoneNumbers: phones,
+      message: message,
+      launcher: launcher,
+    );
+    if (!opened) {
+      throw StateError('This device could not open an SMS application.');
+    }
+  }
+}
+
+extension EmergencyAlertOfflineQueue on OfflineQueueService {
+  /// Saves an alert for [recipientPhones] in the offline SQLite queue.
+  Future<int> queueEmergencyAlert({
+    required EmergencyAlertKind kind,
+    required List<String> recipientPhones,
+    required String message,
+    double? latitude,
+    double? longitude,
+    int? batteryPercent,
+    DateTime? createdAt,
+  }) {
+    final time = (createdAt ?? DateTime.now()).toUtc();
+
+    return addToQueue(
+      requestType: LocalDatabase.requestTypeEmergencyAlert,
+      createdAt: time,
+      payload: jsonEncode({
+        'version': 1,
+        'kind': kind.value,
+        'recipient_phones': recipientPhones,
+        'message': message,
+        'latitude': ?latitude,
+        'longitude': ?longitude,
+        'battery_percent': ?batteryPercent,
+        'created_at': time.toIso8601String(),
+      }),
+    );
+  }
+
+  /// Alerts of [kind] that are still waiting to be delivered.
+  Future<List<OfflineItem>> openEmergencyAlerts(
+    EmergencyAlertKind kind,
+  ) async {
+    final items = await getPendingItemsInOrder();
+    return items
+        .where(
+          (item) =>
+              item.requestType == LocalDatabase.requestTypeEmergencyAlert &&
+              item.decodedPayload['kind'] == kind.value,
+        )
+        .toList();
+  }
 }

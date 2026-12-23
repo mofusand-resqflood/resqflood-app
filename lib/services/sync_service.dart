@@ -649,6 +649,14 @@ class SyncService with WidgetsBindingObserver {
         }
         return;
 
+      case LocalDatabase.requestTypeEmergencyAlert:
+        // RQF-339: safe check-in or low-battery alert saved while offline.
+        // The phone is online again: open the SMS app with the saved
+        // message. The resident presses Send there (the app never sends an
+        // SMS by itself).
+        await EmergencyAlert.deliver(item);
+        return;
+
       default:
         throw UnsupportedError(
           'Unsupported offline request type: ${item.requestType}',
