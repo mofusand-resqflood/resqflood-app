@@ -39,6 +39,10 @@ class FakeRemote implements SectorPackRemote {
   bool failTiles;
   int tileCalls = 0;
   bool stationFails = false;
+  bool badKey = false;
+
+  @override
+  Duration? get tileCacheTime => null;
 
   @override
   Future<SectorStation?> fetchMyStation() async {
@@ -82,6 +86,7 @@ class FakeRemote implements SectorPackRemote {
   @override
   Future<Uint8List> downloadTile(SectorTile tile) async {
     tileCalls++;
+    if (badKey) throw const SectorTileKeyException();
     if (failTiles) throw const SocketException('offline');
     return Uint8List.fromList([137, 80, 78, 71, tile.z, tile.x % 256]);
   }
@@ -103,11 +108,11 @@ void main() {
       expect(plan.maxZoom, 15);
     });
 
-    test('keeps zoom 13+ within the OSM limit of 250 tiles', () {
+    test('keeps zoom 13+ within the tile limit', () {
       for (final km in SectorPackService.radiusChoicesKm) {
         final plan = SectorPackService.plan(
           _area(radiusKm: km),
-          highZoomLimit: SectorPackService.osmHighZoomTileLimit,
+          highZoomLimit: 250,
         );
         expect(plan.highZoomTileCount, lessThanOrEqualTo(250), reason: '$km');
         expect(plan.tiles.toSet().length, plan.tiles.length);
@@ -138,11 +143,16 @@ void main() {
       if (await base.exists()) await base.delete(recursive: true);
     });
 
-    SectorPackService service(FakeRemote remote) => SectorPackService(
-      remote: remote,
-      baseDirectory: () async => base,
-      now: () => DateTime(2026, 12, 21, 14, 30),
-    );
+    var clock = DateTime(2026, 12, 21, 14, 30);
+    setUp(() => clock = DateTime(2026, 12, 21, 14, 30));
+
+    SectorPackService service(FakeRemote remote, {String key = 'test-key'}) =>
+        SectorPackService(
+          remote: remote,
+          baseDirectory: () async => base,
+          now: () => clock,
+          apiKey: key,
+        );
 
     test('saves tiles, shelters and roads with progress', () async {
       final remote = FakeRemote();
@@ -167,11 +177,9 @@ void main() {
         containsAll(['Shelters', 'Road status', 'Map tiles']),
       );
 
-      // Files are on disk.
-      final dir = await s.packDirectory();
-      expect(dir, isNotNull);
-      final tile = plan.tiles.first;
-      expect(File('${dir!.path}/${tile.relativePath}').existsSync(), isTrue);
+      // Tiles are saved.
+      expect(await s.readTile(plan.tiles.first), isNotNull);
+      expect((await s.loadTiles()).length, plan.tiles.length);
 
       final loaded = await s.loadManifest();
       expect(loaded!.area.stationName, _station.name);
@@ -192,13 +200,55 @@ void main() {
       expect(remote.tileCalls, firstCalls);
     });
 
+    test('tiles older than 7 days are downloaded again', () async {
+      final remote = FakeRemote();
+      final s = service(remote);
+      final first = await s.download(_area());
+      final firstCalls = remote.tileCalls;
+
+      clock = clock.add(const Duration(days: 8));
+      expect(first.tilesExpired(clock), isTrue);
+      final second = await s.download(_area());
+      expect(remote.tileCalls, firstCalls * 2);
+      expect(second.tilesExpired(clock), isFalse);
+    });
+
+    test('reused tiles keep their first download date', () async {
+      final s = service(FakeRemote());
+      final first = await s.download(_area());
+
+      clock = clock.add(const Duration(days: 3));
+      final second = await s.download(_area());
+      expect(second.tilesFetchedAt, first.tilesFetchedAt);
+    });
+
+    test('no API key means no tile download', () async {
+      final remote = FakeRemote();
+      await expectLater(
+        service(remote, key: '').download(_area()),
+        throwsA(isA<SectorPackException>()),
+      );
+      expect(remote.tileCalls, 0);
+    });
+
+    test('a refused API key stops the download at once', () async {
+      final remote = FakeRemote()..badKey = true;
+      final s = service(remote);
+      await expectLater(
+        s.download(_area()),
+        throwsA(isA<SectorTileKeyException>()),
+      );
+      expect(remote.tileCalls, lessThanOrEqualTo(2));
+      expect(await s.packSizeBytes(), 0);
+    });
+
     test('delete removes the pack', () async {
       final s = service(FakeRemote());
       await s.download(_area());
 
       final freed = await s.deletePack();
       expect(freed, greaterThan(0));
-      expect(await s.packDirectory(), isNull);
+      expect(await s.packSizeBytes(), 0);
       expect(await s.loadManifest(), isNull);
       expect(await s.loadShelters(), isEmpty);
     });
@@ -225,7 +275,7 @@ void main() {
         s.download(_area(), isCancelled: () => ++calls > 5),
         throwsA(isA<SectorPackCancelled>()),
       );
-      expect(await s.packDirectory(), isNull);
+      expect(await s.packSizeBytes(), 0);
     });
   });
 
@@ -258,6 +308,20 @@ void main() {
             )
             .onPressed,
         isNotNull,
+      );
+    });
+
+    testWidgets('no API key disables download', (tester) async {
+      await pumpScreen(tester, FakeScreenService(key: ''));
+
+      expect(find.byKey(const Key('sector_no_key')), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const Key('sector_download_button')),
+            )
+            .onPressed,
+        isNull,
       );
     });
 
@@ -320,13 +384,14 @@ SectorPackManifest _manifest() => SectorPackManifest(
   failedTileCount: 0,
   shelterCount: 1,
   roadCount: 2,
-  tileSource: SectorPackService.defaultTileUrl,
+  tileSource: SectorPackService.tileUrlTemplate,
 );
 
 /// No files and no network: everything is kept in memory.
 class FakeScreenService extends SectorPackService {
-  FakeScreenService({this.station = _station, bool saved = false})
-    : _saved = saved ? _manifest() : null;
+  FakeScreenService({this.station = _station, bool saved = false, String? key})
+    : _saved = saved ? _manifest() : null,
+      super(apiKey: key ?? 'test-key');
 
   final SectorStation? station;
   SectorPackManifest? _saved;

@@ -9,7 +9,11 @@
 //    phone, with progress shown. The download can be cancelled.
 //  * The saved pack can be opened as an offline map (works in airplane mode)
 //    and deleted.
-//  * Tile server rules: see lib/services/sector_pack_service.dart.
+//  * Map tiles come from Stadia Maps and need STADIA_API_KEY. Its offline
+//    rules are listed in lib/services/sector_pack_service.dart.
+
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -254,16 +258,16 @@ class _SectorMapPackScreenState extends State<SectorMapPackScreen> {
   Future<void> _openOfflineMap() async {
     final manifest = _manifest;
     if (manifest == null) return;
-    final dir = await _service.packDirectory();
+    final tiles = await _service.loadTiles();
     final shelters = await _service.loadShelters();
     final roads = await _service.loadRoads();
-    if (!mounted || dir == null) return;
+    if (!mounted) return;
 
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => SectorOfflineMapView(
           manifest: manifest,
-          tileFolder: '${dir.path}/tiles',
+          tiles: tiles,
           shelters: shelters,
           roads: roads,
         ),
@@ -295,9 +299,8 @@ class _SectorMapPackScreenState extends State<SectorMapPackScreen> {
             _savedPackCard(context),
             const SizedBox(height: 12),
             Text(
-              'Map data ${SectorPackService.attribution}. Tiles are '
-              'downloaded 2 at a time and the detailed zoom levels are '
-              'limited, as the tile server asks.',
+              'Map ${SectorPackService.attribution}. Saved maps are '
+              'limited to 100 MB, as the tile provider asks.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -420,14 +423,27 @@ class _SectorMapPackScreenState extends State<SectorMapPackScreen> {
   }
 
   Widget _downloadButton() {
-    final canDownload = _area != null && !_deleting;
-    return FilledButton.icon(
+    final hasKey = _service.hasTileKey;
+    final canDownload = hasKey && _area != null && !_deleting;
+    final button = FilledButton.icon(
       key: const Key('sector_download_button'),
       onPressed: canDownload ? _download : null,
       icon: const Icon(Icons.download),
       label: Text(
         _manifest == null ? 'Download sector map' : 'Update sector map',
       ),
+    );
+    if (hasKey) return button;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        button,
+        const SizedBox(height: 4),
+        const Text(
+          'No map key. Start the app with --dart-define=STADIA_API_KEY=...',
+          key: Key('sector_no_key'),
+        ),
+      ],
     );
   }
 
@@ -508,6 +524,12 @@ class _SectorMapPackScreenState extends State<SectorMapPackScreen> {
               '${manifest.area.radiusKm.toStringAsFixed(0)} km',
             ),
             Text('Saved $savedText'),
+            if (manifest.tilesExpired(DateTime.now()))
+              Text(
+                'Map tiles are out of date. Update when you have a connection.',
+                key: const Key('sector_tiles_expired'),
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
             Text(
               '${manifest.tileCount} map tiles  •  '
               '${manifest.shelterCount} shelters  •  '
@@ -545,13 +567,13 @@ class SectorOfflineMapView extends StatelessWidget {
   const SectorOfflineMapView({
     super.key,
     required this.manifest,
-    required this.tileFolder,
+    required this.tiles,
     required this.shelters,
     required this.roads,
   });
 
   final SectorPackManifest manifest;
-  final String tileFolder;
+  final Map<SectorTile, Uint8List> tiles;
   final List<Shelter> shelters;
   final List<RoadStatus> roads;
 
@@ -605,10 +627,9 @@ class SectorOfflineMapView extends StatelessWidget {
           ),
         ),
         children: [
-          // Tiles come from the phone only. Missing tiles stay blank.
+          // Tiles come from the saved pack only. Missing tiles stay blank.
           TileLayer(
-            urlTemplate: '$tileFolder/{z}/{x}/{y}.png',
-            tileProvider: FileTileProvider(),
+            tileProvider: SavedTileProvider(tiles),
             minNativeZoom: manifest.minZoom,
             maxNativeZoom: manifest.maxZoom,
           ),
@@ -673,10 +694,28 @@ class SectorOfflineMapView extends StatelessWidget {
             ],
           ),
           const SimpleAttributionWidget(
-            source: Text('OpenStreetMap contributors'),
+            source: Text('Stadia Maps, OpenMapTiles, OpenStreetMap'),
           ),
         ],
       ),
     );
+  }
+}
+
+/// Draws tiles from the saved pack. It never uses the network.
+class SavedTileProvider extends TileProvider {
+  SavedTileProvider(this.tiles);
+
+  final Map<SectorTile, Uint8List> tiles;
+
+  /// A see-through 1x1 image for places outside the saved area.
+  static final Uint8List _blank = base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  );
+
+  @override
+  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) {
+    final tile = SectorTile(coordinates.z, coordinates.x, coordinates.y);
+    return MemoryImage(tiles[tile] ?? _blank);
   }
 }

@@ -12,17 +12,17 @@
 // old pack when everything is saved, so a failed or cancelled download
 // never leaves a half pack behind.
 //
-// Tile server usage rules (tile.openstreetmap.org):
-//  * the app's own User-Agent is sent with every tile request
-//  * only 2 tiles are downloaded at a time
-//  * at most 250 tiles at zoom 13 and higher. When the sector is bigger, the
-//    detailed zooms (13 to 15) only cover the middle of the sector, around the
-//    station. Zoom 10 to 12 always cover the whole sector.
-//  * tiles already in the old pack are reused instead of downloaded again
-//  * the map shows "© OpenStreetMap contributors"
-// To use a tile server that allows bigger offline downloads, pass it at build
-// time: --dart-define=SECTOR_TILE_URL=https://your.server/{z}/{x}/{y}.png
-// No key is stored in the code.
+// Map tiles come from Stadia Maps, whose terms allow offline caching in a
+// mobile app (tile.openstreetmap.org does not):
+//  * https://stadiamaps.com/terms-of-service
+//  * at most 100 MB of map tiles cached on one device
+//  * tiles older than the server's cache time (7 days when none is sent) are
+//    downloaded again on the next update. Offline, the saved map still opens.
+//  * the map shows "© Stadia Maps © OpenMapTiles © OpenStreetMap"
+//  * tiles are downloaded 2 at a time with the app's own User-Agent
+//  * the free plan is for non-commercial or evaluation use only
+// The API key is NOT in the code. Pass it at run or build time:
+//   --dart-define=STADIA_API_KEY=your_key
 
 import 'dart:async';
 import 'dart:convert';
@@ -30,13 +30,13 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/road_status.dart';
 import '../models/shelter.dart';
+import 'sector_pack_store.dart';
 
 /// The responder's station, read from the server.
 class SectorStation {
@@ -240,9 +240,12 @@ class SectorPackManifest {
     required this.shelterCount,
     required this.roadCount,
     required this.tileSource,
-  });
+    DateTime? tilesFetchedAt,
+    this.tileCacheTime = defaultTileCacheTime,
+  }) : tilesFetchedAt = tilesFetchedAt ?? downloadedAt;
 
   static const int version = 1;
+  static const Duration defaultTileCacheTime = Duration(days: 7);
 
   final SectorArea area;
   final DateTime downloadedAt;
@@ -254,6 +257,14 @@ class SectorPackManifest {
   final int shelterCount;
   final int roadCount;
   final String tileSource;
+
+  /// When the oldest tile in the pack was downloaded from the server.
+  final DateTime tilesFetchedAt;
+  final Duration tileCacheTime;
+
+  /// True when the tiles are due to be downloaded again.
+  bool tilesExpired(DateTime now) =>
+      now.difference(tilesFetchedAt) >= tileCacheTime;
 
   Map<String, dynamic> toJson() => {
     'version': version,
@@ -267,6 +278,8 @@ class SectorPackManifest {
     'shelter_count': shelterCount,
     'road_count': roadCount,
     'tile_source': tileSource,
+    'tiles_fetched_at': tilesFetchedAt.toUtc().toIso8601String(),
+    'tile_cache_seconds': tileCacheTime.inSeconds,
   };
 
   factory SectorPackManifest.fromJson(Map<String, dynamic> json) {
@@ -286,6 +299,14 @@ class SectorPackManifest {
       shelterCount: (json['shelter_count'] as num?)?.toInt() ?? 0,
       roadCount: (json['road_count'] as num?)?.toInt() ?? 0,
       tileSource: (json['tile_source'] ?? '').toString(),
+      tilesFetchedAt: DateTime.tryParse(
+        (json['tiles_fetched_at'] ?? '').toString(),
+      )?.toLocal(),
+      tileCacheTime: Duration(
+        seconds:
+            (json['tile_cache_seconds'] as num?)?.toInt() ??
+            defaultTileCacheTime.inSeconds,
+      ),
     );
   }
 }
@@ -308,6 +329,12 @@ class SectorPackException implements Exception {
   String toString() => message;
 }
 
+/// The tile server refused the API key, so the download stops at once.
+class SectorTileKeyException extends SectorPackException {
+  const SectorTileKeyException()
+    : super('Stadia Maps did not accept the API key. Check STADIA_API_KEY.');
+}
+
 /// Everything that needs the network. Tests replace it with a fake.
 abstract class SectorPackRemote {
   /// The signed-in responder's station, or null when none is set.
@@ -318,11 +345,23 @@ abstract class SectorPackRemote {
   Future<List<RoadStatus>> fetchRoads(SectorArea area);
 
   Future<Uint8List> downloadTile(SectorTile tile);
+
+  /// Shortest cache time the tile server has sent, or null when it sent none.
+  Duration? get tileCacheTime;
 }
 
 class SupabaseSectorPackRemote implements SectorPackRemote {
-  SupabaseSectorPackRemote({this.client, http.Client? httpClient})
-    : _http = httpClient ?? http.Client();
+  SupabaseSectorPackRemote({
+    this.client,
+    http.Client? httpClient,
+    this.apiKey = SectorPackService.stadiaApiKey,
+  }) : _http = httpClient ?? http.Client();
+
+  final String apiKey;
+  Duration? _tileCacheTime;
+
+  @override
+  Duration? get tileCacheTime => _tileCacheTime;
 
   /// Tests pass a client. In the app this stays null.
   final SupabaseClient? client;
@@ -386,14 +425,30 @@ class SupabaseSectorPackRemote implements SectorPackRemote {
         .replaceAll('{z}', '${tile.z}')
         .replaceAll('{x}', '${tile.x}')
         .replaceAll('{y}', '${tile.y}');
+    // The key is added here only, so it is never saved on the phone.
+    final uri = Uri.parse(url).replace(queryParameters: {'api_key': apiKey});
     final response = await _http
+        // A browser sends its own User-Agent and does not let apps set it.
         .get(
-          Uri.parse(url),
-          headers: const {'User-Agent': SectorPackService.userAgent},
+          uri,
+          headers: kIsWeb
+              ? null
+              : const {'User-Agent': SectorPackService.userAgent},
         )
         .timeout(_timeout);
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      throw const SectorTileKeyException();
+    }
     if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
       throw SectorPackException('Tile $tile failed (${response.statusCode}).');
+    }
+    final match = RegExp(r'max-age=(\d+)')
+        .firstMatch(response.headers['cache-control'] ?? '');
+    if (match != null) {
+      final time = Duration(seconds: int.parse(match.group(1)!));
+      if (_tileCacheTime == null || time < _tileCacheTime!) {
+        _tileCacheTime = time;
+      }
     }
     return response.bodyBytes;
   }
@@ -404,31 +459,34 @@ class SectorPackService {
     SectorPackRemote? remote,
     Future<Directory> Function()? baseDirectory,
     DateTime Function()? now,
+    SectorPackStore? store,
+    this.apiKey = stadiaApiKey,
   }) : _remoteOverride = remote,
-       _baseDirectory = baseDirectory ?? getApplicationDocumentsDirectory,
+       _store = store ?? createSectorPackStore(baseDirectory: baseDirectory),
        _now = now ?? DateTime.now;
 
   final SectorPackRemote? _remoteOverride;
   SectorPackRemote? _defaultRemote;
-  final Future<Directory> Function() _baseDirectory;
+  final SectorPackStore _store;
   final DateTime Function() _now;
 
+  final String apiKey;
+
+  /// False when the app was started without STADIA_API_KEY.
+  bool get hasTileKey => apiKey.trim().isNotEmpty;
+
   SectorPackRemote get _remote =>
-      _remoteOverride ?? (_defaultRemote ??= SupabaseSectorPackRemote());
+      _remoteOverride ??
+      (_defaultRemote ??= SupabaseSectorPackRemote(apiKey: apiKey));
 
-  static const String defaultTileUrl =
-      'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  static const String tileUrlTemplate =
+      'https://tiles.stadiamaps.com/tiles/osm_bright/{z}/{x}/{y}.png';
 
-  /// Change with --dart-define=SECTOR_TILE_URL=...
-  static const String tileUrlTemplate = String.fromEnvironment(
-    'SECTOR_TILE_URL',
-    defaultValue: defaultTileUrl,
-  );
-
-  static bool get usesOsmTileServer => tileUrlTemplate == defaultTileUrl;
+  static const String stadiaApiKey = String.fromEnvironment('STADIA_API_KEY');
 
   static const String userAgent = 'com.mofusand.resqflood (sector map pack)';
-  static const String attribution = '© OpenStreetMap contributors';
+  static const String attribution =
+      '© Stadia Maps © OpenMapTiles © OpenStreetMap';
 
   static const String packFolderName = 'sector_pack';
   static const String _tempFolderName = 'sector_pack_tmp';
@@ -444,14 +502,11 @@ class SectorPackService {
   static const List<double> radiusChoicesKm = [5, 10, 15];
   static const double defaultRadiusKm = 10;
 
-  /// OSM tile policy: at most 250 tiles at zoom 13 and higher.
-  static const int osmHighZoomTileLimit = 250;
+  /// Keeps a very large sector to a sensible number of detailed tiles.
+  static const int highZoomTileLimit = 3000;
 
-  /// Limit when a server that allows offline use is set with SECTOR_TILE_URL.
-  static const int customHighZoomTileLimit = 3000;
-
-  static int get highZoomTileLimit =>
-      usesOsmTileServer ? osmHighZoomTileLimit : customHighZoomTileLimit;
+  /// Stadia Maps terms: at most 100 MB of cached tiles on one device.
+  static const int maxTileBytes = 100 * 1024 * 1024;
 
   static const int averageTileBytes = 15 * 1024;
   static const int _parallelDownloads = 2;
@@ -509,12 +564,13 @@ class SectorPackService {
     void Function(SectorPackProgress progress)? onProgress,
     bool Function()? isCancelled,
   }) async {
+    if (!hasTileKey) {
+      throw const SectorPackException(
+        'No map key. Start the app with --dart-define=STADIA_API_KEY=...',
+      );
+    }
     final packPlan = plan(area);
-    final base = await _baseDirectory();
-    final temp = Directory(p.join(base.path, _tempFolderName));
-    final finalDir = Directory(p.join(base.path, packFolderName));
-    await _deleteQuietly(temp);
-    await temp.create(recursive: true);
+    await _store.clear(_tempFolderName);
 
     final tilesTotal = packPlan.tiles.length;
     final total = tilesTotal + 2; // + shelters + roads
@@ -536,7 +592,7 @@ class SectorPackService {
     }
 
     Future<void> writeJson(String name, Object value) async {
-      await File(p.join(temp.path, name)).writeAsString(jsonEncode(value));
+      await _store.write(_tempFolderName, name, utf8.encode(jsonEncode(value)));
     }
 
     try {
@@ -560,6 +616,17 @@ class SectorPackService {
       await writeJson(roadsFile, [for (final r in roads) _roadToJson(r)]);
       done++;
 
+      // Old tiles are reused only when they came from the same server and
+      // are still within its cache time.
+      final oldManifest = await loadManifest();
+      final canReuse =
+          oldManifest != null &&
+          oldManifest.tileSource == tileUrlTemplate &&
+          !oldManifest.tilesExpired(_now());
+      DateTime? oldestReused;
+      var tileBytes = 0;
+      var stopped = false;
+
       // 3. Map tiles, 2 at a time.
       report('Map tiles');
       var failed = 0;
@@ -568,24 +635,36 @@ class SectorPackService {
       Future<void> worker() async {
         while (true) {
           checkCancel();
-          if (next >= tilesTotal) return;
+          if (stopped || next >= tilesTotal) return;
           final tile = packPlan.tiles[next++];
-          final target = File(p.join(temp.path, tile.relativePath));
-          await target.parent.create(recursive: true);
-
-          final old = File(p.join(finalDir.path, tile.relativePath));
-          if (await old.exists()) {
-            // Already on the phone: reuse it, do not ask the server again.
-            await old.copy(target.path);
+          final old = canReuse
+              ? await _store.read(packFolderName, tile.relativePath)
+              : null;
+          if (old != null) {
+            // Already saved: reuse it, do not ask the server again.
+            await _store.write(_tempFolderName, tile.relativePath, old);
+            oldestReused = oldManifest!.tilesFetchedAt;
+            tileBytes += old.length;
           } else {
             try {
               final bytes = await _remote.downloadTile(tile);
-              await target.writeAsBytes(bytes, flush: false);
+              await _store.write(_tempFolderName, tile.relativePath, bytes);
+              tileBytes += bytes.length;
             } on SectorPackCancelled {
+              rethrow;
+            } on SectorTileKeyException {
+              stopped = true;
               rethrow;
             } catch (_) {
               failed++;
             }
+          }
+          if (tileBytes > maxTileBytes) {
+            stopped = true;
+            throw const SectorPackException(
+              'This sector needs more than 100 MB of map tiles. '
+              'Choose a smaller area.',
+            );
           }
           tilesDone++;
           done++;
@@ -617,27 +696,38 @@ class SectorPackService {
         shelterCount: shelters.length,
         roadCount: roads.length,
         tileSource: tileUrlTemplate,
+        tilesFetchedAt: oldestReused ?? _now(),
+        tileCacheTime: oldestReused != null
+            ? oldManifest!.tileCacheTime
+            : _remote.tileCacheTime ?? SectorPackManifest.defaultTileCacheTime,
       );
       await writeJson(manifestFile, manifest.toJson());
 
       // 4. Swap the new pack in.
-      await _deleteQuietly(finalDir);
-      await temp.rename(finalDir.path);
+      await _store.replace(_tempFolderName, packFolderName);
       report('Saved');
       return manifest;
     } catch (_) {
-      await _deleteQuietly(temp);
+      await _store.clear(_tempFolderName);
       rethrow;
     }
   }
 
   // ---------------------------------------------------------------- read --
 
-  Future<Directory?> packDirectory() async {
-    final base = await _baseDirectory();
-    final dir = Directory(p.join(base.path, packFolderName));
-    if (!await File(p.join(dir.path, manifestFile)).exists()) return null;
-    return dir;
+  Future<Uint8List?> readTile(SectorTile tile) =>
+      _store.read(packFolderName, tile.relativePath);
+
+  /// Every saved tile of the pack, for the offline map.
+  Future<Map<SectorTile, Uint8List>> loadTiles() async {
+    final manifest = await loadManifest();
+    if (manifest == null) return const {};
+    final tiles = <SectorTile, Uint8List>{};
+    for (final tile in plan(manifest.area).tiles) {
+      final bytes = await readTile(tile);
+      if (bytes != null) tiles[tile] = bytes;
+    }
+    return tiles;
   }
 
   Future<SectorPackManifest?> loadManifest() async {
@@ -665,34 +755,22 @@ class SectorPackService {
   }
 
   /// Bytes used by the saved pack (0 when there is none).
-  Future<int> packSizeBytes() async {
-    final dir = await packDirectory();
-    if (dir == null) return 0;
-    var size = 0;
-    await for (final entity in dir.list(recursive: true)) {
-      if (entity is File) size += await entity.length();
-    }
-    return size;
-  }
+  Future<int> packSizeBytes() => _store.size(packFolderName);
 
   /// Deletes the pack. Returns the bytes freed.
   Future<int> deletePack() async {
     final size = await packSizeBytes();
-    final base = await _baseDirectory();
-    await _deleteQuietly(Directory(p.join(base.path, packFolderName)));
-    await _deleteQuietly(Directory(p.join(base.path, _tempFolderName)));
+    await _store.clear(packFolderName);
+    await _store.clear(_tempFolderName);
     return size;
   }
 
   // ------------------------------------------------------------- helpers --
 
   Future<Object?> _readJson(String name) async {
-    final dir = await packDirectory();
-    if (dir == null) return null;
-    final file = File(p.join(dir.path, name));
-    if (!await file.exists()) return null;
     try {
-      return jsonDecode(await file.readAsString());
+      final bytes = await _store.read(packFolderName, name);
+      return bytes == null ? null : jsonDecode(utf8.decode(bytes));
     } catch (_) {
       return null;
     }
@@ -722,14 +800,6 @@ class SectorPackService {
       rethrow;
     } catch (_) {
       throw SectorPackException(message);
-    }
-  }
-
-  static Future<void> _deleteQuietly(Directory dir) async {
-    try {
-      if (await dir.exists()) await dir.delete(recursive: true);
-    } catch (_) {
-      // Nothing more to do; the next download cleans up.
     }
   }
 
