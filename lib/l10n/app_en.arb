@@ -2,8 +2,121 @@
   "@@locale": "en",
   "appTitle": "ResQFlood",
   "welcomeTagline": "Flood help when you need it",
+
+  "navHome": "Home",
+  "navNearby": "Nearby",
+  "navAsk": "Ask",
+  "navSync": "Sync",
+  "navProfile": "Profile",
+
   "signUp": "Sign Up",
   "signIn": "Sign In",
+
+  "greeting": "We're here for you",
+  "greetingSubtitle": "Stay informed and get help when you need it.",
+  "sosButton": "SOS - REQUEST HELP",
+  "quickActions": "Quick actions",
+  "actionPhotoDepth": "Photo depth",
+  "actionPhotoDepthSubtitle": "Report flood depth",
+  "actionNearbyShelters": "Nearby shelters",
+  "actionNearbySheltersSubtitle": "Find a safe place",
+  "actionReportRoad": "Report a road",
+  "actionReportRoadSubtitle": "Report blocked roads",
+  "actionAskBantu": "Ask Bantu",
+  "actionAskBantuSubtitle": "Get emergency guidance",
+  "nonCriticalHint": "If the situation is not critical, please proceed to your nearest PPS (temporary relief centre).",
+
+  "checkingConnection": "Checking connection...",
+  "itemsWaitingToSend": "{count} items waiting to send",
+  "@itemsWaitingToSend": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "noAnnouncements": "No announcements available yet.",
+  "unableToLoadAnnouncements": "Unable to load announcements.",
+  "showingLastSavedAnnouncement": "Showing the last saved announcement. Connect to the internet to receive updates.",
+  "retry": "Retry",
+  "activeEmergencyRequest": "Active emergency request",
+  "lastKnownEta": "Last-known ETA: {eta}",
+  "@lastKnownEta": {
+    "placeholders": { "eta": { "type": "String" } }
+  },
+  "lastSavedTracking": "Showing last saved tracking information. Live updates are temporarily unavailable.",
+  "smsUpdate": "SMS update",
+  "viewRequest": "View request",
+
+  "statusOnline": "Online",
+  "statusOffline": "Offline",
+  "noItemsWaiting": "No items waiting to send",
+  "lastSync": "Last sync: {time}",
+  "@lastSync": {
+    "placeholders": { "time": { "type": "String" } }
+  },
+  "allDataSynced": "All data synced",
+  "itemsWaitingToSync": "{count} item(s) waiting to sync",
+  "@itemsWaitingToSync": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "offlineModeCached": "Offline Mode - Showing Cached Cases",
+
+  "fromCoordinators": "From Coordinators",
+  "noAnnouncements": "No announcements available.",
+  "announcementOffline": "Offline",
+
+  "nearbyTitle": "Nearby",
+  "openShelters": "Open Shelters",
+  "freePlaces": "{count} free places",
+  "@freePlaces": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "distanceKm": "{distance} km away",
+  "@distanceKm": {
+    "placeholders": { "distance": { "type": "String" } }
+  },
+  "noOpenShelters": "No open shelters found nearby.",
+  "blockedRoads": "Blocked Roads",
+  "noBlockedRoads": "No blocked roads reported recently.",
+  "verifiedAgo": "Verified {time}",
+  "@verifiedAgo": {
+    "placeholders": { "time": { "type": "String" } }
+  },
+  "reportBlockedRoad": "Report a Blocked Road",
+
+  "reportBlockedRoadTitle": "Report a Blocked Road",
+  "locationCaptured": "Location captured: {lat}, {lng}",
+  "@locationCaptured": {
+    "placeholders": {
+      "lat": { "type": "String" },
+      "lng": { "type": "String" }
+    }
+  },
+  "fetchingGps": "Fetching GPS location...",
+  "locationUnavailable": "Location not available",
+  "roadNameLabel": "Road Name *",
+  "roadNameHint": "e.g. Jalan Kebun",
+  "additionalNotes": "Additional Notes",
+  "additionalNotesHint": "e.g. Flood water 1m high, tree fallen",
+  "takePhotoOptional": "Take a Photo (Optional)",
+  "photoAttached": "Photo Attached",
+  "submitReport": "Submit Report",
+  "roadNameRequired": "Please enter a road name.",
+  "waitingForGps": "Waiting for GPS location... Please try again.",
+  "reportSubmitted": "Report submitted successfully!",
+  "reportSavedOffline": "Offline: Report saved locally and will sync later.",
+
+  "emergencyGuidesTitle": "Emergency Guides",
+  "availableOffline": "Available Offline",
+  "guideDetails": "Guide Details",
+  "availableOfflineBadge": "Available offline",
+  "noTopicsFound": "No topics found.",
+  "topicFoodSafetyTitle": "Food Safety During Floods",
+  "topicFoodSafetyContent": "1. Throw away any food that has come into contact with floodwater.\n2. Wash all cans and packages with soap and clean water before opening.\n3. Cook food thoroughly and eat it while it is still hot.\n4. Boil water before drinking if bottled water is unavailable.\n5. Keep food covered to prevent contamination.",
+  "topicFirstAidTitle": "Basic First Aid",
+  "topicFirstAidContent": "1. Ensure the scene is safe before helping.\n2. Check for responsiveness and breathing.\n3. If not breathing, call emergency services and begin CPR if trained.\n4. Stop bleeding by applying firm pressure with a clean cloth.\n5. Keep the injured person warm and calm.",
+  "topicPetsTitle": "Pets During Evacuation",
+  "topicPetsContent": "1. Do not leave pets behind if you evacuate.\n2. Bring a pet carrier, leash, and food.\n3. Not all shelters accept pets, so check in advance.\n4. Keep pets away from floodwater as it may contain harmful bacteria.\n5. Ensure pets have identification tags.",
+  "topicEvacuationTitle": "Evacuation Guide",
+  "topicEvacuationContent": "1. Listen to official announcements and alerts.\n2. Prepare a 'Go-Bag' with essentials (ID, meds, money, water).\n3. Turn off electricity and gas before leaving.\n4. Do not walk or drive through floodwater.\n5. Follow designated evacuation routes to the nearest shelter.",
+
   "profileTitle": "Profile",
   "profileBasicInfoTitle": "Basic information",
   "profileFullNameLabel": "Full name",
@@ -49,6 +162,14 @@
   "signOutCancel": "Cancel",
   "signOutFailed": "Sign out could not finish. Please retry.",
   "signInRequired": "Please sign in first.",
+  "profileDownloadMyAreaTitle": "Download my area",
+  "profileDownloadMyAreaSubtitle": "Save map, shelters and safety tips for offline use",
+  "profileEmergencyContactsTitle": "Emergency contacts",
+  "profileEmergencyContactsSubtitle": "Add, edit or delete people to contact",
+  "profileAccessibilityTitle": "Accessibility & privacy",
+  "profileAccessibilitySubtitle": "Text size, voice help and location sharing",
+  "emergencyHelplinesTitle": "Flood Emergency Helplines",
+  "emergencyHelplinesSubtitle": "NADMA, Bomba, APM, medical & district control (offline)",
   "householdEditTitle": "Edit household",
   "householdEditIntro": "Keep your household, medical and mobility details up to date. Your SOS form shows them so you can send the right number of people.",
   "householdSaveButton": "Save household",
@@ -58,19 +179,13 @@
   "sosHouseholdPeople": "Household: {count} people",
   "@sosHouseholdPeople": {
     "placeholders": {
-      "count": {
-        "type": "int"
-      }
+      "count": { "type": "int" }
     }
   },
   "sosUseHouseholdCount": "Use {count} as number of people",
   "@sosUseHouseholdCount": {
     "placeholders": {
-      "count": {
-        "type": "int"
-      }
+      "count": { "type": "int" }
     }
-  },
-  "emergencyHelplinesTitle": "Flood Emergency Helplines",
-  "emergencyHelplinesSubtitle": "NADMA, Bomba, APM, medical & district control (offline)"
+  }
 }
