@@ -16,10 +16,259 @@ class AppLocalizationsEn extends AppLocalizations {
   String get welcomeTagline => 'Flood help when you need it';
 
   @override
+  String get navHome => 'Home';
+
+  @override
+  String get navNearby => 'Nearby';
+
+  @override
+  String get navAsk => 'Ask';
+
+  @override
+  String get navSync => 'Sync';
+
+  @override
+  String get navProfile => 'Profile';
+
+  @override
   String get signUp => 'Sign Up';
 
   @override
   String get signIn => 'Sign In';
+
+  @override
+  String get greeting => 'We\'re here for you';
+
+  @override
+  String get greetingSubtitle => 'Stay informed and get help when you need it.';
+
+  @override
+  String get sosButton => 'SOS - REQUEST HELP';
+
+  @override
+  String get quickActions => 'Quick actions';
+
+  @override
+  String get actionPhotoDepth => 'Photo depth';
+
+  @override
+  String get actionPhotoDepthSubtitle => 'Report flood depth';
+
+  @override
+  String get actionNearbyShelters => 'Nearby shelters';
+
+  @override
+  String get actionNearbySheltersSubtitle => 'Find a safe place';
+
+  @override
+  String get actionReportRoad => 'Report a road';
+
+  @override
+  String get actionReportRoadSubtitle => 'Report blocked roads';
+
+  @override
+  String get actionAskBantu => 'Ask Bantu';
+
+  @override
+  String get actionAskBantuSubtitle => 'Get emergency guidance';
+
+  @override
+  String get nonCriticalHint =>
+      'If the situation is not critical, please proceed to your nearest PPS (temporary relief centre).';
+
+  @override
+  String get checkingConnection => 'Checking connection...';
+
+  @override
+  String itemsWaitingToSend(int count) {
+    return '$count items waiting to send';
+  }
+
+  @override
+  String get noAnnouncements => 'No announcements available.';
+
+  @override
+  String get unableToLoadAnnouncements => 'Unable to load announcements.';
+
+  @override
+  String get showingLastSavedAnnouncement =>
+      'Showing the last saved announcement. Connect to the internet to receive updates.';
+
+  @override
+  String get retry => 'Retry';
+
+  @override
+  String get activeEmergencyRequest => 'Active emergency request';
+
+  @override
+  String lastKnownEta(String eta) {
+    return 'Last-known ETA: $eta';
+  }
+
+  @override
+  String get lastSavedTracking =>
+      'Showing last saved tracking information. Live updates are temporarily unavailable.';
+
+  @override
+  String get smsUpdate => 'SMS update';
+
+  @override
+  String get viewRequest => 'View request';
+
+  @override
+  String get statusOnline => 'Online';
+
+  @override
+  String get statusOffline => 'Offline';
+
+  @override
+  String get noItemsWaiting => 'No items waiting to send';
+
+  @override
+  String lastSync(String time) {
+    return 'Last sync: $time';
+  }
+
+  @override
+  String get allDataSynced => 'All data synced';
+
+  @override
+  String itemsWaitingToSync(int count) {
+    return '$count item(s) waiting to sync';
+  }
+
+  @override
+  String get offlineModeCached => 'Offline Mode - Showing Cached Cases';
+
+  @override
+  String get fromCoordinators => 'From Coordinators';
+
+  @override
+  String get announcementOffline => 'Offline';
+
+  @override
+  String get nearbyTitle => 'Nearby';
+
+  @override
+  String get openShelters => 'Open Shelters';
+
+  @override
+  String freePlaces(int count) {
+    return '$count free places';
+  }
+
+  @override
+  String distanceKm(String distance) {
+    return '$distance km away';
+  }
+
+  @override
+  String get noOpenShelters => 'No open shelters found nearby.';
+
+  @override
+  String get blockedRoads => 'Blocked Roads';
+
+  @override
+  String get noBlockedRoads => 'No blocked roads reported recently.';
+
+  @override
+  String verifiedAgo(String time) {
+    return 'Verified $time';
+  }
+
+  @override
+  String get reportBlockedRoad => 'Report a Blocked Road';
+
+  @override
+  String get reportBlockedRoadTitle => 'Report a Blocked Road';
+
+  @override
+  String locationCaptured(String lat, String lng) {
+    return 'Location captured: $lat, $lng';
+  }
+
+  @override
+  String get fetchingGps => 'Fetching GPS location...';
+
+  @override
+  String get locationUnavailable => 'Location not available';
+
+  @override
+  String get roadNameLabel => 'Road Name *';
+
+  @override
+  String get roadNameHint => 'e.g. Jalan Kebun';
+
+  @override
+  String get additionalNotes => 'Additional Notes';
+
+  @override
+  String get additionalNotesHint => 'e.g. Flood water 1m high, tree fallen';
+
+  @override
+  String get takePhotoOptional => 'Take a Photo (Optional)';
+
+  @override
+  String get photoAttached => 'Photo Attached';
+
+  @override
+  String get submitReport => 'Submit Report';
+
+  @override
+  String get roadNameRequired => 'Please enter a road name.';
+
+  @override
+  String get waitingForGps => 'Waiting for GPS location... Please try again.';
+
+  @override
+  String get reportSubmitted => 'Report submitted successfully!';
+
+  @override
+  String get reportSavedOffline =>
+      'Offline: Report saved locally and will sync later.';
+
+  @override
+  String get emergencyGuidesTitle => 'Emergency Guides';
+
+  @override
+  String get availableOffline => 'Available Offline';
+
+  @override
+  String get guideDetails => 'Guide Details';
+
+  @override
+  String get availableOfflineBadge => 'Available offline';
+
+  @override
+  String get noTopicsFound => 'No topics found.';
+
+  @override
+  String get topicFoodSafetyTitle => 'Food Safety During Floods';
+
+  @override
+  String get topicFoodSafetyContent =>
+      '1. Throw away any food that has come into contact with floodwater.\n2. Wash all cans and packages with soap and clean water before opening.\n3. Cook food thoroughly and eat it while it is still hot.\n4. Boil water before drinking if bottled water is unavailable.\n5. Keep food covered to prevent contamination.';
+
+  @override
+  String get topicFirstAidTitle => 'Basic First Aid';
+
+  @override
+  String get topicFirstAidContent =>
+      '1. Ensure the scene is safe before helping.\n2. Check for responsiveness and breathing.\n3. If not breathing, call emergency services and begin CPR if trained.\n4. Stop bleeding by applying firm pressure with a clean cloth.\n5. Keep the injured person warm and calm.';
+
+  @override
+  String get topicPetsTitle => 'Pets During Evacuation';
+
+  @override
+  String get topicPetsContent =>
+      '1. Do not leave pets behind if you evacuate.\n2. Bring a pet carrier, leash, and food.\n3. Not all shelters accept pets, so check in advance.\n4. Keep pets away from floodwater as it may contain harmful bacteria.\n5. Ensure pets have identification tags.';
+
+  @override
+  String get topicEvacuationTitle => 'Evacuation Guide';
+
+  @override
+  String get topicEvacuationContent =>
+      '1. Listen to official announcements and alerts.\n2. Prepare a \'Go-Bag\' with essentials (ID, meds, money, water).\n3. Turn off electricity and gas before leaving.\n4. Do not walk or drive through floodwater.\n5. Follow designated evacuation routes to the nearest shelter.';
 
   @override
   String get profileTitle => 'Profile';
@@ -167,6 +416,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String get signInRequired => 'Please sign in first.';
 
   @override
+  String get profileDownloadMyAreaTitle => 'Download my area';
+
+  @override
+  String get profileDownloadMyAreaSubtitle =>
+      'Save map, shelters and safety tips for offline use';
+
+  @override
+  String get profileEmergencyContactsTitle => 'Emergency contacts';
+
+  @override
+  String get profileEmergencyContactsSubtitle =>
+      'Add, edit or delete people to contact';
+
+  @override
+  String get profileAccessibilityTitle => 'Accessibility & privacy';
+
+  @override
+  String get profileAccessibilitySubtitle =>
+      'Text size, voice help and location sharing';
+
+  @override
+  String get emergencyHelplinesTitle => 'Flood Emergency Helplines';
+
+  @override
+  String get emergencyHelplinesSubtitle =>
+      'NADMA, Bomba, APM, medical & district control (offline)';
+
+  @override
   String get householdEditTitle => 'Edit household';
 
   @override
@@ -195,11 +472,4 @@ class AppLocalizationsEn extends AppLocalizations {
   String sosUseHouseholdCount(int count) {
     return 'Use $count as number of people';
   }
-
-  @override
-  String get emergencyHelplinesTitle => 'Flood Emergency Helplines';
-
-  @override
-  String get emergencyHelplinesSubtitle =>
-      'NADMA, Bomba, APM, medical & district control (offline)';
 }
