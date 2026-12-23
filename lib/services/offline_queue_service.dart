@@ -1,10 +1,11 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/offline_item.dart';
 import 'local_database.dart';
+import 'share_link_service.dart';
 
 typedef QueueItemAddedCallback = Future<void> Function();
 
@@ -12,7 +13,7 @@ class OfflineQueueService {
   OfflineQueueService._();
 
   static final OfflineQueueService instance =
-  OfflineQueueService._();
+      OfflineQueueService._();
 
   final LocalDatabase _database = LocalDatabase.instance;
 
@@ -20,9 +21,9 @@ class OfflineQueueService {
     final data = item.decodedPayload;
 
     final owner =
-    item.requestType == 'sos' && data['version'] == 2
-        ? data['actor_id']
-        : data['_rqf_owner_id'];
+        item.requestType == 'sos' && data['version'] == 2
+            ? data['actor_id']
+            : data['_rqf_owner_id'];
 
     return owner is String && owner.trim().isNotEmpty
         ? owner
@@ -54,10 +55,10 @@ class OfflineQueueService {
   }
 
   final StreamController<int> _queueCountController =
-  StreamController<int>.broadcast();
+      StreamController<int>.broadcast();
 
   final StreamController<List<OfflineItem>> _itemsController =
-  StreamController<List<OfflineItem>>.broadcast();
+      StreamController<List<OfflineItem>>.broadcast();
 
   QueueItemAddedCallback? onItemQueued;
 
@@ -125,8 +126,8 @@ class OfflineQueueService {
   }
 
   Future<void> _notifyItemQueued(
-      QueueItemAddedCallback callback,
-      ) async {
+    QueueItemAddedCallback callback,
+  ) async {
     try {
       await callback();
     } catch (_) {
@@ -157,12 +158,12 @@ class OfflineQueueService {
       add(type: OfflineItemType.sos, payload: payload);
 
   Future<OfflineItem> queueQuickUpdate(
-      Map<String, dynamic> payload,
-      ) => add(type: OfflineItemType.update, payload: payload);
+    Map<String, dynamic> payload,
+  ) => add(type: OfflineItemType.update, payload: payload);
 
   Future<OfflineItem> queueRoadReport(
-      Map<String, dynamic> payload,
-      ) => add(type: OfflineItemType.roadReport, payload: payload);
+    Map<String, dynamic> payload,
+  ) => add(type: OfflineItemType.roadReport, payload: payload);
 
   Future<List<OfflineItem>> list({
     OfflineItemType? type,
@@ -292,8 +293,8 @@ class ResponderStatusRule {
 extension ResponderOfflineQueue on OfflineQueueService {
   static bool _isOpen(OfflineItem item) =>
       item.status == OfflineItemStatus.pending ||
-          item.status == OfflineItemStatus.failed ||
-          item.status == OfflineItemStatus.syncing;
+      item.status == OfflineItemStatus.failed ||
+      item.status == OfflineItemStatus.syncing;
 
   Future<OfflineItem> _queueAndRead({
     required String requestType,
@@ -402,10 +403,10 @@ extension ResponderOfflineQueue on OfflineQueueService {
     return items
         .where(
           (item) =>
-      item.requestType == LocalDatabase.requestTypeMissionStatus &&
-          _isOpen(item) &&
-          item.decodedPayload['request_id'] == requestId,
-    )
+              item.requestType == LocalDatabase.requestTypeMissionStatus &&
+              _isOpen(item) &&
+              item.decodedPayload['request_id'] == requestId,
+        )
         .toList();
   }
 
@@ -425,9 +426,9 @@ extension ResponderOfflineQueue on OfflineQueueService {
   /// Status to show on the phone: the server status, moved forward by any
   /// update that is still waiting in the queue.
   Future<String> effectiveMissionStatus(
-      String requestId,
-      String serverStatus,
-      ) async {
+    String requestId,
+    String serverStatus,
+  ) async {
     final queued = await latestQueuedMissionStatus(requestId);
     if (queued != null && ResponderStatusRule.isForward(serverStatus, queued)) {
       return queued;
@@ -441,7 +442,7 @@ extension ResponderOfflineQueue on OfflineQueueService {
     return items
         .where(
           (item) => LocalDatabase.isResponderRequestType(item.requestType),
-    )
+        )
         .toList();
   }
 
@@ -449,65 +450,96 @@ extension ResponderOfflineQueue on OfflineQueueService {
       (await pendingResponderItems()).length;
 }
 
-// -------------------------------------------------------------------------
-// RQF-339: Batch safe check-in & low-battery last-known GPS alerts.
+// ---------------------------------------------------------------------------
+// RQF-339: batch safe check-in and low-battery last-known GPS alert.
 //
-// Added as an extension so existing fakes implementing
-// [OfflineQueueService] keep compiling unchanged.
-// -------------------------------------------------------------------------
-extension EmergencyAlertOfflineQueue on OfflineQueueService {
-  static const String safeCheckInKind = 'safe_check_in';
-  static const String lowBatteryKind = 'low_battery_alert';
+// Both alerts are text messages for the resident's emergency contacts. When
+// the phone is offline they are saved in the same SQLite queue as the other
+// offline items (request type `emergency_alert`). When the phone is online
+// again, SyncService calls [EmergencyAlert.deliver], which opens the SMS app
+// with the saved message.
+// ---------------------------------------------------------------------------
 
-  /// Queues a batch safe check-in alert to [recipientPhones] in SQLite.
-  Future<OfflineItem> queueSafeCheckIn({
+/// What an `emergency_alert` queue item is.
+enum EmergencyAlertKind {
+  safeCheckIn('safe_check_in'),
+  lowBattery('low_battery');
+
+  const EmergencyAlertKind(this.value);
+
+  final String value;
+}
+
+class EmergencyAlert {
+  const EmergencyAlert._();
+
+  /// Opens the SMS app for a queued alert. Throws when it cannot, so the
+  /// item stays in the queue and is tried again later.
+  static Future<void> deliver(
+    OfflineItem item, {
+    Future<bool> Function(Uri uri)? launcher,
+  }) async {
+    final data = item.decodedPayload;
+    final phones = (data['recipient_phones'] as List<dynamic>? ?? const [])
+        .whereType<String>()
+        .toList();
+    final message = (data['message'] as String? ?? '').trim();
+
+    if (phones.isEmpty || message.isEmpty) {
+      throw StateError('Queued alert is missing its contacts or message.');
+    }
+
+    final opened = await ShareLinkService.launchBatchSms(
+      phoneNumbers: phones,
+      message: message,
+      launcher: launcher,
+    );
+    if (!opened) {
+      throw StateError('This device could not open an SMS application.');
+    }
+  }
+}
+
+extension EmergencyAlertOfflineQueue on OfflineQueueService {
+  /// Saves an alert for [recipientPhones] in the offline SQLite queue.
+  Future<int> queueEmergencyAlert({
+    required EmergencyAlertKind kind,
     required List<String> recipientPhones,
-    required List<String> recipientNames,
     required String message,
     double? latitude,
     double? longitude,
+    int? batteryPercent,
     DateTime? createdAt,
   }) {
     final time = (createdAt ?? DateTime.now()).toUtc();
-    return add(
-      type: OfflineItemType.update,
+
+    return addToQueue(
+      requestType: LocalDatabase.requestTypeEmergencyAlert,
       createdAt: time,
-      payload: {
+      payload: jsonEncode({
         'version': 1,
-        'kind': safeCheckInKind,
+        'kind': kind.value,
         'recipient_phones': recipientPhones,
-        'recipient_names': recipientNames,
         'message': message,
         'latitude': ?latitude,
         'longitude': ?longitude,
+        'battery_percent': ?batteryPercent,
         'created_at': time.toIso8601String(),
-      },
+      }),
     );
   }
 
-  /// Queues a low-battery (<= 10%) last-known GPS alert in SQLite.
-  Future<OfflineItem> queueLowBatteryAlert({
-    required int batteryPercent,
-    required List<String> recipientPhones,
-    required String message,
-    double? latitude,
-    double? longitude,
-    DateTime? createdAt,
-  }) {
-    final time = (createdAt ?? DateTime.now()).toUtc();
-    return add(
-      type: OfflineItemType.update,
-      createdAt: time,
-      payload: {
-        'version': 1,
-        'kind': lowBatteryKind,
-        'battery_percent': batteryPercent,
-        'recipient_phones': recipientPhones,
-        'message': message,
-        'latitude': ?latitude,
-        'longitude': ?longitude,
-        'created_at': time.toIso8601String(),
-      },
-    );
+  /// Alerts of [kind] that are still waiting to be delivered.
+  Future<List<OfflineItem>> openEmergencyAlerts(
+    EmergencyAlertKind kind,
+  ) async {
+    final items = await getPendingItemsInOrder();
+    return items
+        .where(
+          (item) =>
+              item.requestType == LocalDatabase.requestTypeEmergencyAlert &&
+              item.decodedPayload['kind'] == kind.value,
+        )
+        .toList();
   }
 }
