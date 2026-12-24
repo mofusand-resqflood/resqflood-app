@@ -1,0 +1,103 @@
+{
+  "type": "FeatureCollection",
+  "name": "ResQFlood sample flood zones (RQF-416). Hand-drawn demo shapes, not real flood data.",
+  "sample": true,
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "sector_id": "sector-a",
+        "sector_name": "Sector A - Klang",
+        "severity": "critical",
+        "shelter_id": "20000000-0000-4000-8000-000000000002",
+        "pin": [101.4456, 3.0449]
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [101.4270, 3.0350],
+            [101.4440, 3.0270],
+            [101.4640, 3.0360],
+            [101.4660, 3.0530],
+            [101.4480, 3.0630],
+            [101.4290, 3.0540],
+            [101.4270, 3.0350]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "sector_id": "sector-b",
+        "sector_name": "Sector B - Shah Alam Central",
+        "severity": "high",
+        "shelter_id": "20000000-0000-4000-8000-000000000001",
+        "pin": [101.5280, 3.0738]
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [101.5090, 3.0610],
+            [101.5260, 3.0570],
+            [101.5400, 3.0700],
+            [101.5370, 3.0860],
+            [101.5200, 3.0910],
+            [101.5080, 3.0790],
+            [101.5090, 3.0610]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "sector_id": "sector-c",
+        "sector_name": "Sector C - Seksyen 7",
+        "severity": "high",
+        "shelter_id": "5e1e0000-0000-4000-8000-000000000001",
+        "pin": [101.4790, 3.0760]
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [101.4750, 3.0660],
+            [101.4900, 3.0620],
+            [101.5020, 3.0720],
+            [101.5000, 3.0860],
+            [101.4860, 3.0920],
+            [101.4740, 3.0820],
+            [101.4750, 3.0660]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "sector_id": "sector-d",
+        "sector_name": "Sector D - Petaling Jaya",
+        "severity": "moderate",
+        "shelter_id": "20000000-0000-4000-8000-000000000003",
+        "pin": [101.6067, 3.1073]
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [101.5890, 3.0980],
+            [101.6060, 3.0900],
+            [101.6240, 3.0990],
+            [101.6250, 3.1150],
+            [101.6080, 3.1240],
+            [101.5910, 3.1170],
+            [101.5890, 3.0980]
+          ]
+        ]
+      }
+    }
+  ]
+}
