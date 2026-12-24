@@ -117,4 +117,131 @@ class CaseService {
     // D. Update the team status
     await client.from('teams').update({'status': 'deployed'}).eq('id', teamId);
   }
+
+  /// RQF-389: link `duplicateCaseId` as a duplicate of `primaryCaseId`.
+  /// Only dispatchers or team leads can do this.
+  /// Does NOT delete either record.
+  Future<void> linkDuplicateCase({
+    required String duplicateCaseId,
+    required String primaryCaseId,
+  }) async {
+    if (duplicateCaseId == primaryCaseId) {
+      throw Exception('A case cannot be a duplicate of itself.');
+    }
+
+    final client = Supabase.instance.client;
+    final userId = client.auth.currentUser?.id;
+    if (userId == null) throw Exception('Not signed in.');
+
+    final profile = await client
+        .from('profiles')
+        .select('role, full_name')
+        .eq('id', userId)
+        .maybeSingle();
+    final role = profile?['role']?.toString() ?? '';
+    final actorName =
+        profile?['full_name']?.toString() ?? 'Responder';
+
+    if (role != 'dispatcher' && role != 'team_lead') {
+      throw Exception(
+        'Only dispatchers or team leads can link duplicate cases.',
+      );
+    }
+
+    // Update the duplicate case with the reference.
+    await client.from('cases').update({
+      'duplicate_of_case_id': primaryCaseId,
+      'is_duplicate': true,
+    }).eq('id', duplicateCaseId);
+
+    // Log a case update on the duplicate.
+    await client.from('case_updates').insert({
+      'case_id': duplicateCaseId,
+      'message': 'Linked as duplicate of primary case $primaryCaseId',
+      'update_type': 'duplicate_link',
+      'actor_name': actorName,
+      'actor_role': role,
+    });
+
+    // Log a case update on the primary.
+    await client.from('case_updates').insert({
+      'case_id': primaryCaseId,
+      'message': 'Duplicate case $duplicateCaseId linked',
+      'update_type': 'duplicate_link',
+      'actor_name': actorName,
+      'actor_role': role,
+    });
+  }
+
+  /// RQF-389: broadcast ETA delay to residents.
+  Future<void> broadcastEtaDelay({
+    required String caseId,
+    required int delayMinutes,
+    String? reason,
+  }) async {
+    if (delayMinutes <= 0) {
+      throw Exception('Delay must be at least 1 minute.');
+    }
+
+    final client = Supabase.instance.client;
+    final userId = client.auth.currentUser?.id;
+    if (userId == null) throw Exception('Not signed in.');
+
+    final profile = await client
+        .from('profiles')
+        .select('role, full_name')
+        .eq('id', userId)
+        .maybeSingle();
+    final role = profile?['role']?.toString() ?? 'first_responder';
+    final actorName =
+        profile?['full_name']?.toString() ?? 'Responder';
+
+    final trimmed = reason?.trim() ?? '';
+    final message = trimmed.isNotEmpty
+        ? 'ETA delayed by $delayMinutes min — $trimmed'
+        : 'ETA delayed by $delayMinutes min';
+
+    await client.from('case_updates').insert({
+      'case_id': caseId,
+      'message': message,
+      'update_type': 'eta_delay',
+      'eta_delay_minutes': delayMinutes,
+      'actor_name': actorName,
+      'actor_role': role,
+    });
+  }
+
+  /// RQF-389: candidate cases for duplicate linking (open + not yet linked
+  /// + not the same case). Prioritises same priority / nearby coords.
+  List<RescueCase> duplicateCandidates(
+      List<RescueCase> all,
+      RescueCase current,
+      ) {
+    final list = all
+        .where((c) =>
+    c.id != current.id &&
+        c.status != 'resolved' &&
+        c.duplicateOfCaseId == null)
+        .toList();
+
+    double? distance(RescueCase c) {
+      final lat1 = current.latitude;
+      final lng1 = current.longitude;
+      final lat2 = c.latitude;
+      final lng2 = c.longitude;
+      if (lat1 == null || lng1 == null || lat2 == null || lng2 == null) {
+        return null;
+      }
+      final dLat = lat1 - lat2;
+      final dLng = lng1 - lng2;
+      return dLat * dLat + dLng * dLng;
+    }
+
+    list.sort((a, b) {
+      final da = distance(a) ?? double.infinity;
+      final db = distance(b) ?? double.infinity;
+      return da.compareTo(db);
+    });
+    return list;
+  }
 }
