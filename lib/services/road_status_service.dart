@@ -64,29 +64,10 @@ class RoadStatusService {
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
   );
 
-  static const List<String> hazardTypes = [
-    'fallen_power_line',
-    'live_wire',
-    'strong_current',
-    'collapsed_structure',
-    'culvert_damage',
-  ];
-
-  static const List<String> severities = [
-    'critical',
-    'high',
-    'medium',
-    'low',
-  ];
-
-  static const List<String> infrastructureTags = [
-    'power_grid',
-    'drainage_culvert',
-    'bridge',
-    'building_structure',
-    'waterway',
-    'road_surface',
-  ];
+  static const List<String> hazardTypes = RoadStatus.hazardTypes;
+  static const List<String> severities = RoadStatus.severities;
+  static const List<String> infrastructureTags =
+      RoadStatus.infrastructureTags;
 
   /// Pending and verified road reports, newest first.
   Future<List<RoadStatus>> loadRoads() async {
