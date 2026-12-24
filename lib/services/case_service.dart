@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/rescue_case.dart';
@@ -116,5 +117,251 @@ class CaseService {
 
     // D. Update the team status
     await client.from('teams').update({'status': 'deployed'}).eq('id', teamId);
+  }
+
+  /// RQF-389: the longest ETA delay a responder can broadcast.
+  static const int maxEtaDelayMinutes = 720;
+
+  /// RQF-389: the text saved in the case update for an ETA delay.
+  static String etaDelayMessage(int delayMinutes, String? reason) {
+    final trimmed = reason?.trim() ?? '';
+    return trimmed.isNotEmpty
+        ? 'ETA delayed by $delayMinutes min — $trimmed'
+        : 'ETA delayed by $delayMinutes min';
+  }
+
+  /// RQF-389: checks the delay before anything is saved.
+  static void ensureValidDelay(int delayMinutes) {
+    if (delayMinutes < 1 || delayMinutes > maxEtaDelayMinutes) {
+      throw Exception(
+        'Delay must be between 1 and $maxEtaDelayMinutes minutes.',
+      );
+    }
+  }
+
+  /// RQF-389: only dispatchers and team leads may link duplicate cases.
+  static void ensureCanLinkDuplicate(Object? role) {
+    if (role != 'dispatcher' && role != 'team_lead') {
+      throw Exception(
+        'Only dispatchers or team leads can link duplicate cases.',
+      );
+    }
+  }
+
+  static String? _roleUserId;
+  static Future<String?>? _roleLookup;
+
+  /// RQF-389: the signed-in user's role, or null when it cannot be read
+  /// (not signed in, offline). It is read once per user.
+  static Future<String?> currentRole() {
+    final String? userId;
+    try {
+      userId = Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return Future<String?>.value(null);
+    }
+    if (userId == null) return Future<String?>.value(null);
+
+    if (_roleUserId != userId || _roleLookup == null) {
+      _roleUserId = userId;
+      _roleLookup = Supabase.instance.client
+          .from('profiles')
+          .select('role')
+          .eq('id', userId)
+          .maybeSingle()
+          .then<String?>((row) => row?['role']?.toString())
+          .catchError((Object _) {
+            // Try again next time (for example after the network returns).
+            _roleLookup = null;
+            return null;
+          });
+    }
+    return _roleLookup!;
+  }
+
+  /// RQF-389: one case cannot be linked twice, and a link cannot make a
+  /// chain (a duplicate of a duplicate) or point a case at itself.
+  static void ensureCanLink({
+    required Map<String, dynamic>? duplicate,
+    required Map<String, dynamic>? primary,
+    required bool duplicateHasDuplicates,
+  }) {
+    if (duplicate == null || primary == null) {
+      throw Exception('Case not found.');
+    }
+    if (duplicate['duplicate_of_case_id'] != null) {
+      throw Exception('This case is already linked as a duplicate.');
+    }
+    if (primary['duplicate_of_case_id'] != null) {
+      throw Exception(
+        'The chosen primary case is itself a duplicate. Pick the main case.',
+      );
+    }
+    if (duplicateHasDuplicates) {
+      throw Exception(
+        'Other cases are linked to this case. Link those to the primary '
+        'case instead.',
+      );
+    }
+  }
+
+  /// RQF-389: link `duplicateCaseId` as a duplicate of `primaryCaseId`.
+  /// Only dispatchers or team leads can do this.
+  /// Does NOT delete either record.
+  Future<void> linkDuplicateCase({
+    required String duplicateCaseId,
+    required String primaryCaseId,
+  }) async {
+    if (duplicateCaseId == primaryCaseId) {
+      throw Exception('A case cannot be a duplicate of itself.');
+    }
+
+    final client = Supabase.instance.client;
+    final userId = client.auth.currentUser?.id;
+    if (userId == null) throw Exception('Not signed in.');
+
+    final profile = await client
+        .from('profiles')
+        .select('role, full_name')
+        .eq('id', userId)
+        .maybeSingle();
+    final role = profile?['role']?.toString() ?? '';
+    final actorName = profile?['full_name']?.toString() ?? 'Responder';
+
+    ensureCanLinkDuplicate(role);
+
+    final duplicate = await client
+        .from('cases')
+        .select('id, duplicate_of_case_id')
+        .eq('id', duplicateCaseId)
+        .maybeSingle();
+    final primary = await client
+        .from('cases')
+        .select('id, duplicate_of_case_id')
+        .eq('id', primaryCaseId)
+        .maybeSingle();
+    final linkedToDuplicate = await client
+        .from('cases')
+        .select('id')
+        .eq('duplicate_of_case_id', duplicateCaseId)
+        .limit(1);
+    ensureCanLink(
+      duplicate: duplicate,
+      primary: primary,
+      duplicateHasDuplicates: linkedToDuplicate.isNotEmpty,
+    );
+
+    // The update only matches while the case is still not linked, so two
+    // dispatchers tapping together cannot both link it.
+    final linked = await client
+        .from('cases')
+        .update({
+          'duplicate_of_case_id': primaryCaseId,
+          'is_duplicate': true,
+        })
+        .eq('id', duplicateCaseId)
+        .isFilter('duplicate_of_case_id', null)
+        .select('id')
+        .maybeSingle();
+    if (linked == null) {
+      throw Exception('Could not link this case. It may already be linked.');
+    }
+
+    // One insert for both timelines, so both get the update or neither does.
+    await client.from('case_updates').insert([
+      {
+        'case_id': duplicateCaseId,
+        'message': 'Linked as duplicate of primary case $primaryCaseId',
+        'update_type': 'duplicate_link',
+        'actor_name': actorName,
+        'actor_role': role,
+      },
+      {
+        'case_id': primaryCaseId,
+        'message': 'Duplicate case $duplicateCaseId linked',
+        'update_type': 'duplicate_link',
+        'actor_name': actorName,
+        'actor_role': role,
+      },
+    ]);
+  }
+
+  /// RQF-389: broadcast an ETA delay on a case in the `cases` list.
+  /// This writes a timestamped row to that case's history.
+  /// To notify a resident, use [MissionService.broadcastEtaDelay] on the
+  /// resident's request.
+  Future<void> broadcastEtaDelay({
+    required String caseId,
+    required int delayMinutes,
+    String? reason,
+  }) async {
+    ensureValidDelay(delayMinutes);
+
+    final client = Supabase.instance.client;
+    final userId = client.auth.currentUser?.id;
+    if (userId == null) throw Exception('Not signed in.');
+
+    final profile = await client
+        .from('profiles')
+        .select('role, full_name')
+        .eq('id', userId)
+        .maybeSingle();
+    final role = profile?['role']?.toString() ?? 'first_responder';
+    final actorName = profile?['full_name']?.toString() ?? 'Responder';
+
+    await client.from('case_updates').insert({
+      'case_id': caseId,
+      'message': etaDelayMessage(delayMinutes, reason),
+      'update_type': 'eta_delay',
+      'eta_delay_minutes': delayMinutes,
+      'actor_name': actorName,
+      'actor_role': role,
+    });
+  }
+
+  /// RQF-389: distance in metres between two cases, or null when one has no
+  /// location.
+  static double? distanceMeters(RescueCase a, RescueCase b) {
+    final lat1 = a.latitude;
+    final lng1 = a.longitude;
+    final lat2 = b.latitude;
+    final lng2 = b.longitude;
+    if (lat1 == null || lng1 == null || lat2 == null || lng2 == null) {
+      return null;
+    }
+    const earthRadius = 6371000.0;
+    double rad(double d) => d * math.pi / 180;
+    final dLat = rad(lat2 - lat1);
+    final dLng = rad(lng2 - lng1);
+    final h =
+        math.pow(math.sin(dLat / 2), 2) +
+        math.cos(rad(lat1)) *
+            math.cos(rad(lat2)) *
+            math.pow(math.sin(dLng / 2), 2);
+    return 2 * earthRadius * math.asin(math.sqrt(h.toDouble()));
+  }
+
+  /// RQF-389: candidate cases for duplicate linking: open, not already
+  /// linked as a duplicate, and not the same case. Nearest first. Cases
+  /// without a location come last.
+  List<RescueCase> duplicateCandidates(
+    List<RescueCase> all,
+    RescueCase current,
+  ) {
+    final list = all
+        .where(
+          (c) =>
+              c.id != current.id &&
+              c.status != 'resolved' &&
+              !c.isLinkedDuplicate,
+        )
+        .toList();
+
+    list.sort((a, b) {
+      final da = distanceMeters(current, a) ?? double.infinity;
+      final db = distanceMeters(current, b) ?? double.infinity;
+      return da.compareTo(db);
+    });
+    return list;
   }
 }
