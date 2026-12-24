@@ -2,100 +2,104 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/stock_item.dart';
 
 class StockService {
+  // Returns an error stream (not a crash) when Supabase is not started,
+  // for example in widget tests. StockScreen then shows its error message.
   Stream<List<StockItem>> getStockStream() {
-    return Supabase.instance.client
+    final SupabaseClient client;
+    try {
+      client = Supabase.instance.client;
+    } catch (_) {
+      return Stream.error(StateError('Supabase is not initialised.'));
+    }
+    return client
         .from('stock_items')
         .stream(primaryKey: ['id'])
         .order('name', ascending: true)
-        .map((data) =>
-        data.map((json) => StockItem.fromJson(json)).toList());
+        .map((data) => data.map((json) => StockItem.fromJson(json)).toList());
   }
 
-  /// RQF-418: adjust quantity by [delta].
-  /// Validates the resulting quantity is not negative, updates
-  /// stock_items.quantity and writes a stock_movements row.
-  Future<void> adjustStockQuantity({
+  /// RQF-418: the most a manager can type or reach in one change.
+  static const int maxQuantity = 1000000;
+
+  /// RQF-418: checks a typed quantity before anything is saved.
+  /// Returns the number, or throws a message the screen can show.
+  static int parseQuantity(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) throw Exception('Enter a quantity.');
+
+    final value = int.tryParse(trimmed);
+    if (value == null) throw Exception('Enter a whole number.');
+    if (value < 0) throw Exception('Quantity cannot be negative.');
+    if (value > maxQuantity) {
+      throw Exception('Quantity cannot be more than $maxQuantity.');
+    }
+    return value;
+  }
+
+  /// RQF-418: change the quantity by [delta] (for example -10 or +10).
+  ///
+  /// The database adds [delta] to the quantity it holds right now, refuses a
+  /// result below 0, and saves the stock movement in the same step
+  /// ("received" for a rise, "issued" for a fall). Returns the new quantity.
+  Future<int> adjustStockQuantity({
     required StockItem item,
     required int delta,
-  }) async {
-    if (delta == 0) return;
+  }) {
+    if (delta == 0) return Future<int>.value(item.quantity);
+    return _adjust(item.id, {'p_delta': delta});
+  }
 
-    final db = Supabase.instance.client;
-    final userId = db.auth.currentUser?.id;
-    if (userId == null) {
-      throw Exception('You must be signed in to update stock.');
+  /// RQF-418: set the quantity to a typed total.
+  ///
+  /// The database works out the change from the quantity it holds right now
+  /// and saves a stock movement with the reason "adjustment", so a typed
+  /// count is not mistaken for stock given out. Returns the new quantity.
+  Future<int> setStockQuantity({
+    required StockItem item,
+    required int newQuantity,
+  }) {
+    if (newQuantity < 0) throw Exception('Quantity cannot be negative.');
+    if (newQuantity > maxQuantity) {
+      throw Exception('Quantity cannot be more than $maxQuantity.');
     }
-
-    final row = await db
-        .from('stock_items')
-        .select('quantity, organisation_id, shelter_id')
-        .eq('id', item.id)
-        .maybeSingle();
-
-    if (row == null) {
-      throw Exception('Stock item not found.');
-    }
-
-    final current = (row['quantity'] as num?)?.toInt() ?? 0;
-    final newQty = current + delta;
-    if (newQty < 0) {
-      throw Exception('Quantity cannot be negative.');
-    }
-
-    await db.from('stock_items').update({'quantity': newQty}).eq('id', item.id);
-
-    await db.from('stock_movements').insert({
-      'stock_item_id': item.id,
-      'organisation_id': row['organisation_id'],
-      'shelter_id': row['shelter_id'],
-      'delta': delta,
-      'reason': delta > 0 ? 'received' : 'issued',
-      'created_by': userId,
+    return _adjust(item.id, {
+      'p_new_quantity': newQuantity,
+      'p_reason': 'adjustment',
     });
   }
 
-  /// RQF-418: set an absolute quantity; computes the delta from the
-  /// current DB value and writes a stock movement.
-  Future<void> setStockQuantity({
-    required StockItem item,
-    required int newQuantity,
-  }) async {
-    if (newQuantity < 0) {
-      throw Exception('Quantity cannot be negative.');
+  Future<int> _adjust(String itemId, Map<String, dynamic> change) async {
+    final SupabaseClient client;
+    try {
+      client = Supabase.instance.client;
+    } catch (_) {
+      throw Exception('Stock cannot be saved right now.');
     }
-
-    final db = Supabase.instance.client;
-    final userId = db.auth.currentUser?.id;
-    if (userId == null) {
+    if (client.auth.currentUser == null) {
       throw Exception('You must be signed in to update stock.');
     }
 
-    final row = await db
-        .from('stock_items')
-        .select('quantity, organisation_id, shelter_id')
-        .eq('id', item.id)
-        .maybeSingle();
-
-    if (row == null) {
-      throw Exception('Stock item not found.');
+    try {
+      final result = await client.rpc(
+        'adjust_stock_quantity',
+        params: {'p_item_id': itemId, ...change},
+      );
+      return (result as num).toInt();
+    } on PostgrestException catch (e) {
+      throw Exception(_friendly(e));
     }
+  }
 
-    final current = (row['quantity'] as num?)?.toInt() ?? 0;
-    final delta = newQuantity - current;
-    if (delta == 0) return;
-
-    await db
-        .from('stock_items')
-        .update({'quantity': newQuantity})
-        .eq('id', item.id);
-
-    await db.from('stock_movements').insert({
-      'stock_item_id': item.id,
-      'organisation_id': row['organisation_id'],
-      'shelter_id': row['shelter_id'],
-      'delta': delta,
-      'reason': delta > 0 ? 'received' : 'issued',
-      'created_by': userId,
-    });
+  static String _friendly(PostgrestException e) {
+    switch (e.code) {
+      case '22003':
+        return 'Quantity cannot be negative.';
+      case 'P0002':
+        return 'Stock item not found.';
+      case '42501':
+        return 'You cannot change stock for this shelter.';
+      default:
+        return e.message;
+    }
   }
 }

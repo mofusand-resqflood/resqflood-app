@@ -1,20 +1,28 @@
+// ResQFlood | Shelter Manager | Stock: -10, +10 and manual quantity
 import 'package:flutter/material.dart';
 
+import '../../../../services/stock_service.dart';
+
+/// RQF-418: change a stock quantity with -10 / +10 or by typing a total.
+///
+/// The buttons call [onStep] with the change (-10 or +10). A typed number
+/// is checked here (empty, not a number, negative) and then sent to [onSet].
+/// Both callbacks throw an Exception with a message to show.
 class QuantityAdjuster extends StatefulWidget {
   const QuantityAdjuster({
     super.key,
     required this.quantity,
     required this.unit,
-    this.onChanged,
+    this.onStep,
+    this.onSet,
     this.enabled = true,
     this.step = 10,
   });
 
   final int quantity;
   final String unit;
-
-  /// Called with a validated, non-negative new quantity.
-  final Future<void> Function(int newQuantity)? onChanged;
+  final Future<void> Function(int delta)? onStep;
+  final Future<void> Function(int newQuantity)? onSet;
   final bool enabled;
   final int step;
 
@@ -49,15 +57,8 @@ class _QuantityAdjusterState extends State<QuantityAdjuster> {
     super.dispose();
   }
 
-  Future<void> _apply(int newQuantity) async {
+  Future<void> _run(Future<void> Function() action) async {
     if (_busy) return;
-
-    if (newQuantity < 0) {
-      setState(() => _error = 'Quantity cannot be negative.');
-      return;
-    }
-
-    if (widget.onChanged == null) return;
 
     setState(() {
       _busy = true;
@@ -65,59 +66,43 @@ class _QuantityAdjusterState extends State<QuantityAdjuster> {
     });
 
     try {
-      await widget.onChanged!(newQuantity);
-      if (mounted) {
-        _controller.text = newQuantity.toString();
-      }
+      await action();
     } catch (e) {
       if (mounted) {
-        setState(() {
-          _error = e.toString().replaceFirst('Exception: ', '');
-        });
+        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
       }
     } finally {
-      if (mounted) {
-        setState(() => _busy = false);
-      }
+      if (mounted) setState(() => _busy = false);
     }
   }
 
-  void _subtractStep() {
-    final target = widget.quantity - widget.step;
-    if (target < 0) {
+  Future<void> _step(int delta) async {
+    if (widget.quantity + delta < 0) {
       setState(() => _error = 'Quantity cannot go below 0.');
       return;
     }
-    _apply(target);
+    final onStep = widget.onStep;
+    if (onStep == null) return;
+    await _run(() => onStep(delta));
   }
 
-  void _addStep() {
-    _apply(widget.quantity + widget.step);
-  }
-
-  void _submitTyped() {
-    final trimmed = _controller.text.trim();
-    if (trimmed.isEmpty) {
-      setState(() => _error = 'Enter a quantity.');
+  Future<void> _submitTyped() async {
+    final int value;
+    try {
+      value = StockService.parseQuantity(_controller.text);
+    } catch (e) {
+      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
       return;
     }
-    final parsed = int.tryParse(trimmed);
-    if (parsed == null) {
-      setState(() => _error = 'Enter a valid number.');
-      return;
-    }
-    if (parsed < 0) {
-      setState(() => _error = 'Quantity cannot be negative.');
-      return;
-    }
-    _apply(parsed);
+    final onSet = widget.onSet;
+    if (onSet == null) return;
+    await _run(() => onSet(value));
   }
 
   @override
   Widget build(BuildContext context) {
-    final canDecrease =
-        widget.enabled && !_busy && widget.quantity >= widget.step;
-    final canIncrease = widget.enabled && !_busy;
+    final canUse = widget.enabled && !_busy;
+    final canDecrease = canUse && widget.quantity >= widget.step;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -129,7 +114,7 @@ class _QuantityAdjusterState extends State<QuantityAdjuster> {
               key: const Key('quantity_adjuster_minus'),
               label: '-${widget.step}',
               icon: Icons.remove,
-              onPressed: canDecrease ? _subtractStep : null,
+              onPressed: canDecrease ? () => _step(-widget.step) : null,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -137,9 +122,10 @@ class _QuantityAdjusterState extends State<QuantityAdjuster> {
                 key: const Key('quantity_adjuster_field'),
                 controller: _controller,
                 focusNode: _focusNode,
-                enabled: widget.enabled && !_busy,
-                keyboardType:
-                const TextInputType.numberWithOptions(signed: true),
+                enabled: canUse,
+                keyboardType: const TextInputType.numberWithOptions(
+                  signed: true,
+                ),
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 22,
@@ -163,7 +149,7 @@ class _QuantityAdjusterState extends State<QuantityAdjuster> {
               key: const Key('quantity_adjuster_plus'),
               label: '+${widget.step}',
               icon: Icons.add,
-              onPressed: canIncrease ? _addStep : null,
+              onPressed: canUse ? () => _step(widget.step) : null,
             ),
           ],
         ),
@@ -178,7 +164,7 @@ class _QuantityAdjusterState extends State<QuantityAdjuster> {
             ),
             TextButton(
               key: const Key('quantity_adjuster_set_button'),
-              onPressed: _busy ? null : _submitTyped,
+              onPressed: canUse ? _submitTyped : null,
               child: const Text('Set'),
             ),
           ],
