@@ -8,6 +8,7 @@ import 'deliver/deliver_screen.dart';
 import 'home/home_screen.dart';
 import 'needs/needs_screen.dart';
 import 'pledge/new_aid_pledge_sheet.dart';
+import 'profile/org_profile_sheet.dart';
 import 'stock/stock_screen.dart';
 
 class ShelterShell extends StatefulWidget {
@@ -67,8 +68,7 @@ class _ShelterShellState extends State<ShelterShell> {
 
   Future<void> _logout(BuildContext context) async {
     try {
-      await (widget.onSignOut?.call() ??
-          SessionService.instance.signOut());
+      await (widget.onSignOut?.call() ?? SessionService.instance.signOut());
     } catch (_) {
       if (!context.mounted) return;
 
@@ -80,6 +80,15 @@ class _ShelterShellState extends State<ShelterShell> {
     }
   }
 
+  void _openOrgProfile(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => OrgProfileSheet(onSignOut: widget.onSignOut),
+    );
+  }
+
   Future<void> _openNewPledge() async {
     await NewAidPledgeSheet.show(
       context,
@@ -88,19 +97,19 @@ class _ShelterShellState extends State<ShelterShell> {
   }
 
   List<Widget> get _pages => [
-        HomeScreen(
-          onOpenLiveTracking: _openDeliverTab,
-          onOpenNeedsTab: _openNeedsTab,
-          onOpenStockTab: _openStockTab,
-          onOpenHouseholds: _openCheckinTab,
-          onOpenOccupancy: _openCheckinTab,
-        ),
-        const NeedsScreen(),
-        const StockScreen(),
-        const ShelterCheckinSheet(),
-        const DeliverScreen(),
-        const ChatScreen(),
-      ];
+    HomeScreen(
+      onOpenLiveTracking: _openDeliverTab,
+      onOpenNeedsTab: _openNeedsTab,
+      onOpenStockTab: _openStockTab,
+      onOpenHouseholds: _openCheckinTab,
+      onOpenOccupancy: _openCheckinTab,
+    ),
+    const NeedsScreen(),
+    const StockScreen(),
+    const ShelterCheckinSheet(),
+    const DeliverScreen(),
+    const ChatScreen(),
+  ];
 
   Widget _buildChatIcon({required bool selected}) {
     final icon = Icon(
@@ -130,6 +139,12 @@ class _ShelterShellState extends State<ShelterShell> {
       appBar: AppBar(
         title: Text(_tabTitles[_selectedIndex]),
         actions: [
+          IconButton(
+            key: const Key('shelter_profile_button'),
+            tooltip: 'Organisation Profile',
+            onPressed: () => _openOrgProfile(context),
+            icon: const Icon(Icons.account_circle_outlined),
+          ),
           IconButton(
             key: const Key('shelter_logout_button'),
             tooltip: 'Log Out',

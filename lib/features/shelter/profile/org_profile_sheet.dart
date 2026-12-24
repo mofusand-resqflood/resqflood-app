@@ -1,12 +1,16 @@
-// ResQFlood | Shelter Manager | Organisation Profile
-
+// ResQFlood | Shelter Manager | Organisation Profile (RQF-435)
 import 'package:flutter/material.dart';
 
 import '../../../services/org_profile_service.dart';
+import '../../../services/session_service.dart';
+import 'widgets/capabilities_equipment_list.dart';
+import 'widgets/recognition_card.dart';
 import 'widgets/volunteers_list.dart';
 
 class OrgProfileSheet extends StatefulWidget {
-  const OrgProfileSheet({super.key});
+  const OrgProfileSheet({super.key, this.onSignOut});
+
+  final Future<void> Function()? onSignOut;
 
   @override
   State<OrgProfileSheet> createState() => _OrgProfileSheetState();
@@ -14,6 +18,7 @@ class OrgProfileSheet extends StatefulWidget {
 
 class _OrgProfileSheetState extends State<OrgProfileSheet> {
   late Future<OrgProfileSnapshot> _profileFuture;
+  bool _signingOut = false;
 
   @override
   void initState() {
@@ -27,6 +32,47 @@ class _OrgProfileSheetState extends State<OrgProfileSheet> {
 
   void _refresh() {
     setState(_loadProfile);
+  }
+
+  Future<void> _confirmSignOut() async {
+    if (_signingOut) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Log out?'),
+        content: const Text(
+          'You will be returned to Role Selection. Sign in again to continue '
+              'as a Shelter Manager, Responder or Resident.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Log Out'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _signingOut = true);
+    Navigator.of(context).pop(); // close the profile sheet
+
+    try {
+      await (widget.onSignOut?.call() ?? SessionService.instance.signOut());
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Log out could not finish. Please retry.'),
+        ),
+      );
+    }
   }
 
   @override
@@ -103,7 +149,11 @@ class _OrgProfileSheetState extends State<OrgProfileSheet> {
                     );
                   }
 
-                  return _ProfileContent(profile: profile);
+                  return _ProfileContent(
+                    profile: profile,
+                    signingOut: _signingOut,
+                    onLogout: _confirmSignOut,
+                  );
                 },
               ),
             ),
@@ -115,9 +165,15 @@ class _OrgProfileSheetState extends State<OrgProfileSheet> {
 }
 
 class _ProfileContent extends StatelessWidget {
-  const _ProfileContent({required this.profile});
+  const _ProfileContent({
+    required this.profile,
+    required this.signingOut,
+    required this.onLogout,
+  });
 
   final OrgProfileSnapshot profile;
+  final bool signingOut;
+  final VoidCallback onLogout;
 
   @override
   Widget build(BuildContext context) {
@@ -126,6 +182,7 @@ class _ProfileContent extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
       children: [
+        // Organisation header
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
@@ -182,7 +239,47 @@ class _ProfileContent extends StatelessWidget {
             ],
           ),
         ),
+
+        const SizedBox(height: 16),
+
+        // RQF-435: Recognition card
+        RecognitionCard(profile: profile),
+
         const SizedBox(height: 20),
+
+        // Authorised zones
+        const _SectionHeading(
+          icon: Icons.map_outlined,
+          title: 'Authorised zones',
+        ),
+        const SizedBox(height: 10),
+        if (profile.authorisedZones.isEmpty)
+          const _EmptyHint(text: 'No authorised zones listed.')
+        else
+          Wrap(
+            key: const Key('authorised_zones'),
+            spacing: 6,
+            runSpacing: 6,
+            children: profile.authorisedZones
+                .map(
+                  (zone) => Chip(
+                avatar: const Icon(
+                  Icons.location_on_outlined,
+                  size: 16,
+                  color: Color(0xFF147D70),
+                ),
+                label: Text(zone, style: const TextStyle(fontSize: 11.5)),
+                visualDensity: VisualDensity.compact,
+                backgroundColor: const Color(0xFFE8F4F1),
+                side: const BorderSide(color: Color(0xFFCDE7E2)),
+              ),
+            )
+                .toList(),
+          ),
+
+        const SizedBox(height: 20),
+
+        // Assigned shelter
         const _SectionHeading(
           icon: Icons.location_on_outlined,
           title: 'Assigned shelter',
@@ -221,7 +318,10 @@ class _ProfileContent extends StatelessWidget {
             ),
           ],
         ),
+
         const SizedBox(height: 20),
+
+        // Occupancy
         const _SectionHeading(
           icon: Icons.people_alt_outlined,
           title: 'Shelter occupancy',
@@ -263,19 +363,69 @@ class _ProfileContent extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               '${percentage.toStringAsFixed(1)}% occupied · '
-              '${profile.availableCapacity} spaces available',
+                  '${profile.availableCapacity} spaces available',
               style: const TextStyle(color: Color(0xFF667085), fontSize: 13),
             ),
           ],
         ),
+
         const SizedBox(height: 20),
+
+        // Volunteers
         _SectionHeading(
           icon: Icons.volunteer_activism_outlined,
           title: 'Active volunteers (${profile.volunteers.length})',
         ),
         const SizedBox(height: 10),
         VolunteersList(volunteers: profile.volunteers),
+
+        const SizedBox(height: 20),
+
+        // Capabilities & equipment
+        CapabilitiesEquipmentList(profile: profile),
+
+        const SizedBox(height: 28),
+
+        // Log Out
+        SizedBox(
+          width: double.infinity,
+          height: 50,
+          child: FilledButton.icon(
+            key: const Key('org_profile_logout_button'),
+            onPressed: signingOut ? null : onLogout,
+            icon: const Icon(Icons.logout),
+            label: Text(
+              signingOut ? 'Logging out...' : 'Log Out',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFD92D20),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Logging out returns you to Role Selection.',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 12, color: Color(0xFF667085)),
+        ),
       ],
+    );
+  }
+}
+
+class _EmptyHint extends StatelessWidget {
+  const _EmptyHint({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: const TextStyle(fontSize: 13, color: Color(0xFF667085)),
     );
   }
 }
