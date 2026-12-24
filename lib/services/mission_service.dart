@@ -425,4 +425,37 @@ class MissionService {
       historySaved: history != null,
     );
   }
+
+  /// RQF-389: broadcasts an ETA delay update on the case's timeline.
+  Future<void> broadcastEtaDelay({
+    required String caseId,
+    required int delayMinutes,
+    String? reason,
+  }) async {
+    final db = Supabase.instance.client;
+    final userId = db.auth.currentUser?.id;
+    if (userId == null) throw Exception('Not signed in.');
+
+    final profile = await db
+        .from('profiles')
+        .select('role, full_name')
+        .eq('id', userId)
+        .maybeSingle();
+    final role = profile?['role']?.toString() ?? 'first_responder';
+    final actorName = profile?['full_name']?.toString() ?? 'Responder';
+
+    final trimmed = reason?.trim() ?? '';
+    final message = trimmed.isNotEmpty
+        ? 'ETA delayed by $delayMinutes min — $trimmed'
+        : 'ETA delayed by $delayMinutes min';
+
+    await db.from('case_updates').insert({
+      'case_id': caseId,
+      'message': message,
+      'update_type': 'eta_delay',
+      'eta_delay_minutes': delayMinutes,
+      'actor_name': actorName,
+      'actor_role': role,
+    });
+  }
 }
