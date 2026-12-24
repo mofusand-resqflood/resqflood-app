@@ -280,14 +280,18 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
         ),
         const SizedBox(height: 16),
         for (final category in _checklist) ...[
-          Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            // A Material (not a coloured Container) so the tick ripple of
+            // each item is visible and Flutter raises no ListTile error.
+            child: Material(
               color: Colors.grey.shade50,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.grey.shade200),
-            ),
-            child: Column(
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: Colors.grey.shade200),
+              ),
+              child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
@@ -322,6 +326,7 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
                     ),
                   ),
               ],
+              ),
             ),
           ),
         ],
