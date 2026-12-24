@@ -77,6 +77,9 @@ class RoadStatus {
   final double latitude;
   final double longitude;
   final DateTime? verifiedAt;
+  final String? hazardType;
+  final String severity;
+  final String? infrastructureTag;
 
   /// RQF-388: hazard classification.
   final String? hazardType;
@@ -84,6 +87,31 @@ class RoadStatus {
   final String? infrastructureTag;
 
   bool get isVerified => status == 'verified';
+  bool get isHazard => hazardType != null && hazardType!.trim().isNotEmpty;
+
+  String get hazardLabel {
+    switch (hazardType) {
+      case 'fallen_power_line':
+        return 'Fallen Power Line';
+      case 'live_wire':
+        return 'Live Wire';
+      case 'strong_current':
+        return 'Strong Current';
+      case 'collapsed_structure':
+        return 'Collapsed Structure';
+      case 'culvert_damage':
+        return 'Culvert Damage';
+      default:
+        return (hazardType ?? '').replaceAll('_', ' ');
+    }
+  }
+
+  String get severityLabel => severity.isEmpty
+      ? 'Medium'
+      : '${severity[0].toUpperCase()}${severity.substring(1)}';
+
+  String get infrastructureLabel =>
+      (infrastructureTag ?? '').replaceAll('_', ' ').trim();
 
   bool get isHazard => hazardType != null && hazardType!.trim().isNotEmpty;
 

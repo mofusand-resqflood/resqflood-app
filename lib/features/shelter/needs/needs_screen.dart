@@ -6,16 +6,21 @@ import '../../../services/needs_service.dart';
 import '../../../services/pledge_service.dart';
 import '../pledge/new_aid_pledge_sheet.dart';
 import 'widgets/area_need_card.dart';
+import 'widgets/demand_inundation_map.dart';
 
 class NeedsScreen extends StatefulWidget {
   const NeedsScreen({
     super.key,
     this.needsService = const NeedsService(),
     this.pledgeService,
+    this.showMapTiles = true,
   });
 
   final NeedsService needsService;
   final PledgeService? pledgeService;
+
+  /// Tests set this to false so no map tiles are downloaded.
+  final bool showMapTiles;
 
   @override
   State<NeedsScreen> createState() => _NeedsScreenState();
@@ -23,6 +28,10 @@ class NeedsScreen extends StatefulWidget {
 
 class _NeedsScreenState extends State<NeedsScreen> {
   late Future<List<AreaNeed>> _needs;
+
+  /// RQF-416: one key per area card, so a map pin can scroll to its card.
+  final Map<String, GlobalKey> _cardKeys = {};
+  String? _focusedAreaId;
 
   @override
   void initState() {
@@ -47,6 +56,45 @@ class _NeedsScreenState extends State<NeedsScreen> {
       context,
       prefill: need.toPledgePrefill(sourceLabel: 'Area Needs'),
       pledgeService: widget.pledgeService,
+    );
+  }
+
+  /// RQF-416: highlights the card of the tapped pin and scrolls to it.
+  void _focusArea(AreaNeed need) {
+    setState(() {
+      _focusedAreaId = need.id;
+    });
+    final cardContext = _cardKeys[need.id]?.currentContext;
+    if (cardContext == null) return;
+    Scrollable.ensureVisible(
+      cardContext,
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeInOut,
+    );
+  }
+
+  Widget _areaCard(BuildContext context, AreaNeed need) {
+    final theme = Theme.of(context);
+    final isFocused = need.id == _focusedAreaId;
+    return Theme(
+      key: _cardKeys.putIfAbsent(need.id, GlobalKey.new),
+      data: isFocused
+          ? theme.copyWith(
+              cardTheme: theme.cardTheme.copyWith(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: theme.colorScheme.primary, width: 3),
+                ),
+              ),
+            )
+          : theme,
+      child: Semantics(
+        selected: isFocused,
+        child: AreaNeedCard(
+          need: need,
+          onPledge: () => _openPledgeForNeed(need),
+        ),
+      ),
     );
   }
 
@@ -102,17 +150,23 @@ class _NeedsScreenState extends State<NeedsScreen> {
               ],
             );
           }
-          return ListView.builder(
+          // Not a lazy list: every card must exist so a pin can scroll to it.
+          return SingleChildScrollView(
             key: const Key('shelter_needs_list'),
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-            itemCount: needs.length,
-            itemBuilder: (context, index) {
-              final need = needs[index];
-              return AreaNeedCard(
-                need: need,
-                onPledge: () => _openPledgeForNeed(need),
-              );
-            },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DemandInundationMap(
+                  areas: needs,
+                  selectedAreaId: _focusedAreaId,
+                  onAreaSelected: _focusArea,
+                  showTiles: widget.showMapTiles,
+                ),
+                for (final need in needs) _areaCard(context, need),
+              ],
+            ),
           );
         },
       ),
