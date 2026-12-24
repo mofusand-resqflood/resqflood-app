@@ -1,6 +1,7 @@
 // ResQFlood | First Responder | Maps
 //
 // RQF-378: one road report as a responder sees it.
+// RQF-388: electrical, swift-water and structural hazard tags on the map.
 //
 // A report has a status (pending or verified), a water level and an obstacle.
 // Resident reports only fill the note, so the water level and obstacle fall
@@ -19,6 +20,9 @@ class RoadStatus {
     this.latitude = 0,
     this.longitude = 0,
     this.verifiedAt,
+    this.hazardType,
+    this.severity = 'medium',
+    this.infrastructureTag,
   });
 
   /// Choices on the report screen.
@@ -37,6 +41,31 @@ class RoadStatus {
     'Vehicle',
   ];
 
+  /// RQF-388 hazard choices.
+  static const List<String> hazardTypes = [
+    'fallen_power_line',
+    'live_wire',
+    'strong_current',
+    'collapsed_structure',
+    'culvert_damage',
+  ];
+
+  static const List<String> severities = [
+    'critical',
+    'high',
+    'medium',
+    'low',
+  ];
+
+  static const List<String> infrastructureTags = [
+    'power_grid',
+    'drainage_culvert',
+    'bridge',
+    'building_structure',
+    'waterway',
+    'road_surface',
+  ];
+
   final String id;
   final String roadName;
 
@@ -49,12 +78,42 @@ class RoadStatus {
   final double longitude;
   final DateTime? verifiedAt;
 
+  /// RQF-388: hazard classification.
+  final String? hazardType;
+  final String severity;
+  final String? infrastructureTag;
+
   bool get isVerified => status == 'verified';
 
-  /// IMPASSABLE when the water is high, something blocks the road, or the
-  /// note says so. Otherwise the road is PASSABLE.
+  bool get isHazard => hazardType != null && hazardType!.trim().isNotEmpty;
+
+  String get hazardLabel {
+    switch (hazardType) {
+      case 'fallen_power_line':
+        return 'Fallen Power Line';
+      case 'live_wire':
+        return 'Live Wire';
+      case 'strong_current':
+        return 'Strong Current';
+      case 'collapsed_structure':
+        return 'Collapsed Structure';
+      case 'culvert_damage':
+        return 'Culvert Damage';
+      default:
+        return (hazardType ?? '').replaceAll('_', ' ');
+    }
+  }
+
+  String get severityLabel => severity.toUpperCase();
+
+  String get infrastructureLabel =>
+      (infrastructureTag ?? '').replaceAll('_', ' ');
+
+  /// IMPASSABLE when the water is high, something blocks the road, the note
+  /// says so, or the pin is tagged as a hazard. Otherwise PASSABLE.
   bool get isImpassable =>
-      impassableFor(waterLevel: waterLevel, obstacle: obstacle, note: note);
+      isHazard ||
+          impassableFor(waterLevel: waterLevel, obstacle: obstacle, note: note);
 
   static bool impassableFor({
     required String waterLevel,
@@ -97,6 +156,9 @@ class RoadStatus {
       latitude: (json['latitude'] as num?)?.toDouble() ?? 0,
       longitude: (json['longitude'] as num?)?.toDouble() ?? 0,
       verifiedAt: DateTime.tryParse((json['verified_at'] ?? '').toString()),
+      hazardType: _readHazardType(json['hazard_type'], note),
+      severity: _readSeverity(json['severity']),
+      infrastructureTag: _readString(json['infrastructure_tag']),
     );
   }
 
@@ -112,6 +174,9 @@ class RoadStatus {
       latitude: road.latitude,
       longitude: road.longitude,
       verifiedAt: road.verifiedAt,
+      hazardType: _readHazardType(null, road.note),
+      severity: _readSeverity(null),
+      infrastructureTag: null,
     );
   }
 
@@ -124,10 +189,35 @@ class RoadStatus {
       longitude: longitude,
       status: status,
       verifiedAt: verifiedAt,
+      hazardType: hazardType,
+      severity: severity,
+      infrastructureTag: infrastructureTag,
     );
   }
 
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'road_name': roadName,
+      'status': status,
+      'note': note,
+      'water_level': waterLevel,
+      'obstacle': obstacle,
+      'latitude': latitude,
+      'longitude': longitude,
+      'verified_at': verifiedAt?.toIso8601String(),
+      'hazard_type': hazardType,
+      'severity': severity,
+      'infrastructure_tag': infrastructureTag,
+    };
+  }
+
   static final RegExp _meters = RegExp(r'\b\d+(\.\d+)?\s*m(eters?)?\b');
+
+  static String _readString(Object? value) {
+    final text = (value ?? '').toString().trim();
+    return text.isEmpty ? '' : text;
+  }
 
   static String _readWaterLevel(Object? column, String note) {
     final value = (column ?? '').toString().trim();
@@ -154,5 +244,33 @@ class RoadStatus {
     if (words.contains('collapse')) return 'Road Collapse';
     return 'None';
   }
+
+  static String? _readHazardType(Object? column, String note) {
+    final value = (column ?? '').toString().trim();
+    if (value.isNotEmpty) return value;
+
+    // Fallback when a hazard only exists in the note (offline queue / older rows).
+    final words = note.toLowerCase();
+    if (words.contains('live wire') || words.contains('live_wire')) {
+      return 'live_wire';
+    }
+    if (words.contains('power line') || words.contains('power_line')) {
+      return 'fallen_power_line';
+    }
+    if (words.contains('strong current') || words.contains('strong_current')) {
+      return 'strong_current';
+    }
+    if (words.contains('collapsed structure') ||
+        words.contains('collapsed_structure')) {
+      return 'collapsed_structure';
+    }
+    if (words.contains('culvert')) return 'culvert_damage';
+    return null;
+  }
+
+  static String _readSeverity(Object? column) {
+    final value = (column ?? '').toString().trim().toLowerCase();
+    if (severities.contains(value)) return value;
+    return 'medium';
+  }
 }
- 
