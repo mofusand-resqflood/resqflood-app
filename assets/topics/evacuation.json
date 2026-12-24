@@ -70,5 +70,127 @@
       "notes_en": "The number is different in each district. Ask the staff at your relief centre (PPS), or check your local council or district office.",
       "notes_bm": "Nombor ini berbeza bagi setiap daerah. Tanya petugas di pusat pemindahan (PPS) anda, atau semak majlis tempatan atau pejabat daerah anda."
     }
+  ],
+  "go_bag_checklist": [
+    {
+      "id": "documents",
+      "title_en": "Important Documents",
+      "title_bm": "Dokumen Penting",
+      "items": [
+        {
+          "id": "doc_ic",
+          "label_en": "MyKad / IC & passports (in waterproof pouch)",
+          "label_bm": "MyKad / Kad Pengenalan & pasport (dalam beg kalis air)"
+        },
+        {
+          "id": "doc_birth_cert",
+          "label_en": "Birth certificates, marriage certificate & insurance policies",
+          "label_bm": "Sijil lahir, sijil nikah & polisi insurans"
+        },
+        {
+          "id": "doc_cash",
+          "label_en": "Emergency cash & bank cards",
+          "label_bm": "Wang tunai kecemasan & kad bank"
+        },
+        {
+          "id": "doc_contacts",
+          "label_en": "Printed list of family & emergency phone numbers",
+          "label_bm": "Senarai bercetak nombor telefon keluarga & kecemasan"
+        }
+      ]
+    },
+    {
+      "id": "medicine",
+      "title_en": "Medicine & First Aid",
+      "title_bm": "Ubat-ubatan & Pertolongan Cemas",
+      "items": [
+        {
+          "id": "med_prescription",
+          "label_en": "Daily prescription medicine (at least 7-day supply)",
+          "label_bm": "Ubat preskripsi harian (bekalan sekurang-kurangnya 7 hari)"
+        },
+        {
+          "id": "med_first_aid",
+          "label_en": "First aid kit (bandages, antiseptic, plasters, painkillers)",
+          "label_bm": "Peti pertolongan cemas (pembalut, antiseptik, plaster, ubat tahan sakit)"
+        },
+        {
+          "id": "med_special",
+          "label_en": "Inhaler, glasses, spare batteries for medical devices",
+          "label_bm": "Inhaler, cermin mata, bateri ganti untuk alat perubatan"
+        }
+      ]
+    },
+    {
+      "id": "power",
+      "title_en": "Power & Communication",
+      "title_bm": "Kuasa & Komunikasi",
+      "items": [
+        {
+          "id": "pwr_bank",
+          "label_en": "Fully charged power bank & charging cables",
+          "label_bm": "Power bank dicas penuh & kabel pengecas"
+        },
+        {
+          "id": "pwr_torch",
+          "label_en": "Flashlight / headlamp with extra batteries",
+          "label_bm": "Lampu suluh / lampu kepala dengan bateri tambahan"
+        },
+        {
+          "id": "pwr_whistle",
+          "label_en": "Whistle (to signal rescuers) & portable radio",
+          "label_bm": "Wisel (untuk beri isyarat penyelamat) & radio mudah alih"
+        }
+      ]
+    },
+    {
+      "id": "food",
+      "title_en": "Dry Food & Water",
+      "title_bm": "Makanan Kering & Air",
+      "items": [
+        {
+          "id": "food_water",
+          "label_en": "Bottled drinking water (2L per person)",
+          "label_bm": "Air minuman botol (2L seorang)"
+        },
+        {
+          "id": "food_dry",
+          "label_en": "Dry food (biscuits, energy bars, instant noodles, canned food)",
+          "label_bm": "Makanan kering (biskut, bar tenaga, mi segera, makanan tin)"
+        },
+        {
+          "id": "food_baby",
+          "label_en": "Baby formula / milk powder & special dietary food (if needed)",
+          "label_bm": "Susu formula bayi & makanan khas (jika perlu)"
+        }
+      ]
+    },
+    {
+      "id": "hygiene",
+      "title_en": "Hygiene & Essentials",
+      "title_bm": "Kebersihan & Keperluan Asas",
+      "items": [
+        {
+          "id": "hyg_toiletries",
+          "label_en": "Toothbrush, toothpaste, soap, wet wipes & tissue",
+          "label_bm": "Berus gigi, ubat gigi, sabun, tisu basah & tisu kering"
+        },
+        {
+          "id": "hyg_sanitary",
+          "label_en": "Sanitary pads / adult or baby diapers (if needed)",
+          "label_bm": "Tuala wanita / lampin dewasa atau bayi (jika perlu)"
+        },
+        {
+          "id": "hyg_clothes",
+          "label_en": "Spare clothes, underwear, towel & raincoat / poncho",
+          "label_bm": "Pakaian ganti, pakaian dalam, tuala & baju hujan / ponco"
+        },
+        {
+          "id": "hyg_mask",
+          "label_en": "Face masks, hand sanitizer & plastic garbage bags",
+          "label_bm": "Pelitup muka, cecair pembasmi kuman & beg plastik sampah"
+        }
+      ]
+    }
   ]
 }
