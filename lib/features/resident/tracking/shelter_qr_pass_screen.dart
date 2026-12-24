@@ -1,3 +1,6 @@
+// ResQFlood | Resident | Track: My Shelter QR Pass (RQF-321, RQF-430)
+//
+// The QR carries only the anonymous household ID, for example HH-8402.
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -5,10 +8,12 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../models/household.dart';
+
 class ShelterQrPassScreen extends StatefulWidget {
   const ShelterQrPassScreen({super.key, this.fetchPass, this.currentUserId});
 
-  /// Replaces the get_my_shelter_qr_pass call. The app leaves it empty and
+  /// Replaces the get_my_household_pass call. The app leaves it empty and
   /// tests pass a fake.
   final Future<Map<String, dynamic>> Function()? fetchPass;
 
@@ -24,8 +29,7 @@ class _ShelterQrPassScreenState extends State<ShelterQrPassScreen> {
   String? _error;
   bool _loading = true;
   bool _offlineCache = false;
-  bool _isSosPass = false;
-  String? _sosToken;
+  bool _justArrived = false;
   bool _routeChecked = false;
 
   String? get _userId {
@@ -43,14 +47,15 @@ class _ShelterQrPassScreenState extends State<ShelterQrPassScreen> {
     _routeChecked = true;
 
     final argument = ModalRoute.of(context)?.settings.arguments;
-    if (argument is String && argument.isNotEmpty) {
-      // Existing SOS one-time pass. Do not change its token or behaviour.
-      _isSosPass = true;
-      _sosToken = argument;
-      _loading = false;
-    } else {
-      _loadPersonalPass();
-    }
+    // "I Am Safe" opens this screen after the resident arrives at a PPS. It
+    // shows the same household QR, with an arrival message above it.
+    _justArrived = argument is String && argument.isNotEmpty;
+    _loadPersonalPass();
+  }
+
+  String? _codeOf(Map<String, dynamic> pass) {
+    final code = pass['household_code'];
+    return code is String ? Household.parseCode(code) : null;
   }
 
   Future<void> _loadPersonalPass() async {
@@ -65,13 +70,11 @@ class _ShelterQrPassScreenState extends State<ShelterQrPassScreen> {
         pass = Map<String, dynamic>.from(await fetch());
       } else {
         final result = await Supabase.instance.client.rpc(
-          'get_my_shelter_qr_pass',
+          'get_my_household_pass',
         );
         pass = Map<String, dynamic>.from(result as Map);
       }
-      final token = pass['token'] as String?;
-
-      if (token == null || token.length != 64) {
+      if (_codeOf(pass) == null) {
         throw Exception('The server returned an invalid shelter pass.');
       }
 
@@ -97,9 +100,8 @@ class _ShelterQrPassScreenState extends State<ShelterQrPassScreen> {
 
       if (cached != null) {
         final pass = Map<String, dynamic>.from(jsonDecode(cached) as Map);
-        final token = pass['token'] as String?;
 
-        if (token != null && token.length == 64) {
+        if (_codeOf(pass) != null) {
           if (!mounted) return;
           setState(() {
             _pass = pass;
@@ -132,59 +134,34 @@ class _ShelterQrPassScreenState extends State<ShelterQrPassScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_isSosPass) {
-      return _buildSosPass(context);
-    }
-
     return Scaffold(
       appBar: AppBar(title: const Text('PPS Shelter QR Pass')),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
-          child: _buildPersonalPass(context),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSosPass(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('PPS Shelter QR Pass')),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.check_circle, color: Colors.green, size: 56),
-              const SizedBox(height: 16),
-              Text(
-                'You have confirmed your arrival',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Show this QR pass to the PPS registration team.',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 24),
-              QrImageView(
-                key: ValueKey(_sosToken!),
-                data: _sosToken!,
-                version: QrVersions.auto,
-                size: 240,
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Keep this pass available for shelter check-in.',
-                textAlign: TextAlign.center,
-              ),
+              if (_justArrived) ..._buildArrivalMessage(context),
+              _buildPersonalPass(context),
             ],
           ),
         ),
       ),
     );
+  }
+
+  List<Widget> _buildArrivalMessage(BuildContext context) {
+    return [
+      const Icon(Icons.check_circle, color: Colors.green, size: 56),
+      const SizedBox(height: 16),
+      Text(
+        'You have confirmed your arrival',
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
+      const SizedBox(height: 24),
+    ];
   }
 
   Widget _buildPersonalPass(BuildContext context) {
@@ -226,7 +203,7 @@ class _ShelterQrPassScreenState extends State<ShelterQrPassScreen> {
     }
 
     final pass = _pass!;
-    final token = pass['token'] as String;
+    final code = _codeOf(pass)!;
     final name = (pass['full_name'] as String? ?? '').trim();
     final peopleCount = (pass['people_count'] as num?)?.toInt() ?? 0;
 
@@ -259,11 +236,17 @@ class _ShelterQrPassScreenState extends State<ShelterQrPassScreen> {
           ),
         const SizedBox(height: 20),
         QrImageView(
-          // The key is the token, so the QR always matches the current pass.
-          key: ValueKey(token),
-          data: token,
+          // The key is the code, so the QR always matches the current pass.
+          key: ValueKey(code),
+          data: code,
           version: QrVersions.auto,
           size: 240,
+        ),
+        const SizedBox(height: 12),
+        Text(
+          code,
+          style: Theme.of(context).textTheme.headlineSmall,
+          textAlign: TextAlign.center,
         ),
         const SizedBox(height: 20),
         if (name.isNotEmpty)
@@ -282,7 +265,7 @@ class _ShelterQrPassScreenState extends State<ShelterQrPassScreen> {
         ),
         const SizedBox(height: 8),
         const Text(
-          'This pass identifies your resident account. '
+          'The QR code holds only your anonymous household ID. '
           'It does not mean you have been checked in.',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 12),
