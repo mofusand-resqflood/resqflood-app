@@ -1,14 +1,8 @@
 // ResQFlood | First Responder | Home: Operational picture
 //
 // RQF-367: mini operational map on the Command Center (Home) tab.
-// Shows victim case pins coloured by priority, other rescue teams,
-// hazard zones, road closures and PPS (relief centre) locations on
-// OpenStreetMap tiles (flutter_map).
-//
-// The map only draws the data it is given. The Home tab gives it live data
-// through LiveOperationalMap (live_operational_map.dart). There is no hazard
-// zone table yet, so no hazard zones are drawn there.
-// MiniOperationalMapData.sample() is clearly labelled sample data for tests.
+// RQF-388: renders distinct hazard markers for electrical, swift-water and
+// structural hazards on top of road closures.
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -56,7 +50,7 @@ class MiniOperationalMapData {
   final List<TeamLocationSnapshot> teams;
   final List<MapHazardZone> hazardZones;
 
-  /// Verified road closures.
+  /// Verified road closures and hazard pins.
   final List<BlockedRoad> roadClosures;
 
   /// PPS (Pusat Pemindahan Sementara) relief centres.
@@ -69,17 +63,17 @@ class MiniOperationalMapData {
   List<RescueCase> get mappableCases => cases
       .where(
         (c) =>
-            c.latitude != null && c.longitude != null && c.status != 'resolved',
-      )
+    c.latitude != null && c.longitude != null && c.status != 'resolved',
+  )
       .toList();
 
   /// Open cases with no GPS, so they cannot be pinned.
   int get casesWithoutGps => cases
       .where(
         (c) =>
-            c.status != 'resolved' &&
-            (c.latitude == null || c.longitude == null),
-      )
+    c.status != 'resolved' &&
+        (c.latitude == null || c.longitude == null),
+  )
       .length;
 
   List<MapHazardZone> get drawableHazardZones =>
@@ -97,7 +91,6 @@ class MiniOperationalMapData {
   bool get isEmpty => allPoints.isEmpty;
 
   /// Sample operational picture around Skudai, Johor (near UTM).
-  /// Used until the live feeds for every layer are connected.
   static MiniOperationalMapData sample() {
     final now = DateTime(2026, 12, 11, 9, 0);
     return MiniOperationalMapData(
@@ -248,6 +241,11 @@ class OperationalMapColors {
   static const hazardHigh = Colors.red;
   static const hazardMedium = Colors.amber;
 
+  // RQF-388 distinct hazard colours
+  static const hazardElectrical = Colors.amber;
+  static const hazardWater = Colors.blue;
+  static const hazardStructural = Colors.deepOrange;
+
   /// Same colours as the Priority Queue (RQF-368).
   static Color forPriority(String priority) {
     switch (priority) {
@@ -264,6 +262,22 @@ class OperationalMapColors {
 
   static Color forHazard(HazardLevel level) =>
       level == HazardLevel.high ? hazardHigh : hazardMedium;
+
+  /// RQF-388 hazard type colour.
+  static Color forHazardType(String? hazardType) {
+    switch (hazardType) {
+      case 'fallen_power_line':
+      case 'live_wire':
+        return hazardElectrical;
+      case 'strong_current':
+        return hazardWater;
+      case 'collapsed_structure':
+      case 'culvert_damage':
+        return hazardStructural;
+      default:
+        return roadClosure;
+    }
+  }
 }
 
 class MiniOperationalMap extends StatelessWidget {
@@ -285,11 +299,28 @@ class MiniOperationalMap extends StatelessWidget {
   /// Called when a victim pin is tapped. Defaults to a short SnackBar.
   final ValueChanged<RescueCase>? onCaseTap;
 
-  /// RQF-378: called when a road marker is tapped (opens the road details).
+  /// RQF-378 / RQF-388: called when a road or hazard marker is tapped.
   final ValueChanged<BlockedRoad>? onRoadTap;
 
   /// Centre used when there is nothing to show (UTM Johor Bahru).
   static const defaultCenter = LatLng(1.5590, 103.6380);
+
+  static IconData _hazardIcon(String? hazardType) {
+    switch (hazardType) {
+      case 'fallen_power_line':
+        return Icons.power_off;
+      case 'live_wire':
+        return Icons.bolt;
+      case 'strong_current':
+        return Icons.waves;
+      case 'collapsed_structure':
+        return Icons.foundation;
+      case 'culvert_damage':
+        return Icons.water_damage;
+      default:
+        return Icons.block;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -342,7 +373,7 @@ class MiniOperationalMap extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
                   '${data.casesWithoutGps} open case(s) have no GPS and '
-                  'are not on the map.',
+                      'are not on the map.',
                   key: const Key('mini_map_no_gps_note'),
                   style: textTheme.bodySmall,
                 ),
@@ -362,10 +393,10 @@ class MiniOperationalMap extends StatelessWidget {
         initialZoom: 14,
         initialCameraFit: points.length > 1
             ? CameraFit.bounds(
-                bounds: LatLngBounds.fromPoints(points),
-                padding: const EdgeInsets.all(32),
-                maxZoom: 16,
-              )
+          bounds: LatLngBounds.fromPoints(points),
+          padding: const EdgeInsets.all(32),
+          maxZoom: 16,
+        )
             : null,
         interactionOptions: const InteractionOptions(
           flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
@@ -392,19 +423,26 @@ class MiniOperationalMap extends StatelessWidget {
         ),
         MarkerLayer(
           markers: [
+            // RQF-378 / RQF-388: road closures and distinct hazard pins.
             for (final road in data.roadClosures)
               Marker(
                 key: ValueKey('road-closure-${road.id}'),
                 point: LatLng(road.latitude, road.longitude),
-                width: 30,
-                height: 30,
+                width: road.isHazard ? 34 : 30,
+                height: road.isHazard ? 34 : 30,
                 child: GestureDetector(
                   onTap: onRoadTap == null ? null : () => onRoadTap!(road),
                   child: _RoundMarker(
-                    icon: Icons.block,
-                    color: OperationalMapColors.roadClosure,
-                    tooltip:
-                        'Road closed: ${road.roadName}'
+                    icon: road.isHazard
+                        ? _hazardIcon(road.hazardType)
+                        : Icons.block,
+                    color: road.isHazard
+                        ? OperationalMapColors.forHazardType(road.hazardType)
+                        : OperationalMapColors.roadClosure,
+                    tooltip: road.isHazard
+                        ? 'Hazard: ${road.hazardLabel} (${road.severity.toUpperCase()})'
+                        '${road.note.isEmpty ? '' : ' - ${road.note}'}'
+                        : 'Road closed: ${road.roadName}'
                         '${road.note.isEmpty ? '' : ' (${road.note})'}',
                   ),
                 ),
@@ -419,7 +457,7 @@ class MiniOperationalMap extends StatelessWidget {
                   icon: Icons.night_shelter,
                   color: OperationalMapColors.pps,
                   tooltip:
-                      '${pps.name}: ${pps.freePlaces} of ${pps.capacity} '
+                  '${pps.name}: ${pps.freePlaces} of ${pps.capacity} '
                       'places free (${pps.status})',
                 ),
               ),
@@ -433,7 +471,7 @@ class MiniOperationalMap extends StatelessWidget {
                   icon: Icons.directions_boat,
                   color: OperationalMapColors.team,
                   tooltip:
-                      'Team ${team.teamId}'
+                  'Team ${team.teamId}'
                       '${team.missionStatus == null ? '' : ': ${team.missionStatus}'}',
                 ),
               ),
@@ -561,7 +599,7 @@ class _CasePin extends StatelessWidget {
           color: color,
           shadows: const [Shadow(blurRadius: 3, color: Colors.black45)],
           semanticLabel:
-              'Case ${rescueCase.caseRef}, priority ${rescueCase.priority}',
+          'Case ${rescueCase.caseRef}, priority ${rescueCase.priority}',
         ),
       ),
     );
