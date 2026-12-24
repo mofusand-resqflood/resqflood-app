@@ -499,12 +499,26 @@ class CaseDetailsScreen extends StatelessWidget {
                                 ),
                               )
                             else
-                              OutlinedButton.icon(
-                                key: const Key('link_duplicate_button'),
-                                onPressed: () =>
-                                    _openDuplicateLinkSheet(context, rescueCase),
-                                icon: const Icon(Icons.link),
-                                label: const Text('Link Duplicate Case'),
+                              // Only dispatchers and team leads can link, so
+                              // other roles do not see the button.
+                              FutureBuilder<String?>(
+                                future: CaseService.currentRole(),
+                                builder: (context, roleSnapshot) {
+                                  final role = roleSnapshot.data;
+                                  if (role != 'dispatcher' &&
+                                      role != 'team_lead') {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return OutlinedButton.icon(
+                                    key: const Key('link_duplicate_button'),
+                                    onPressed: () => _openDuplicateLinkSheet(
+                                      context,
+                                      rescueCase,
+                                    ),
+                                    icon: const Icon(Icons.link),
+                                    label: const Text('Link Duplicate Case'),
+                                  );
+                                },
                               ),
                           ],
                         ),

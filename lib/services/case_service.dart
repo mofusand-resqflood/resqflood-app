@@ -148,6 +148,37 @@ class CaseService {
     }
   }
 
+  static String? _roleUserId;
+  static Future<String?>? _roleLookup;
+
+  /// RQF-389: the signed-in user's role, or null when it cannot be read
+  /// (not signed in, offline). It is read once per user.
+  static Future<String?> currentRole() {
+    final String? userId;
+    try {
+      userId = Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return Future<String?>.value(null);
+    }
+    if (userId == null) return Future<String?>.value(null);
+
+    if (_roleUserId != userId || _roleLookup == null) {
+      _roleUserId = userId;
+      _roleLookup = Supabase.instance.client
+          .from('profiles')
+          .select('role')
+          .eq('id', userId)
+          .maybeSingle()
+          .then<String?>((row) => row?['role']?.toString())
+          .catchError((Object _) {
+            // Try again next time (for example after the network returns).
+            _roleLookup = null;
+            return null;
+          });
+    }
+    return _roleLookup!;
+  }
+
   /// RQF-389: one case cannot be linked twice, and a link cannot make a
   /// chain (a duplicate of a duplicate) or point a case at itself.
   static void ensureCanLink({
