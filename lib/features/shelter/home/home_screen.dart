@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/app_routes.dart';
 import '../../../models/aid_pledge.dart';
 import '../../../services/dashboard_metrics_service.dart';
 import '../../../services/pledge_service.dart';
@@ -19,6 +20,7 @@ class HomeScreen extends StatelessWidget {
     this.onOpenStockTab,
     this.onOpenHouseholds,
     this.onOpenOccupancy,
+    this.onOpenPledges,
     this.pledgeService,
     this.dashboardMetricsService,
     this.shelterId,
@@ -29,16 +31,20 @@ class HomeScreen extends StatelessWidget {
   final VoidCallback? onOpenStockTab;
   final VoidCallback? onOpenHouseholds;
   final VoidCallback? onOpenOccupancy;
+
+  /// RQF-429: optional. Without it, Active Pledges opens My Pledges.
+  final VoidCallback? onOpenPledges;
   final PledgeService? pledgeService;
   final DashboardMetricsService? dashboardMetricsService;
 
   /// Optional. Without it the grid uses the signed-in manager's shelter.
   final String? shelterId;
 
-  /// Opens the tab that matches the tapped number.
+  /// Opens the tab or screen that matches the tapped number.
   void _onMetricTap(BuildContext context, ShelterMetricType type) {
     final VoidCallback? open = switch (type) {
-      ShelterMetricType.pledges => onOpenLiveTracking,
+      ShelterMetricType.pledges => onOpenPledges ??
+          () => Navigator.of(context).pushNamed(AppRoutes.shelterPledges),
       ShelterMetricType.families => onOpenHouseholds,
       ShelterMetricType.space => onOpenOccupancy,
       ShelterMetricType.lowStock => onOpenStockTab,

@@ -333,7 +333,7 @@ void main() {
               dashboardMetricsService: _FakeMetricsService(
                 Stream.value(_compute(_mine)),
               ),
-              onOpenLiveTracking: () => opened.add('deliver'),
+              onOpenPledges: () => opened.add('pledges'),
               onOpenNeedsTab: () => opened.add('needs'),
               onOpenStockTab: () => opened.add('stock'),
               onOpenHouseholds: () => opened.add('checkin-households'),
@@ -350,7 +350,7 @@ void main() {
       await tester.tap(find.byKey(const Key('metric_low_stock')));
 
       expect(opened, [
-        'deliver',
+        'pledges',
         'checkin-households',
         'checkin-space',
         'stock',

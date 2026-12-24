@@ -79,6 +79,11 @@ class AidPledge {
 
   static const String statusOffered = 'Offered';
 
+  // RQF-429: the other pledge statuses shown on My Pledges.
+  static const String statusAccepted = 'Accepted';
+  static const String statusDelivered = 'Delivered';
+  static const String statusCancelled = 'Cancelled';
+
   static const String convoy4wdHighClearance = '4WD High-Clearance';
   static const String convoyWaterproofWrap = 'Waterproof Wrap';
 
@@ -179,12 +184,17 @@ class AidPledge {
 
   /// Maps RQF-427 domain status (`Offered`) to the `011_rqf403` `aid_pledges`
   /// DB check constraint (`pledged`, `in_transit`, `delivered`, `cancelled`).
+  ///
+  /// RQF-429: `Accepted` is stored as `in_transit`, so the table, the Home
+  /// numbers, the Needs view and the overlap check keep working unchanged.
   static String toDbStatus(String appStatus) {
     final normalized = appStatus.trim().toLowerCase();
     if (normalized == 'offered' || normalized == 'pledged') {
       return 'pledged';
     }
-    if (normalized == 'in_transit' || normalized == 'in transit') {
+    if (normalized == 'accepted' ||
+        normalized == 'in_transit' ||
+        normalized == 'in transit') {
       return 'in_transit';
     }
     if (normalized == 'delivered') {
@@ -196,13 +206,25 @@ class AidPledge {
     return 'pledged';
   }
 
-  /// Maps DB status (`pledged`) back to RQF-427 display status (`Offered`).
+  /// Maps a DB status back to the display status: `pledged` is Offered,
+  /// `in_transit` is Accepted, `delivered` is Delivered (RQF-427, RQF-429).
   static String fromDbStatus(String? dbStatus) {
     final normalized = (dbStatus ?? '').trim().toLowerCase();
     if (normalized.isEmpty ||
         normalized == 'pledged' ||
         normalized == 'offered') {
       return statusOffered;
+    }
+    if (normalized == 'accepted' ||
+        normalized == 'in_transit' ||
+        normalized == 'in transit') {
+      return statusAccepted;
+    }
+    if (normalized == 'delivered') {
+      return statusDelivered;
+    }
+    if (normalized == 'cancelled') {
+      return statusCancelled;
     }
     return dbStatus!.trim();
   }

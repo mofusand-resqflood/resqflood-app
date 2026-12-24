@@ -17,11 +17,12 @@ class PledgeSaveException implements Exception {
   String toString() => message;
 }
 
-/// Service for creating and observing aid pledges (RQF-427).
+/// Service for creating and observing aid pledges (RQF-427, RQF-429).
 class PledgeService {
   PledgeService({
     this._clientOverride,
     this.overrideCreate,
+    this.overrideWatch,
   });
 
   static final PledgeService instance = PledgeService();
@@ -30,6 +31,9 @@ class PledgeService {
 
   /// Optional test hook to intercept persistence in unit/widget tests.
   final Future<AidPledge> Function(AidPledge pledge)? overrideCreate;
+
+  /// Optional test hook that replaces the live `aid_pledges` rows (RQF-429).
+  final Stream<List<Map<String, dynamic>>> Function()? overrideWatch;
 
   /// Reactive list of pledges registered during the active session.
   final ValueNotifier<List<AidPledge>> pledgesNotifier =
@@ -44,6 +48,46 @@ class PledgeService {
     } catch (_) {
       return null;
     }
+  }
+
+  /// RQF-429: live list of the shelter's pledges, newest first.
+  ///
+  /// Uses Supabase Realtime, so a new status (for example an approval made in
+  /// the Supabase dashboard) arrives without a refresh. Row Level Security
+  /// already limits the rows to the signed-in manager's own shelter.
+  Stream<List<AidPledge>> watchPledges() {
+    final Stream<List<Map<String, dynamic>>> rows;
+    if (overrideWatch != null) {
+      rows = overrideWatch!();
+    } else {
+      final db = _client;
+      if (db == null) {
+        return Stream.error(StateError('Supabase is not available.'));
+      }
+      rows = db
+          .from('aid_pledges')
+          .stream(primaryKey: ['id'])
+          .order('created_at', ascending: false);
+    }
+    return rows.map((data) {
+      final pledges = data.map(AidPledge.fromJson).toList();
+      _syncSessionStatuses(pledges);
+      return pledges;
+    });
+  }
+
+  /// Copies new statuses to the pledges listed on Home, so Home does not
+  /// still say Offered after My Pledges says Accepted.
+  void _syncSessionStatuses(List<AidPledge> latest) {
+    final statusById = {for (final p in latest) p.id: p.status};
+    var changed = false;
+    final updated = pledgesNotifier.value.map((pledge) {
+      final status = statusById[pledge.id];
+      if (status == null || status == pledge.status) return pledge;
+      changed = true;
+      return pledge.copyWith(status: status);
+    }).toList();
+    if (changed) pledgesNotifier.value = updated;
   }
 
   /// Creates and registers a new aid pledge with status [AidPledge.statusOffered].
