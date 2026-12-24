@@ -21,7 +21,13 @@ class RescueCase {
   final String description;
   final List<String> photoPaths;
 
+  // RQF-389: duplicate link reference
+  final String? duplicateOfCaseId;
+
   bool get isSmsOrigin => source == 'sms';
+
+  bool get isLinkedDuplicate =>
+      duplicateOfCaseId != null && duplicateOfCaseId!.trim().isNotEmpty;
 
   RescueCase({
     required this.id,
@@ -43,15 +49,16 @@ class RescueCase {
     this.waterDepthCategory,
     this.description = '',
     this.photoPaths = const [],
+    this.duplicateOfCaseId,
   });
 
   factory RescueCase.fromJson(Map<String, dynamic> json) {
     final rawTags = json['victim_categories'] ?? json['vulnerable_tags'];
     final parsedTags = rawTags is List
         ? rawTags
-            .map((e) => _formatVulnerableTag(e.toString()))
-            .where((e) => e.isNotEmpty)
-            .toList()
+        .map((e) => _formatVulnerableTag(e.toString()))
+        .where((e) => e.isNotEmpty)
+        .toList()
         : const <String>[];
 
     final rawPhotos = json['photo_paths'] ?? json['photo_urls'];
@@ -69,13 +76,13 @@ class RescueCase {
     }
 
     final minDepth =
-        (json['ai_depth_min'] ?? json['water_depth_min_m'] as num?)?.toDouble();
+    (json['ai_depth_min'] ?? json['water_depth_min_m'] as num?)?.toDouble();
     final maxDepth =
-        (json['ai_depth_max'] ?? json['water_depth_max_m'] as num?)?.toDouble();
+    (json['ai_depth_max'] ?? json['water_depth_max_m'] as num?)?.toDouble();
 
     final rawHeadcount = json['people_count'] ?? json['headcount'];
     final parsedHeadcount =
-        rawHeadcount is num ? rawHeadcount.toInt() : int.tryParse('$rawHeadcount') ?? 1;
+    rawHeadcount is num ? rawHeadcount.toInt() : int.tryParse('$rawHeadcount') ?? 1;
 
     final rawSource = json['source']?.toString().trim().toLowerCase();
     final parsedSource = (rawSource != null && rawSource.isNotEmpty)
@@ -109,6 +116,7 @@ class RescueCase {
       waterDepthCategory: json['water_depth_category']?.toString(),
       description: json['description']?.toString() ?? '',
       photoPaths: parsedPhotos,
+      duplicateOfCaseId: json['duplicate_of_case_id']?.toString(),
     );
   }
 
@@ -133,6 +141,7 @@ class RescueCase {
       'water_depth_category': waterDepthCategory,
       'description': description,
       'photo_paths': photoPaths,
+      'duplicate_of_case_id': duplicateOfCaseId,
     };
   }
 
