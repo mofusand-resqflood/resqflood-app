@@ -1,5 +1,4 @@
 // ResQFlood | Shelter Manager | Organisation Profile
-
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class OrgVolunteer {
@@ -22,6 +21,12 @@ class OrgProfileSnapshot {
     required this.currentOccupancy,
     required this.shelterStatus,
     required this.volunteers,
+    this.registrationNumber = '',
+    this.recognitionStatus = 'active_field_pass',
+    this.recognitionExpiresAt,
+    this.authorisedZones = const [],
+    this.capabilities = const [],
+    this.equipment = const [],
   });
 
   final String organisationName;
@@ -36,18 +41,67 @@ class OrgProfileSnapshot {
   final String shelterStatus;
   final List<OrgVolunteer> volunteers;
 
+  // RQF-435
+  final String registrationNumber;
+  final String recognitionStatus;
+  final DateTime? recognitionExpiresAt;
+  final List<String> authorisedZones;
+  final List<String> capabilities;
+  final List<String> equipment;
+
   int get availableCapacity =>
       (capacity - currentOccupancy).clamp(0, capacity).toInt();
 
   double get occupancyPercentage =>
       capacity <= 0 ? 0 : currentOccupancy / capacity * 100;
+
+  bool get isNadmaVerified => recognitionStatus == 'nadma_verified';
+  bool get isActiveFieldPass => recognitionStatus == 'active_field_pass';
+
+  String get recognitionLabel {
+    switch (recognitionStatus) {
+      case 'nadma_verified':
+        return 'NADMA Verified';
+      case 'active_field_pass':
+        return 'Active Field Pass';
+      default:
+        return 'Pending Recognition';
+    }
+  }
 }
 
 class OrgProfileService {
   OrgProfileService({SupabaseClient? client})
-    : _client = client ?? Supabase.instance.client;
+      : _client = client ?? Supabase.instance.client;
 
   final SupabaseClient _client;
+
+  static List<String> _stringList(Object? raw) {
+    if (raw is List) {
+      return raw
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+    }
+    if (raw is String) {
+      final s = raw.trim();
+      if (s.isEmpty) return const [];
+      if (s.startsWith('{') && s.endsWith('}')) {
+        return s
+            .substring(1, s.length - 1)
+            .split(',')
+            .map((e) => e.replaceAll('"', '').trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+      }
+      return s
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+    }
+    return const [];
+  }
 
   Future<OrgProfileSnapshot> getProfile() async {
     final user = _client.auth.currentUser;
@@ -76,7 +130,10 @@ class OrgProfileService {
 
     final organisation = await _client
         .from('organisations')
-        .select('name, code, is_active')
+        .select(
+      'name, code, is_active, registration_number, recognition_status, '
+          'recognition_expires_at, authorised_zones, capabilities, equipment',
+    )
         .eq('id', organisationId)
         .maybeSingle();
 
@@ -87,9 +144,9 @@ class OrgProfileService {
     final shelter = await _client
         .from('shelters')
         .select(
-          'name, address, zone, contact_phone, capacity, '
+      'name, address, zone, contact_phone, capacity, '
           'current_occupancy, status',
-        )
+    )
         .eq('id', shelterId)
         .eq('organisation_id', organisationId)
         .maybeSingle();
@@ -117,11 +174,25 @@ class OrgProfileService {
       );
     }).toList();
 
+    final organisationIsActive = organisation['is_active'] as bool? ?? false;
+    final rawStatus = organisation['recognition_status']?.toString().trim();
+    final recognitionStatus = (rawStatus != null && rawStatus.isNotEmpty)
+        ? rawStatus
+        : (organisationIsActive ? 'active_field_pass' : 'pending');
+
+    final rawExpires = organisation['recognition_expires_at'];
+    final expiresAt = rawExpires == null
+        ? null
+        : DateTime.tryParse(rawExpires.toString())?.toLocal();
+
+    final registrationNumber =
+        organisation['registration_number']?.toString().trim() ?? '';
+
     return OrgProfileSnapshot(
       organisationName:
-          organisation['name'] as String? ?? 'Unnamed organisation',
+      organisation['name'] as String? ?? 'Unnamed organisation',
       organisationCode: organisation['code'] as String? ?? '',
-      organisationIsActive: organisation['is_active'] as bool? ?? false,
+      organisationIsActive: organisationIsActive,
       shelterName: shelter['name'] as String? ?? 'Unnamed shelter',
       shelterAddress: shelter['address'] as String? ?? '',
       shelterZone: shelter['zone'] as String? ?? '',
@@ -130,6 +201,14 @@ class OrgProfileService {
       currentOccupancy: (shelter['current_occupancy'] as num?)?.toInt() ?? 0,
       shelterStatus: shelter['status'] as String? ?? 'unknown',
       volunteers: volunteers,
+      registrationNumber: registrationNumber.isNotEmpty
+          ? registrationNumber
+          : (organisation['code'] as String? ?? ''),
+      recognitionStatus: recognitionStatus,
+      recognitionExpiresAt: expiresAt,
+      authorisedZones: _stringList(organisation['authorised_zones']),
+      capabilities: _stringList(organisation['capabilities']),
+      equipment: _stringList(organisation['equipment']),
     );
   }
 }
