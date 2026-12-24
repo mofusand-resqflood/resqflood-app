@@ -11,6 +11,7 @@ void main() {
         elderly: 1,
         children: 3,
         disabled: 1,
+        infants: 2,
         medicalNotes: 'Asthma and allergies',
         mobilityNotes: 'Requires wheelchair access',
       );
@@ -21,6 +22,7 @@ void main() {
       expect(restored.elderly, 1);
       expect(restored.children, 3);
       expect(restored.disabled, 1);
+      expect(restored.infants, 2);
       expect(restored.medicalNotes, 'Asthma and allergies');
       expect(restored.mobilityNotes, 'Requires wheelchair access');
     });
@@ -32,6 +34,7 @@ void main() {
       expect(profile.elderly, 0);
       expect(profile.children, 0);
       expect(profile.disabled, 0);
+      expect(profile.infants, 0);
       expect(profile.medicalNotes, '');
       expect(profile.mobilityNotes, '');
     });
@@ -56,6 +59,33 @@ void main() {
 
       expect(updates, isNotEmpty);
       expect(updates.last.adults, 1);
+    });
+
+    testWidgets('infants are always counted inside children (RQF-430)', (
+      tester,
+    ) async {
+      final updates = <HouseholdProfile>[];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HouseholdProfileForm(onChanged: updates.add),
+            ),
+          ),
+        ),
+      );
+
+      // Order: Adults, Elderly, Children, Infants, Disabled.
+      await tester.tap(find.byIcon(Icons.add).at(3));
+      await tester.pump();
+      expect(updates.last.infants, 1);
+      expect(updates.last.children, 1);
+
+      await tester.tap(find.byIcon(Icons.remove).at(2));
+      await tester.pump();
+      expect(updates.last.infants, 0);
+      expect(updates.last.children, 0);
     });
 
     testWidgets(
