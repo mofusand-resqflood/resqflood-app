@@ -1,51 +1,48 @@
 // ResQFlood | First Responder | Home
-// RQF-366: Live Alerts. Joins three Supabase Realtime sources into one list,
-// newest first:
+// RQF-366: Live Alerts. Joins three Supabase Realtime sources into one list:
 //  * public.case_updates  (resident quick updates)
-//  * public.blocked_roads (verified road closures)
-//  * public.panic_alerts  (station panic alerts, RQF-361)
-//
-// What a responder sees is decided by the database policies (RLS), not by
-// this file. If one source fails, the other two keep working. The feed shows
-// an error only when all three fail.
+//  * public.blocked_roads (verified road closures + RQF-388 hazards)
+//  * public.panic_alerts  (station panic alerts)
+// RQF-388: also merges offline-queued road/hazard reports from
+// OfflineQueueService so responders see them while offline.
+
 import 'dart:async';
- 
+
 import 'package:supabase_flutter/supabase_flutter.dart';
- 
+
 import '../models/live_alert.dart';
+import '../models/offline_item.dart';
 import '../models/panic_alert.dart';
+import 'offline_queue_service.dart';
 import 'panic_alert_service.dart';
- 
+
 typedef LiveRowStream = Stream<List<Map<String, dynamic>>>;
- 
+
 class LiveAlertsService {
   LiveAlertsService({
     LiveRowStream? caseUpdates,
     LiveRowStream? roadReports,
     Stream<List<PanicAlert>>? panicAlerts,
+    Stream<List<OfflineItem>>? queuedItems,
     DateTime Function()? now,
     this.maxAge = const Duration(hours: 24),
     this.maxItems = 30,
   }) : _caseUpdates = caseUpdates ?? _supabaseRows('case_updates'),
-       _roadReports = roadReports ?? _supabaseRows('blocked_roads'),
-       _panicAlerts =
-           panicAlerts ?? PanicAlertService.instance.watchStationAlerts(),
-       _now = now ?? DateTime.now;
- 
-  /// Resident updates and road closures older than this are not shown.
-  /// Panic alerts are never hidden by age.
+        _roadReports = roadReports ?? _supabaseRows('blocked_roads'),
+        _panicAlerts =
+            panicAlerts ?? PanicAlertService.instance.watchStationAlerts(),
+        _queuedItems = queuedItems ?? _offlineQueueStream(),
+        _now = now ?? DateTime.now;
+
   final Duration maxAge;
- 
-  /// The feed never holds more than this many items.
   final int maxItems;
- 
+
   final LiveRowStream _caseUpdates;
   final LiveRowStream _roadReports;
   final Stream<List<PanicAlert>> _panicAlerts;
+  final Stream<List<OfflineItem>> _queuedItems;
   final DateTime Function() _now;
- 
-  /// Returns an empty stream when Supabase is not started (for example in
-  /// widget tests), so the feed never crashes because of this feature.
+
   static LiveRowStream _supabaseRows(String table) {
     try {
       return Supabase.instance.client
@@ -59,13 +56,19 @@ class LiveAlertsService {
       );
     }
   }
- 
+
+  static Stream<List<OfflineItem>> _offlineQueueStream() {
+    try {
+      return OfflineQueueService.instance.itemsStream;
+    } catch (_) {
+      return Stream<List<OfflineItem>>.value(const <OfflineItem>[]);
+    }
+  }
+
   static const String _updates = 'updates';
   static const String _roads = 'roads';
   static const String _panics = 'panics';
- 
-  /// Call once per listener. The first list is sent only after all three
-  /// sources have answered (or failed), so old alerts are not reported as new.
+
   Stream<List<LiveAlert>> watch() {
     late StreamController<List<LiveAlert>> controller;
     final subscriptions = <StreamSubscription<dynamic>>[];
@@ -74,7 +77,8 @@ class LiveAlertsService {
     var updates = <LiveAlert>[];
     var roads = <LiveAlert>[];
     var panics = <LiveAlert>[];
- 
+    var queued = <LiveAlert>[];
+
     void emit() {
       if (reported.length < 3 || controller.isClosed) return;
       final cutoff = _now().toUtc().subtract(maxAge);
@@ -83,11 +87,14 @@ class LiveAlertsService {
         ...roads.where((a) => a.timestamp.toUtc().isAfter(cutoff)),
       ]..sort((a, b) => b.timestamp.compareTo(a.timestamp));
       final room = maxItems > panics.length ? maxItems - panics.length : 0;
-      final merged = <LiveAlert>[...panics, ...others.take(room)]
-        ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+      final merged = <LiveAlert>[
+        ...panics,
+        ...queued,
+        ...others.take(room),
+      ]..sort((a, b) => b.timestamp.compareTo(a.timestamp));
       controller.add(List<LiveAlert>.unmodifiable(merged));
     }
- 
+
     void onFailure(String source, Object error, StackTrace stack) {
       reported.add(source);
       failed.add(source);
@@ -97,12 +104,12 @@ class LiveAlertsService {
         emit();
       }
     }
- 
+
     controller = StreamController<List<LiveAlert>>(
       onListen: () {
         subscriptions.add(
           _caseUpdates.listen(
-            (rows) {
+                (rows) {
               failed.remove(_updates);
               reported.add(_updates);
               updates = rows
@@ -119,7 +126,7 @@ class LiveAlertsService {
         );
         subscriptions.add(
           _roadReports.listen(
-            (rows) {
+                (rows) {
               failed.remove(_roads);
               reported.add(_roads);
               roads = rows
@@ -136,7 +143,7 @@ class LiveAlertsService {
         );
         subscriptions.add(
           _panicAlerts.listen(
-            (alerts) {
+                (alerts) {
               failed.remove(_panics);
               reported.add(_panics);
               panics = alerts.map(LiveAlert.fromPanic).toList();
@@ -148,6 +155,49 @@ class LiveAlertsService {
             },
           ),
         );
+
+        // RQF-388: include offline-queued road/hazard reports.
+        subscriptions.add(
+          _queuedItems.listen(
+                (items) {
+              final local = <LiveAlert>[];
+              for (final item in items) {
+                if (!item.requestType.toLowerCase().contains('road')) {
+                  continue;
+                }
+                final payload = item.decodedPayload;
+                final hazardType = payload['hazard_type']?.toString();
+                final isHazard =
+                    hazardType != null && hazardType.trim().isNotEmpty;
+                final severity =
+                (payload['severity'] ?? 'medium').toString().toUpperCase();
+                final roadName =
+                (payload['road_name'] ?? 'Queued report').toString();
+                final note = (payload['note'] ?? '').toString().trim();
+
+                local.add(
+                  LiveAlert(
+                    id: 'offline_road_${item.id}',
+                    type: isHazard ? LiveAlertType.panic : LiveAlertType.roadClosure,
+                    title: isHazard
+                        ? 'OFFLINE HAZARD: ${hazardType.replaceAll('_', ' ').toUpperCase()}'
+                        : 'OFFLINE Road Report',
+                    message: isHazard
+                        ? '$roadName · Severity: $severity${note.isNotEmpty ? ' · $note' : ''}'
+                        : '$roadName (waiting to sync)',
+                    timestamp: item.createdAt,
+                  ),
+                );
+              }
+              queued = local;
+              emit();
+            },
+            onError: (_) {
+              queued = <LiveAlert>[];
+              emit();
+            },
+          ),
+        );
       },
       onCancel: () async {
         for (final subscription in subscriptions) {
@@ -156,8 +206,7 @@ class LiveAlertsService {
         subscriptions.clear();
       },
     );
- 
+
     return controller.stream;
   }
 }
- 
