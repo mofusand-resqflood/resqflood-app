@@ -298,6 +298,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Widget _buildLanguageSelector(AppLocalizations t) {
     return DropdownButtonFormField<String>(
+      // A new key rebuilds the field when the language is set from the
+      // loaded profile, because initialValue is only read once.
       key: ValueKey('profile_language_selector_$_languageCode'),
       initialValue: _languageCode,
       decoration: InputDecoration(
@@ -417,9 +419,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             else if (!profileReady)
               _buildLoadError(t)
             else ...[
-                _sectionTitle(context, t.profileBasicInfoTitle),
-                _buildBasicInfo(t),
-              ],
+              _sectionTitle(context, t.profileBasicInfoTitle),
+              _buildBasicInfo(t),
+            ],
             const SizedBox(height: 4),
             _buildLanguageSelector(t),
             if (profileReady) ...[
@@ -432,10 +434,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 onPressed: _isSaving ? null : _saveProfile,
                 icon: _isSaving
                     ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
                     : const Icon(Icons.save_outlined),
                 label: Text(_isSaving ? t.profileSaving : t.profileSaveButton),
               ),
@@ -456,8 +458,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: ListTile(
                 key: const Key('profileDownloadMyAreaTile'),
                 leading: const Icon(Icons.download_for_offline, size: 36),
-                title: Text(t.profileDownloadMyAreaTitle),
-                subtitle: Text(t.profileDownloadMyAreaSubtitle),
+                title: const Text('Download my area'),
+                subtitle: const Text(
+                  'Save map, shelters and safety tips for offline use',
+                ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () =>
                     Navigator.of(context).pushNamed(AppRoutes.downloadMyArea),
@@ -468,8 +472,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: ListTile(
                 key: const Key('profileEmergencyContactsTile'),
                 leading: const Icon(Icons.contact_phone_outlined, size: 36),
-                title: Text(t.profileEmergencyContactsTitle),
-                subtitle: Text(t.profileEmergencyContactsSubtitle),
+                title: const Text('Emergency contacts'),
+                subtitle: const Text('Add, edit or delete people to contact'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context)
                     .pushNamed(AppRoutes.emergencyContacts),
@@ -500,8 +504,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: ListTile(
                 key: const Key('profileAccessibilitySettingsTile'),
                 leading: const Icon(Icons.accessibility_new, size: 36),
-                title: Text(t.profileAccessibilityTitle),
-                subtitle: Text(t.profileAccessibilitySubtitle),
+                title: const Text('Accessibility & privacy'),
+                subtitle: const Text(
+                  'Text size, voice help and location sharing',
+                ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context)
                     .pushNamed(AppRoutes.accessibilitySettings),
