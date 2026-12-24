@@ -1,25 +1,17 @@
+// ResQFlood | Shelter Manager | Check-in: Household result (RQF-430)
 import 'package:flutter/material.dart';
 
-class HouseholdResultCard extends StatelessWidget {
-  const HouseholdResultCard({
-    super.key,
-    required this.resident,
-  });
+import '../../../../models/household.dart';
 
-  final Map<String, dynamic> resident;
+/// Shows the household ID, the resident's name, the members and the alerts.
+class HouseholdResultCard extends StatelessWidget {
+  const HouseholdResultCard({super.key, required this.household});
+
+  final Household household;
 
   @override
   Widget build(BuildContext context) {
-    final name = resident['full_name'] as String? ?? 'Resident';
-    final phone = resident['phone'] as String? ?? '';
-    final adults = (resident['adults'] as num?)?.toInt() ?? 0;
-    final elderly = (resident['elderly'] as num?)?.toInt() ?? 0;
-    final children = (resident['children'] as num?)?.toInt() ?? 0;
-    final disabled = (resident['disabled'] as num?)?.toInt() ?? 0;
-    final people = (resident['people_count'] as num?)?.toInt() ?? 0;
-    final medical = resident['medical_notes'] as String? ?? '';
-    final mobility = resident['mobility_notes'] as String? ?? '';
-    final alreadyCheckedIn = resident['already_checked_in'] == true;
+    final textTheme = Theme.of(context).textTheme;
 
     return Card(
       child: Padding(
@@ -27,61 +19,58 @@ class HouseholdResultCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                const Icon(Icons.verified_user, color: Colors.green),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Verified resident',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                if (alreadyCheckedIn)
-                  const Chip(
-                    label: Text('Already checked in'),
-                    avatar: Icon(Icons.warning_amber, size: 18),
-                  ),
-              ],
+            Text('Household ID', style: textTheme.labelLarge),
+            Text(
+              household.code,
+              style: textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              household.residentName.isEmpty
+                  ? 'Name not provided'
+                  : household.residentName,
+              key: const Key('household_resident_name'),
+              style: textTheme.titleLarge,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Number of members: ${household.peopleCount}',
+              style: textTheme.titleMedium,
             ),
             const Divider(height: 24),
-            Text(name, style: Theme.of(context).textTheme.titleLarge),
-            if (phone.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text('Phone: $phone'),
-            ],
-            const SizedBox(height: 16),
-            Text(
-              'Household size: $people',
-              style: const TextStyle(fontWeight: FontWeight.bold),
+            _CountRow(
+              icon: Icons.elderly,
+              label: 'Elderly',
+              count: household.elderly,
             ),
-            const SizedBox(height: 8),
-            _detail('Adults', adults),
-            _detail('Elderly', elderly),
-            _detail('Children', children),
-            _detail('Persons with disabilities', disabled),
-            if (medical.trim().isNotEmpty) ...[
+            _CountRow(
+              icon: Icons.person,
+              label: 'Adults',
+              count: household.adults,
+            ),
+            _CountRow(
+              icon: Icons.child_care,
+              label: 'Children',
+              count: household.children,
+            ),
+            _CountRow(
+              icon: Icons.baby_changing_station,
+              label: 'Infants',
+              count: household.infants,
+            ),
+            const SizedBox(height: 12),
+            if (household.hasAlerts)
+              _AlertBox(household: household)
+            else
+              const Text('No special requirements or medical alerts.'),
+            if (household.alreadyCheckedIn) ...[
               const SizedBox(height: 12),
-              const Text(
-                'Medical notes',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              Text(medical),
-            ],
-            if (mobility.trim().isNotEmpty) ...[
-              const SizedBox(height: 12),
-              const Text(
-                'Mobility notes',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              Text(mobility),
-            ],
-            if (alreadyCheckedIn) ...[
-              const SizedBox(height: 12),
-              const Text(
-                'This resident already has an active shelter check-in. '
+              Text(
+                'This household is already checked in. '
                 'A second check-in is not allowed.',
-                style: TextStyle(color: Colors.red),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ],
           ],
@@ -89,21 +78,92 @@ class HouseholdResultCard extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _detail(String label, int value) {
+class _CountRow extends StatelessWidget {
+  const _CountRow({
+    required this.icon,
+    required this.label,
+    required this.count,
+  });
+
+  final IconData icon;
+  final String label;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label),
+          Icon(icon, size: 20),
+          const SizedBox(width: 10),
+          Expanded(child: Text(label)),
           Text(
-            value.toString(),
-            style: const TextStyle(fontWeight: FontWeight.w600),
+            '$count',
+            key: Key('household_count_${label.toLowerCase()}'),
+            style: const TextStyle(fontWeight: FontWeight.bold),
           ),
         ],
       ),
     );
   }
 }
- 
+
+class _AlertBox extends StatelessWidget {
+  const _AlertBox({required this.household});
+
+  final Household household;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final lines = [
+      if (household.medicalNotes.isNotEmpty)
+        'Medical: ${household.medicalNotes}',
+      if (household.mobilityNotes.isNotEmpty)
+        'Mobility: ${household.mobilityNotes}',
+      if (household.disabled > 0)
+        'People with disabilities: ${household.disabled}',
+    ];
+
+    return Container(
+      key: const Key('household_alerts'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colors.errorContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(color: colors.onErrorContainer),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.medical_services,
+                  size: 20,
+                  color: colors.onErrorContainer,
+                ),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Special requirements and medical alerts',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+            for (final line in lines) ...[
+              const SizedBox(height: 6),
+              Text(line),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
