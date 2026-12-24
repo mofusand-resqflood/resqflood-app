@@ -4,6 +4,7 @@
 // resident tracking step) with the ordered status buttons underneath.
 // RQF-385: with no signal, the cached mission is shown instead, including
 // status updates still waiting in the offline queue.
+// RQF-389: quick ETA delay broadcast button.
 import 'package:flutter/material.dart';
 
 import '../../../../services/location_broadcast_service.dart';
@@ -81,9 +82,9 @@ class _CurrentMissionCardState extends State<CurrentMissionCard> {
       try {
         final loader =
             widget.cachedMissionLoader ??
-            (String? id) => SyncService.instance.cachedMissionRow(
-              requestId: id,
-            );
+                    (String? id) => SyncService.instance.cachedMissionRow(
+                  requestId: id,
+                );
         row = await loader(widget.requestId);
       } catch (_) {
         row = null;
@@ -141,6 +142,108 @@ class _CurrentMissionCardState extends State<CurrentMissionCard> {
         ],
       ),
     );
+  }
+
+  // RQF-389: quick ETA delay broadcast option.
+  Future<void> _openEtaDelayDialog(
+      BuildContext context,
+      String requestId,
+      ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final reasonController = TextEditingController();
+    int delayMinutes = 30;
+
+    final picked = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Broadcast ETA Delay'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Notify the resident of an updated ETA.',
+                  style: TextStyle(fontSize: 13),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Delay: $delayMinutes minutes',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                Slider(
+                  value: delayMinutes.toDouble(),
+                  min: 10,
+                  max: 180,
+                  divisions: 17,
+                  label: '$delayMinutes min',
+                  onChanged: (v) => setDialogState(
+                        () => delayMinutes = v.round(),
+                  ),
+                ),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [15, 30, 60, 120].map((m) {
+                    return ChoiceChip(
+                      label: Text('$m min'),
+                      selected: delayMinutes == m,
+                      onSelected: (_) =>
+                          setDialogState(() => delayMinutes = m),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: reasonController,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Reason (optional)',
+                    hintText: 'e.g. heavy traffic, blocked bridge',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const Key('current_mission_eta_delay_send'),
+              onPressed: () => Navigator.pop(dialogContext, delayMinutes),
+              child: const Text('Broadcast'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (picked == null) return;
+
+    try {
+      await _missionService.broadcastEtaDelay(
+        caseId: requestId,
+        delayMinutes: picked,
+        reason: reasonController.text.trim(),
+      );
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('ETA delay of $picked min broadcast.'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Could not broadcast: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 
   @override
@@ -204,6 +307,19 @@ class _CurrentMissionCardState extends State<CurrentMissionCard> {
                 style: textTheme.bodySmall,
               ),
             ),
+          const SizedBox(height: 12),
+          // RQF-389: quick ETA delay broadcast
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const Key('current_mission_eta_delay_button'),
+              onPressed: _loading
+                  ? null
+                  : () => _openEtaDelayDialog(context, mission.requestId),
+              icon: const Icon(Icons.schedule, size: 18),
+              label: const Text('Broadcast ETA Delay'),
+            ),
+          ),
           const SizedBox(height: 12),
           MissionStatusButtons(
             broadcastService: widget.broadcastService,
