@@ -359,6 +359,8 @@ class RoadStatusService {
   Future<void> _queueHazardUpdateOnDevice(
       Map<String, dynamic> payload,
       ) async {
-    await OfflineQueueService.instance.queueQuickUpdate(payload);
+    // A hazard update is saved as a road item, not a case quick update,
+    // so the sync of case updates never fails because of it.
+    await OfflineQueueService.instance.queueRoadReport(payload);
   }
 }
