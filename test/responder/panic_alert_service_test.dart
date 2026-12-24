@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resqflood_app/features/responder/home/widgets/live_alerts_feed.dart';
 import 'package:resqflood_app/features/responder/shell/panic_button.dart';
+import 'package:resqflood_app/models/live_alert.dart';
 import 'package:resqflood_app/models/panic_alert.dart';
 import 'package:resqflood_app/services/location_service.dart';
 import 'package:resqflood_app/services/panic_alert_service.dart';
@@ -240,16 +241,14 @@ void main() {
 
   group('RQF-361 LiveAlertsFeed', () {
     testWidgets('shows station alerts and hides when empty', (tester) async {
-      final alerts = StreamController<List<PanicAlert>>();
+      final alerts = StreamController<List<LiveAlert>>();
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: Column(
               children: [
                 LiveAlertsFeed(
-                  service: service,
                   alerts: alerts.stream,
-                  currentUserId: 'member-1',
                 ),
               ],
             ),
@@ -257,19 +256,18 @@ void main() {
         ),
       );
 
-      alerts.add([
-        PanicAlert(
-          id: 'a1',
-          clientId: 'c1',
-          createdBy: 'member-2',
-          memberName: 'Lead Ravi',
-          memberCode: 'LEAD-001',
-          latitude: 3.0738,
-          longitude: 101.5183,
-          status: PanicAlertStatus.open,
-          triggeredAt: DateTime.now().toUtc(),
-        ),
-      ]);
+      final panic = PanicAlert(
+        id: 'a1',
+        clientId: 'c1',
+        createdBy: 'member-2',
+        memberName: 'Lead Ravi',
+        memberCode: 'LEAD-001',
+        latitude: 3.0738,
+        longitude: 101.5183,
+        status: PanicAlertStatus.open,
+        triggeredAt: DateTime.now().toUtc(),
+      );
+      alerts.add([LiveAlert.fromPanic(panic)]);
       await tester.pump();
       expect(
         find.textContaining('Lead Ravi (LEAD-001) needs backup'),

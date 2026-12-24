@@ -244,13 +244,9 @@ void main() {
  
   group('RQF-366 LiveAlertsFeed', () {
     testWidgets('shows updates, road closures and panic alerts', (tester) async {
-      final updates = StreamController<List<Map<String, dynamic>>>();
-      final roads = StreamController<List<Map<String, dynamic>>>();
-      final panics = StreamController<List<PanicAlert>>();
+      final alerts = StreamController<List<LiveAlert>>();
       addTearDown(() async {
-        await updates.close();
-        await roads.close();
-        await panics.close();
+        await alerts.close();
       });
  
       LiveAlert? opened;
@@ -260,10 +256,7 @@ void main() {
             body: Column(
               children: [
                 LiveAlertsFeed(
-                  alerts: panics.stream,
-                  caseUpdates: updates.stream,
-                  roadReports: roads.stream,
-                  currentUserId: 'me',
+                  alerts: alerts.stream,
                   onOpenCase: (alert) => opened = alert,
                 ),
               ],
@@ -273,23 +266,26 @@ void main() {
       );
  
       final now = DateTime.now().toUtc();
-      updates.add([
+      final update = LiveAlert.fromCaseUpdate(
         _update(
           'u1',
           'Water Rising',
           'The water level is rising at our location.',
           now,
         ),
-      ]);
-      roads.add([
+      );
+      final road = LiveAlert.fromBlockedRoad(
         _road(
           'r1',
           'verified',
           now.subtract(const Duration(minutes: 2)),
           name: 'Jalan Sungai',
         ),
-      ]);
-      panics.add([_panic('p1', now.subtract(const Duration(minutes: 4)))]);
+      );
+      final panic = LiveAlert.fromPanic(
+        _panic('p1', now.subtract(const Duration(minutes: 4))),
+      );
+      alerts.add([if (update != null) update, if (road != null) road, panic]);
       await tester.pump();
  
       expect(find.text('Water Rising'), findsOneWidget);
@@ -305,13 +301,9 @@ void main() {
     });
  
     testWidgets('is hidden when there are no alerts', (tester) async {
-      final updates = StreamController<List<Map<String, dynamic>>>();
-      final roads = StreamController<List<Map<String, dynamic>>>();
-      final panics = StreamController<List<PanicAlert>>();
+      final alerts = StreamController<List<LiveAlert>>();
       addTearDown(() async {
-        await updates.close();
-        await roads.close();
-        await panics.close();
+        await alerts.close();
       });
  
       await tester.pumpWidget(
@@ -320,10 +312,7 @@ void main() {
             body: Column(
               children: [
                 LiveAlertsFeed(
-                  alerts: panics.stream,
-                  caseUpdates: updates.stream,
-                  roadReports: roads.stream,
-                  currentUserId: 'me',
+                  alerts: alerts.stream,
                 ),
               ],
             ),
@@ -331,9 +320,7 @@ void main() {
         ),
       );
  
-      updates.add(const []);
-      roads.add(const []);
-      panics.add(const []);
+      alerts.add(const []);
       await tester.pump();
  
       expect(find.byKey(const Key('live_alerts_feed')), findsNothing);
