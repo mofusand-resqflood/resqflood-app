@@ -1,7 +1,10 @@
+// ResQFlood | Shelter Manager | Check-in: Household lookup (RQF-430)
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../models/household.dart';
 
 class HouseholdService {
   HouseholdService({SupabaseClient? client}) : _client = client;
@@ -13,82 +16,75 @@ class HouseholdService {
   String get _pendingKey =>
       'rqf321.shelter.pending_scans.${client.auth.currentUser?.id ?? 'unknown'}';
 
-  Future<Map<String, dynamic>> previewResidentPass(String token) async {
-    _validateToken(token);
-
+  /// Finds a household by its anonymous code, for example `HH-8402`.
+  ///
+  /// The database only answers an approved manager of an active shelter.
+  Future<Household> findByCode(String code) async {
     final result = await client.rpc(
-      'preview_shelter_resident_pass',
-      params: {'p_token': token},
+      'lookup_household_by_code',
+      params: {'p_code': _requireCode(code)},
     );
 
-    return Map<String, dynamic>.from(result as Map);
+    return Household.fromJson(Map<String, dynamic>.from(result as Map));
   }
 
-  Future<Map<String, dynamic>> confirmResidentCheckin(String token) async {
-    _validateToken(token);
-
+  /// Checks the household in at the manager's own shelter.
+  Future<void> confirmCheckin(String code) async {
     final result = await client.rpc(
-      'confirm_shelter_resident_checkin',
-      params: {'p_token': token},
+      'confirm_household_checkin',
+      params: {'p_code': _requireCode(code)},
     );
 
-    return Map<String, dynamic>.from(result as Map);
-  }
-
-  Future<void> savePendingScan(String token) async {
-    _validateToken(token);
-
-    final preferences = await SharedPreferences.getInstance();
-    final existing = preferences.getString(_pendingKey);
-
-    final List<dynamic> scans = existing == null
-        ? <dynamic>[]
-        : (jsonDecode(existing) as List<dynamic>);
-
-    if (!scans.any((item) => item['token'] == token)) {
-      scans.add({
-        'token': token,
-        'captured_at': DateTime.now().toUtc().toIso8601String(),
-        'status': 'pending_verification',
-      });
+    if ((result as Map)['success'] != true) {
+      throw Exception('The server did not confirm the check-in.');
     }
-
-    await preferences.setString(_pendingKey, jsonEncode(scans));
   }
 
-  Future<List<Map<String, dynamic>>> getPendingScans() async {
+  /// Keeps a code on this phone when there is no connection.
+  Future<void> savePendingScan(String code) async {
+    final validCode = _requireCode(code);
+    final codes = await getPendingScans();
+    if (codes.contains(validCode)) return;
+
+    await _writePendingScans([...codes, validCode]);
+  }
+
+  /// Codes scanned while offline. Old passes from before RQF-430 are skipped.
+  Future<List<String>> getPendingScans() async {
     final preferences = await SharedPreferences.getInstance();
     final existing = preferences.getString(_pendingKey);
-
     if (existing == null) return [];
 
     try {
-      final scans = jsonDecode(existing) as List<dynamic>;
-      return scans
-          .map((item) => Map<String, dynamic>.from(item as Map))
+      return (jsonDecode(existing) as List<dynamic>)
+          .whereType<String>()
+          .map(Household.parseCode)
+          .whereType<String>()
           .toList();
     } catch (_) {
       return [];
     }
   }
 
-  Future<void> removePendingScan(String token) async {
+  Future<void> removePendingScan(String code) async {
+    final codes = await getPendingScans();
+    await _writePendingScans(codes.where((item) => item != code).toList());
+  }
+
+  Future<void> _writePendingScans(List<String> codes) async {
     final preferences = await SharedPreferences.getInstance();
-    final scans = await getPendingScans();
-
-    scans.removeWhere((item) => item['token'] == token);
-
-    if (scans.isEmpty) {
+    if (codes.isEmpty) {
       await preferences.remove(_pendingKey);
     } else {
-      await preferences.setString(_pendingKey, jsonEncode(scans));
+      await preferences.setString(_pendingKey, jsonEncode(codes));
     }
   }
 
-  void _validateToken(String token) {
-    if (!RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(token)) {
-      throw const FormatException('Invalid personal shelter QR token.');
+  String _requireCode(String value) {
+    final code = Household.parseCode(value);
+    if (code == null) {
+      throw const FormatException('This is not a valid household ID.');
     }
+    return code;
   }
 }
- 

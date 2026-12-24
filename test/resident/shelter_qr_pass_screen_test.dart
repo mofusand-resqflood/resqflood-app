@@ -1,8 +1,8 @@
 // ResQFlood | Resident | Testing
 //
 // RQF-321: the personal Shelter QR pass shows a QR with the resident's name
-// and household size, is kept on the phone for offline use, and keeps the
-// existing one-time SOS pass working.
+// and household size, and is kept on the phone for offline use.
+// RQF-430: the QR carries only the anonymous household ID.
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -12,14 +12,14 @@ import 'package:resqflood_app/features/resident/tracking/shelter_qr_pass_screen.
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _userId = 'resident-1';
-final _token = 'a1' * 32; // 64 characters, like the server token
+const _code = 'HH-8402';
 const _cacheKey = 'rqf321.resident_shelter_qr.$_userId';
 
 Map<String, dynamic> _pass({
-  String? token,
+  String code = _code,
   String name = 'Siti Aminah',
   int people = 4,
-}) => {'token': token ?? _token, 'full_name': name, 'people_count': people};
+}) => {'household_code': code, 'full_name': name, 'people_count': people};
 
 Future<void> _open(
   WidgetTester tester, {
@@ -34,9 +34,9 @@ Future<void> _open(
   await tester.pumpAndSettle();
 }
 
-/// The QR widget is keyed by the token it shows.
-Finder _qrFor(String token) => find.byWidgetPredicate(
-  (widget) => widget is QrImageView && widget.key == ValueKey(token),
+/// The QR widget is keyed by the code it shows.
+Finder _qrFor(String code) => find.byWidgetPredicate(
+  (widget) => widget is QrImageView && widget.key == ValueKey(code),
 );
 
 void main() {
@@ -47,7 +47,7 @@ void main() {
       await _open(tester, fetch: () async => _pass());
 
       expect(find.text('Personal Shelter Pass'), findsOneWidget);
-      expect(_qrFor(_token), findsOneWidget);
+      expect(_qrFor(_code), findsOneWidget);
       expect(find.text('Siti Aminah'), findsOneWidget);
       expect(find.text('Household size: 4'), findsOneWidget);
       expect(find.textContaining('Offline cached pass'), findsNothing);
@@ -89,7 +89,7 @@ void main() {
 
       final prefs = await SharedPreferences.getInstance();
       final saved = jsonDecode(prefs.getString(_cacheKey)!) as Map;
-      expect(saved['token'], _token);
+      expect(saved['household_code'], _code);
       expect(saved['full_name'], 'Siti Aminah');
       expect(saved['people_count'], 4);
     });
@@ -101,7 +101,7 @@ void main() {
 
       await _open(tester, fetch: () async => throw Exception('no network'));
 
-      expect(_qrFor(_token), findsOneWidget);
+      expect(_qrFor(_code), findsOneWidget);
       expect(find.text('Siti Aminah'), findsOneWidget);
       expect(find.text('Household size: 4'), findsOneWidget);
       expect(find.textContaining('Offline cached pass'), findsOneWidget);
@@ -138,7 +138,7 @@ void main() {
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
 
-      expect(_qrFor(_token), findsOneWidget);
+      expect(_qrFor(_code), findsOneWidget);
       expect(find.textContaining('Offline cached pass'), findsNothing);
     });
 
@@ -153,6 +153,7 @@ void main() {
       );
       expect(find.text('Household size: 1'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Refresh pass'));
       await tester.tap(find.text('Refresh pass'));
       await tester.pumpAndSettle();
 
@@ -160,10 +161,10 @@ void main() {
       expect(find.text('Household size: 2'), findsOneWidget);
     });
 
-    testWidgets('does not show a pass with a badly formed token', (
+    testWidgets('does not show a pass with a badly formed household ID', (
       tester,
     ) async {
-      await _open(tester, fetch: () async => _pass(token: 'too-short'));
+      await _open(tester, fetch: () async => _pass(code: 'Siti Aminah'));
 
       expect(find.byType(QrImageView), findsNothing);
       expect(
@@ -172,9 +173,27 @@ void main() {
       );
     });
 
+    testWidgets('shows the household ID under the QR', (tester) async {
+      await _open(tester, fetch: () async => _pass());
+
+      expect(find.text(_code), findsOneWidget);
+    });
+
+    testWidgets('does not show an old saved pass that holds a token', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({
+        _cacheKey: jsonEncode({'token': 'a1' * 32, 'full_name': 'Siti'}),
+      });
+
+      await _open(tester, fetch: () async => throw Exception('no network'));
+
+      expect(find.byType(QrImageView), findsNothing);
+    });
+
     testWidgets('ignores a damaged saved pass', (tester) async {
       SharedPreferences.setMockInitialValues({
-        _cacheKey: jsonEncode(_pass(token: 'too-short')),
+        _cacheKey: jsonEncode(_pass(code: 'Siti Aminah')),
       });
 
       await _open(tester, fetch: () async => throw Exception('no network'));
@@ -211,7 +230,7 @@ void main() {
       expect(find.byType(QrImageView), findsNothing);
     });
 
-    testWidgets('the one-time SOS pass still shows its own QR', (tester) async {
+    testWidgets('arriving from an SOS shows the household QR', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Builder(
@@ -221,8 +240,7 @@ void main() {
                   MaterialPageRoute<void>(
                     settings: const RouteSettings(arguments: 'sos-token-123'),
                     builder: (_) => ShelterQrPassScreen(
-                      fetchPass: () async =>
-                          throw StateError('must not be called'),
+                      fetchPass: () async => _pass(),
                       currentUserId: () => _userId,
                     ),
                   ),
@@ -237,8 +255,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('You have confirmed your arrival'), findsOneWidget);
-      expect(_qrFor('sos-token-123'), findsOneWidget);
-      expect(find.text('Personal Shelter Pass'), findsNothing);
+      expect(_qrFor(_code), findsOneWidget);
+      expect(_qrFor('sos-token-123'), findsNothing);
     });
   });
 }

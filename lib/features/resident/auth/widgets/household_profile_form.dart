@@ -21,6 +21,7 @@ class _HouseholdProfileFormState extends State<HouseholdProfileForm> {
   late int _elderly;
   late int _children;
   late int _disabled;
+  late int _infants;
 
   late final TextEditingController _medicalNotesController;
   late final TextEditingController _mobilityNotesController;
@@ -37,6 +38,7 @@ class _HouseholdProfileFormState extends State<HouseholdProfileForm> {
     _elderly = widget.initialValue.elderly;
     _children = widget.initialValue.children;
     _disabled = widget.initialValue.disabled;
+    _infants = widget.initialValue.infants;
 
     _medicalNotesController = TextEditingController(
       text: widget.initialValue.medicalNotes,
@@ -58,6 +60,7 @@ class _HouseholdProfileFormState extends State<HouseholdProfileForm> {
     _elderly = widget.initialValue.elderly;
     _children = widget.initialValue.children;
     _disabled = widget.initialValue.disabled;
+    _infants = widget.initialValue.infants;
 
     if (oldWidget.initialValue.medicalNotes !=
             widget.initialValue.medicalNotes &&
@@ -92,6 +95,7 @@ class _HouseholdProfileFormState extends State<HouseholdProfileForm> {
         elderly: _elderly,
         children: _children,
         disabled: _disabled,
+        infants: _infants,
         medicalNotes: _medicalNotesController.text,
         mobilityNotes: _mobilityNotesController.text,
       ),
@@ -106,6 +110,11 @@ class _HouseholdProfileFormState extends State<HouseholdProfileForm> {
         _elderly = (_elderly + change).clamp(0, 999).toInt();
       } else if (category == 'Children') {
         _children = (_children + change).clamp(0, 999).toInt();
+        // Infants are part of Children, so they can never be more.
+        if (_infants > _children) _infants = _children;
+      } else if (category == 'Infants') {
+        _infants = (_infants + change).clamp(0, 999).toInt();
+        if (_children < _infants) _children = _infants;
       } else if (category == 'Disabled') {
         _disabled = (_disabled + change).clamp(0, 999).toInt();
       }
@@ -259,6 +268,12 @@ class _HouseholdProfileFormState extends State<HouseholdProfileForm> {
               _buildCounter('Elderly', 'Age 60 and above', _elderly),
               const Divider(color: borderMint),
               _buildCounter('Children', 'Below age 18', _children),
+              const Divider(color: borderMint),
+              _buildCounter(
+                'Infants',
+                'Below age 2 (also counted in Children)',
+                _infants,
+              ),
               const Divider(color: borderMint),
               _buildCounter(
                 'Disabled',
