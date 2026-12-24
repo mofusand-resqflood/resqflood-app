@@ -25,6 +25,7 @@ import '../../../services/case_service.dart';
 import '../../../services/hotspot_service.dart';
 import '../../../services/road_status_service.dart';
 import '../home/widgets/mini_operational_map.dart';
+import '../offline/sector_map_pack_screen.dart';
 import '../requests/case_details_screen.dart';
 import 'road_report_screen.dart';
 import 'widgets/hotspot_layer.dart';
@@ -344,6 +345,22 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
             icon: const Icon(Icons.home_work),
             label: const Text('Find Shelters'),
             backgroundColor: Colors.blueGrey.shade800,
+            foregroundColor: Colors.white,
+          ),
+          const SizedBox(height: 12),
+          // RQF-386: download the sector map for no-signal areas.
+          FloatingActionButton.extended(
+            key: const Key('open_sector_map_pack'),
+            heroTag: 'sectorMapPack',
+            onPressed: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => const SectorMapPackScreen(),
+              ),
+            ),
+            icon: const Icon(Icons.download_for_offline),
+            label: const Text('Offline Map'),
+            backgroundColor: Colors.indigo.shade700,
             foregroundColor: Colors.white,
           ),
         ],
