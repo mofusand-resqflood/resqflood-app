@@ -58,6 +58,9 @@ class LocalDatabase {
     requestTypeResponderRoadReport,
   };
 
+  // RQF-339: batch safe check-in / low-battery alert saved while offline.
+  static const String requestTypeEmergencyAlert = 'emergency_alert';
+
   static bool isResponderRequestType(String requestType) =>
       responderRequestTypes.contains(requestType);
 
@@ -209,6 +212,7 @@ class LocalDatabase {
     // RQF-385: responder types are accepted as they are. Every other value
     // must still be a resident OfflineItemType (unchanged behaviour).
     if (isResponderRequestType(requestType)) return;
+    if (requestType == requestTypeEmergencyAlert) return;
     OfflineItemType.fromString(requestType);
   }
 

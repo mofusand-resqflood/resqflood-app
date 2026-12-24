@@ -573,6 +573,23 @@ class SyncService with WidgetsBindingObserver {
 
       case 'road_report':
       case 'blocked_road':
+        // RQF-388: a hazard update saved offline changes an existing pin.
+        final hazardRoadId = (data['road_id'] as String? ?? '').trim();
+        if (hazardRoadId.isNotEmpty) {
+          await client
+              .from('blocked_roads')
+              .update({
+                if (data['hazard_type'] is String)
+                  'hazard_type': data['hazard_type'],
+                if (data['severity'] is String) 'severity': data['severity'],
+                if (data['infrastructure_tag'] is String)
+                  'infrastructure_tag': data['infrastructure_tag'],
+                'note': (data['note'] as String? ?? '').trim(),
+              })
+              .eq('id', hazardRoadId);
+          return;
+        }
+
         final existingRoad = await client
             .from('blocked_roads')
             .select('id')
@@ -596,6 +613,16 @@ class SyncService with WidgetsBindingObserver {
               (data['longitude'] as num?)?.toDouble() ?? 0.0,
           if (data['photo_path'] is String)
             'photo_path': data['photo_path'],
+          // RQF-388: keep the hazard tags of a hazard pin saved offline.
+          if (data['hazard_type'] is String) ...{
+            'hazard_type': data['hazard_type'],
+            'severity': data['severity'] ?? 'medium',
+            if (data['infrastructure_tag'] is String)
+              'infrastructure_tag': data['infrastructure_tag'],
+            'status': 'verified',
+            'verified_by': user.id,
+            'verified_at': DateTime.now().toUtc().toIso8601String(),
+          },
         });
         return;
 
@@ -647,6 +674,14 @@ class SyncService with WidgetsBindingObserver {
           if (error.code == '42501') return;
           rethrow;
         }
+        return;
+
+      case LocalDatabase.requestTypeEmergencyAlert:
+        // RQF-339: safe check-in or low-battery alert saved while offline.
+        // The phone is online again: open the SMS app with the saved
+        // message. The resident presses Send there (the app never sends an
+        // SMS by itself).
+        await EmergencyAlert.deliver(item);
         return;
 
       default:

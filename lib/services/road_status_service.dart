@@ -1,15 +1,8 @@
 // ResQFlood | First Responder | Maps
 //
 // RQF-378: verify a resident's road report, or report a new road.
-//
-//  * Verify calls the verify_blocked_road function (migration 024). Only an
-//    approved responder can run it, and it needs a connection.
-//  * Report saves to blocked_roads as "pending". When there is no connection
-//    (or the request is too slow) the report goes into the offline queue and is
-//    sent later by SyncService.
-//  * The photo is uploaded to the incident-photos bucket under the
-//    responder's own folder. If the upload fails the report is still sent,
-//    without the photo, and the result says so.
+// RQF-388: tag electrical, swift-water and structural hazards on the map,
+//          with severity/notes and offline queue fallback.
 
 import 'dart:typed_data';
 
@@ -25,12 +18,9 @@ class RoadReportResult {
   const RoadReportResult({required this.outcome, this.photoDropped = false});
 
   final RoadReportOutcome outcome;
-
-  /// True when a photo was chosen but could not be uploaded.
   final bool photoDropped;
 }
 
-/// A problem the responder can read and act on.
 class RoadStatusException implements Exception {
   const RoadStatusException(this.message);
 
@@ -47,18 +37,26 @@ class RoadStatusService {
     Future<void> Function(String roadId)? verifier,
     Future<String> Function(String userId, Uint8List bytes)? photoUploader,
     Future<void> Function(Map<String, dynamic> payload)? offlineQueuer,
+    Future<void> Function(String roadId, Map<String, dynamic> patch)?
+    hazardUpdater,
+    Future<void> Function(Map<String, dynamic> payload)? hazardUpdateQueuer,
   }) : _readUserId = userIdReader,
-       _insertRow = rowInserter,
-       _verify = verifier,
-       _uploadPhoto = photoUploader,
-       _queueOffline = offlineQueuer;
+        _insertRow = rowInserter,
+        _verify = verifier,
+        _uploadPhoto = photoUploader,
+        _queueOffline = offlineQueuer,
+        _updateHazardRow = hazardUpdater,
+        _queueHazardUpdate = hazardUpdateQueuer;
 
-  // Tests replace these. In the app they stay null and Supabase is used.
   final String? Function()? _readUserId;
   final Future<void> Function(Map<String, dynamic> row)? _insertRow;
   final Future<void> Function(String roadId)? _verify;
   final Future<String> Function(String userId, Uint8List bytes)? _uploadPhoto;
   final Future<void> Function(Map<String, dynamic> payload)? _queueOffline;
+  final Future<void> Function(String roadId, Map<String, dynamic> patch)?
+  _updateHazardRow;
+  final Future<void> Function(Map<String, dynamic> payload)?
+  _queueHazardUpdate;
 
   static const Duration _networkTimeout = Duration(seconds: 12);
 
@@ -66,8 +64,12 @@ class RoadStatusService {
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
   );
 
+  static const List<String> hazardTypes = RoadStatus.hazardTypes;
+  static const List<String> severities = RoadStatus.severities;
+  static const List<String> infrastructureTags =
+      RoadStatus.infrastructureTags;
+
   /// Pending and verified road reports, newest first.
-  /// Responders can read both once migration 024 is applied.
   Future<List<RoadStatus>> loadRoads() async {
     final rows = await Supabase.instance.client
         .from('blocked_roads')
@@ -77,6 +79,23 @@ class RoadStatusService {
         .timeout(_networkTimeout);
 
     return [for (final row in rows) RoadStatus.fromJson(row)];
+  }
+
+  /// Realtime stream for the tactical map (hazards + road closures).
+  Stream<List<RoadStatus>> watchRoads() {
+    return Supabase.instance.client
+        .from('blocked_roads')
+        .stream(primaryKey: ['id'])
+        .order('created_at', ascending: false)
+        .limit(100)
+        .map((rows) {
+      final byId = <String, RoadStatus>{};
+      for (final row in rows) {
+        final road = RoadStatus.fromJson(row);
+        byId[road.id] = road;
+      }
+      return byId.values.toList();
+    });
   }
 
   /// Marks a resident report as verified, so residents see it in Nearby.
@@ -127,10 +146,9 @@ class RoadStatusService {
     if (photo != null) {
       try {
         final bytes = await photo.readAsBytes();
-        photoPath = await (_uploadPhoto ?? _uploadToStorage)(
-          userId,
-          bytes,
-        ).timeout(_networkTimeout);
+        photoPath =
+        await (_uploadPhoto ?? _uploadToStorage)(userId, bytes)
+            .timeout(_networkTimeout);
       } catch (_) {
         photoDropped = true;
       }
@@ -161,11 +179,8 @@ class RoadStatusService {
         photoDropped: photoDropped,
       );
     } on PostgrestException catch (e) {
-      // The server refused it, so sending it again later would fail too.
       throw RoadStatusException(e.message);
     } catch (_) {
-      // No connection: keep it in the offline queue. SyncService reads these
-      // keys (road name, note, position, photo path) when it sends the report.
       await (_queueOffline ?? _queueOnDevice)({
         'road_name': name,
         'note': savedNote,
@@ -176,6 +191,122 @@ class RoadStatusService {
       return RoadReportResult(
         outcome: RoadReportOutcome.savedOffline,
         photoDropped: photoDropped,
+      );
+    }
+  }
+
+  /// RQF-388: tag an electrical, swift-water or structural hazard.
+  /// Stored as verified so it appears on maps and resident warnings.
+  Future<RoadReportResult> reportHazard({
+    required String hazardType,
+    required String severity,
+    required double latitude,
+    required double longitude,
+    String roadName = '',
+    String note = '',
+    String? infrastructureTag,
+  }) async {
+    if (!hazardTypes.contains(hazardType)) {
+      throw const RoadStatusException('Choose a valid hazard type.');
+    }
+    if (!severities.contains(severity)) {
+      throw const RoadStatusException('Choose a valid severity.');
+    }
+
+    final userId = (_readUserId ?? _currentUserId)();
+    if (userId == null) {
+      throw const RoadStatusException('Sign in again to tag a hazard.');
+    }
+
+    final name = roadName.trim().isEmpty
+        ? hazardType.replaceAll('_', ' ')
+        : roadName.trim();
+
+    final row = <String, dynamic>{
+      'reporter_id': userId,
+      'road_name': name,
+      'note': note.trim(),
+      'status': 'verified',
+      'latitude': latitude,
+      'longitude': longitude,
+      'hazard_type': hazardType,
+      'severity': severity,
+      'infrastructure_tag': ?infrastructureTag,
+      'verified_by': userId,
+      'verified_at': DateTime.now().toUtc().toIso8601String(),
+    };
+
+    try {
+      await (_insertRow ?? _insertOnServer)(row).timeout(_networkTimeout);
+      return const RoadReportResult(outcome: RoadReportOutcome.sent);
+    } on PostgrestException catch (e) {
+      throw RoadStatusException(e.message);
+    } catch (_) {
+      await (_queueOffline ?? _queueOnDevice)({
+        'road_name': name,
+        'note': note.trim(),
+        'latitude': latitude,
+        'longitude': longitude,
+        'status': 'verified',
+        'hazard_type': hazardType,
+        'severity': severity,
+        'infrastructure_tag': ?infrastructureTag,
+      });
+      return const RoadReportResult(outcome: RoadReportOutcome.savedOffline);
+    }
+  }
+
+  /// RQF-388: update hazard tags/severity on an existing pin.
+  Future<void> updateHazard({
+    required String roadId,
+    required String hazardType,
+    required String severity,
+    String note = '',
+    String? infrastructureTag,
+  }) async {
+    if (!_uuidPattern.hasMatch(roadId)) {
+      throw const RoadStatusException(
+        'This is a sample road, so it cannot be updated.',
+      );
+    }
+    if (!hazardTypes.contains(hazardType)) {
+      throw const RoadStatusException('Choose a valid hazard type.');
+    }
+    if (!severities.contains(severity)) {
+      throw const RoadStatusException('Choose a valid severity.');
+    }
+
+    final userId = (_readUserId ?? _currentUserId)();
+    if (userId == null) {
+      throw const RoadStatusException('Sign in again to update a hazard.');
+    }
+
+    final patch = <String, dynamic>{
+      'hazard_type': hazardType,
+      'severity': severity,
+      'infrastructure_tag': ?infrastructureTag,
+      'note': note.trim(),
+      'status': 'verified',
+      'verified_by': userId,
+      'verified_at': DateTime.now().toUtc().toIso8601String(),
+    };
+
+    try {
+      await (_updateHazardRow ?? _updateHazardOnServer)(roadId, patch)
+          .timeout(_networkTimeout);
+    } on PostgrestException catch (e) {
+      throw RoadStatusException(
+        e.code == '42501'
+            ? 'Only approved responders can update a hazard.'
+            : e.message,
+      );
+    } catch (_) {
+      await (_queueHazardUpdate ?? _queueHazardUpdateOnDevice)({
+        'road_id': roadId,
+        ...patch,
+      });
+      throw const RoadStatusException(
+        'You are offline. The hazard update was saved to the queue.',
       );
     }
   }
@@ -204,15 +335,32 @@ class RoadStatusService {
     await Supabase.instance.client.storage
         .from('incident-photos')
         .uploadBinary(
-          path,
-          bytes,
-          fileOptions: const FileOptions(contentType: 'image/jpeg'),
-        );
+      path,
+      bytes,
+      fileOptions: const FileOptions(contentType: 'image/jpeg'),
+    );
     return path;
   }
 
   Future<void> _queueOnDevice(Map<String, dynamic> payload) async {
     await OfflineQueueService.instance.queueRoadReport(payload);
   }
+
+  Future<void> _updateHazardOnServer(
+      String roadId,
+      Map<String, dynamic> patch,
+      ) async {
+    await Supabase.instance.client
+        .from('blocked_roads')
+        .update(patch)
+        .eq('id', roadId);
+  }
+
+  Future<void> _queueHazardUpdateOnDevice(
+      Map<String, dynamic> payload,
+      ) async {
+    // A hazard update is saved as a road item, not a case quick update,
+    // so the sync of case updates never fails because of it.
+    await OfflineQueueService.instance.queueRoadReport(payload);
+  }
 }
- 
