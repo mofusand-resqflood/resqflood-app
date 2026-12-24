@@ -178,7 +178,7 @@ class LiveAlertsService {
                 local.add(
                   LiveAlert(
                     id: 'offline_road_${item.id}',
-                    type: isHazard ? LiveAlertType.panic : LiveAlertType.roadClosure,
+                    type: LiveAlertType.roadClosure,
                     title: isHazard
                         ? 'OFFLINE HAZARD: ${hazardType.replaceAll('_', ' ').toUpperCase()}'
                         : 'OFFLINE Road Report',
@@ -186,6 +186,8 @@ class LiveAlertsService {
                         ? '$roadName · Severity: $severity${note.isNotEmpty ? ' · $note' : ''}'
                         : '$roadName (waiting to sync)',
                     timestamp: item.createdAt,
+                    hazardType: isHazard ? hazardType.trim() : null,
+                    severity: isHazard ? severity : null,
                   ),
                 );
               }

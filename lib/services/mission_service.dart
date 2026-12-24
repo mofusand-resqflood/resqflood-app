@@ -7,6 +7,7 @@
 // already watches) and adds a timestamped row to `case_updates`.
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'case_service.dart';
 import 'location_broadcast_service.dart';
 
 /// The four mission steps a first responder can tap, in the only allowed
@@ -426,12 +427,16 @@ class MissionService {
     );
   }
 
-  /// RQF-389: broadcasts an ETA delay update on the case's timeline.
+  /// RQF-389: broadcasts an ETA delay to the resident of this request.
+  /// It adds a timestamped row to `case_updates` for the request, so the
+  /// resident's tracking screen shows the new estimate.
   Future<void> broadcastEtaDelay({
-    required String caseId,
+    required String requestId,
     required int delayMinutes,
     String? reason,
   }) async {
+    CaseService.ensureValidDelay(delayMinutes);
+
     final db = Supabase.instance.client;
     final userId = db.auth.currentUser?.id;
     if (userId == null) throw Exception('Not signed in.');
@@ -443,14 +448,13 @@ class MissionService {
         .maybeSingle();
     final role = profile?['role']?.toString() ?? 'first_responder';
     final actorName = profile?['full_name']?.toString() ?? 'Responder';
+    final message = CaseService.etaDelayMessage(delayMinutes, reason);
 
-    final trimmed = reason?.trim() ?? '';
-    final message = trimmed.isNotEmpty
-        ? 'ETA delayed by $delayMinutes min — $trimmed'
-        : 'ETA delayed by $delayMinutes min';
-
+    // request_id (not case_id) is what the resident can read.
+    // author_id and created_at use the database defaults.
     await db.from('case_updates').insert({
-      'case_id': caseId,
+      'request_id': requestId,
+      'note': message,
       'message': message,
       'update_type': 'eta_delay',
       'eta_delay_minutes': delayMinutes,

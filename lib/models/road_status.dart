@@ -1,7 +1,6 @@
 // ResQFlood | First Responder | Maps
 //
 // RQF-378: one road report as a responder sees it.
-// RQF-388: electrical, swift-water and structural hazard tags on the map.
 //
 // A report has a status (pending or verified), a water level and an obstacle.
 // Resident reports only fill the note, so the water level and obstacle fall
@@ -41,7 +40,6 @@ class RoadStatus {
     'Vehicle',
   ];
 
-  /// RQF-388 hazard choices.
   static const List<String> hazardTypes = [
     'fallen_power_line',
     'live_wire',
@@ -108,11 +106,10 @@ class RoadStatus {
   String get infrastructureLabel =>
       (infrastructureTag ?? '').replaceAll('_', ' ').trim();
 
-  /// IMPASSABLE when the water is high, something blocks the road, the note
-  /// says so, or the pin is tagged as a hazard. Otherwise PASSABLE.
+  /// IMPASSABLE when the water is high, something blocks the road, or the
+  /// note says so. Otherwise the road is PASSABLE.
   bool get isImpassable =>
-      isHazard ||
-          impassableFor(waterLevel: waterLevel, obstacle: obstacle, note: note);
+      impassableFor(waterLevel: waterLevel, obstacle: obstacle, note: note);
 
   static bool impassableFor({
     required String waterLevel,
@@ -155,9 +152,14 @@ class RoadStatus {
       latitude: (json['latitude'] as num?)?.toDouble() ?? 0,
       longitude: (json['longitude'] as num?)?.toDouble() ?? 0,
       verifiedAt: DateTime.tryParse((json['verified_at'] ?? '').toString()),
-      hazardType: _readHazardType(json['hazard_type'], note),
-      severity: _readSeverity(json['severity']),
-      infrastructureTag: _readString(json['infrastructure_tag']),
+      hazardType: (json['hazard_type'] ?? '').toString().trim().isEmpty
+          ? null
+          : json['hazard_type'].toString().trim(),
+      severity: (json['severity'] ?? 'medium').toString(),
+      infrastructureTag:
+          (json['infrastructure_tag'] ?? '').toString().trim().isEmpty
+              ? null
+              : json['infrastructure_tag'].toString().trim(),
     );
   }
 
@@ -173,9 +175,9 @@ class RoadStatus {
       latitude: road.latitude,
       longitude: road.longitude,
       verifiedAt: road.verifiedAt,
-      hazardType: _readHazardType(null, road.note),
-      severity: _readSeverity(null),
-      infrastructureTag: null,
+      hazardType: road.hazardType,
+      severity: road.severity,
+      infrastructureTag: road.infrastructureTag,
     );
   }
 
@@ -194,29 +196,7 @@ class RoadStatus {
     );
   }
 
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'road_name': roadName,
-      'status': status,
-      'note': note,
-      'water_level': waterLevel,
-      'obstacle': obstacle,
-      'latitude': latitude,
-      'longitude': longitude,
-      'verified_at': verifiedAt?.toIso8601String(),
-      'hazard_type': hazardType,
-      'severity': severity,
-      'infrastructure_tag': infrastructureTag,
-    };
-  }
-
   static final RegExp _meters = RegExp(r'\b\d+(\.\d+)?\s*m(eters?)?\b');
-
-  static String _readString(Object? value) {
-    final text = (value ?? '').toString().trim();
-    return text.isEmpty ? '' : text;
-  }
 
   static String _readWaterLevel(Object? column, String note) {
     final value = (column ?? '').toString().trim();
@@ -243,33 +223,5 @@ class RoadStatus {
     if (words.contains('collapse')) return 'Road Collapse';
     return 'None';
   }
-
-  static String? _readHazardType(Object? column, String note) {
-    final value = (column ?? '').toString().trim();
-    if (value.isNotEmpty) return value;
-
-    // Fallback when a hazard only exists in the note (offline queue / older rows).
-    final words = note.toLowerCase();
-    if (words.contains('live wire') || words.contains('live_wire')) {
-      return 'live_wire';
-    }
-    if (words.contains('power line') || words.contains('power_line')) {
-      return 'fallen_power_line';
-    }
-    if (words.contains('strong current') || words.contains('strong_current')) {
-      return 'strong_current';
-    }
-    if (words.contains('collapsed structure') ||
-        words.contains('collapsed_structure')) {
-      return 'collapsed_structure';
-    }
-    if (words.contains('culvert')) return 'culvert_damage';
-    return null;
-  }
-
-  static String _readSeverity(Object? column) {
-    final value = (column ?? '').toString().trim().toLowerCase();
-    if (severities.contains(value)) return value;
-    return 'medium';
-  }
 }
+ 

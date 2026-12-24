@@ -244,20 +244,27 @@ void main() {
  
   group('RQF-366 LiveAlertsFeed', () {
     testWidgets('shows updates, road closures and panic alerts', (tester) async {
-      final alerts = StreamController<List<LiveAlert>>();
+      final updates = StreamController<List<Map<String, dynamic>>>();
+      final roads = StreamController<List<Map<String, dynamic>>>();
+      final panics = StreamController<List<PanicAlert>>();
       addTearDown(() async {
-        await alerts.close();
+        await updates.close();
+        await roads.close();
+        await panics.close();
       });
  
-      String? openedRequestId;
+      LiveAlert? opened;
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: Column(
               children: [
                 LiveAlertsFeed(
-                  alerts: alerts.stream,
-                  onOpenCase: (requestId) => openedRequestId = requestId,
+                  alerts: panics.stream,
+                  caseUpdates: updates.stream,
+                  roadReports: roads.stream,
+                  currentUserId: 'me',
+                  onOpenCase: (alert) => opened = alert,
                 ),
               ],
             ),
@@ -266,26 +273,23 @@ void main() {
       );
  
       final now = DateTime.now().toUtc();
-      final update = LiveAlert.fromCaseUpdate(
+      updates.add([
         _update(
           'u1',
           'Water Rising',
           'The water level is rising at our location.',
           now,
         ),
-      );
-      final road = LiveAlert.fromBlockedRoad(
+      ]);
+      roads.add([
         _road(
           'r1',
           'verified',
           now.subtract(const Duration(minutes: 2)),
           name: 'Jalan Sungai',
         ),
-      );
-      final panic = LiveAlert.fromPanic(
-        _panic('p1', now.subtract(const Duration(minutes: 4))),
-      );
-      alerts.add([if (update != null) update, if (road != null) road, panic]);
+      ]);
+      panics.add([_panic('p1', now.subtract(const Duration(minutes: 4)))]);
       await tester.pump();
  
       expect(find.text('Water Rising'), findsOneWidget);
@@ -297,13 +301,17 @@ void main() {
       );
  
       await tester.tap(find.byKey(const Key('live_alert_update:u1')));
-      expect(openedRequestId, 'req-u1');
+      expect(opened?.requestId, 'req-u1');
     });
  
     testWidgets('is hidden when there are no alerts', (tester) async {
-      final alerts = StreamController<List<LiveAlert>>();
+      final updates = StreamController<List<Map<String, dynamic>>>();
+      final roads = StreamController<List<Map<String, dynamic>>>();
+      final panics = StreamController<List<PanicAlert>>();
       addTearDown(() async {
-        await alerts.close();
+        await updates.close();
+        await roads.close();
+        await panics.close();
       });
  
       await tester.pumpWidget(
@@ -312,7 +320,10 @@ void main() {
             body: Column(
               children: [
                 LiveAlertsFeed(
-                  alerts: alerts.stream,
+                  alerts: panics.stream,
+                  caseUpdates: updates.stream,
+                  roadReports: roads.stream,
+                  currentUserId: 'me',
                 ),
               ],
             ),
@@ -320,7 +331,9 @@ void main() {
         ),
       );
  
-      alerts.add(const []);
+      updates.add(const []);
+      roads.add(const []);
+      panics.add(const []);
       await tester.pump();
  
       expect(find.byKey(const Key('live_alerts_feed')), findsNothing);

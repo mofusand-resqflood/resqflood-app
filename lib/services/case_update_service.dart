@@ -9,6 +9,21 @@ typedef ResidentUpdateWriter = Future<void> Function(
   String note,
 );
 
+/// RQF-389: the latest ETA delay a responder broadcast for a request.
+class EtaDelayNotice {
+  const EtaDelayNotice({
+    required this.delayMinutes,
+    required this.reason,
+    required this.createdAt,
+  });
+
+  final int delayMinutes;
+
+  /// The reason the responder typed. Empty when there was none.
+  final String reason;
+  final DateTime createdAt;
+}
+
 class CaseUpdateService {
   CaseUpdateService._()
     : _streamFactory = _createUpdatesStream,
@@ -109,5 +124,42 @@ class CaseUpdateService {
 
       return Map.unmodifiable(times);
     });
+  }
+
+  /// RQF-389: the latest ETA delay broadcast for this request, or null when
+  /// there is none. Other updates and milestones are ignored.
+  Stream<EtaDelayNotice?> watchEtaDelay(String requestId) {
+    return _streamFactory(requestId).map((rows) {
+      EtaDelayNotice? latest;
+
+      for (final row in rows) {
+        if (row['update_type']?.toString() != 'eta_delay') continue;
+
+        final createdAt = DateTime.tryParse(
+          row['created_at']?.toString() ?? '',
+        );
+        final rawMinutes = row['eta_delay_minutes'];
+        final minutes = rawMinutes is num
+            ? rawMinutes.toInt()
+            : int.tryParse('$rawMinutes');
+        if (createdAt == null || minutes == null || minutes <= 0) continue;
+
+        if (latest == null || createdAt.isAfter(latest.createdAt)) {
+          latest = EtaDelayNotice(
+            delayMinutes: minutes,
+            reason: _reasonFrom(row['message'] ?? row['note']),
+            createdAt: createdAt,
+          );
+        }
+      }
+
+      return latest;
+    });
+  }
+
+  /// The responder's reason is saved after " — " in the update text.
+  static String _reasonFrom(Object? text) {
+    final parts = (text?.toString() ?? '').split(' — ');
+    return parts.length > 1 ? parts.sublist(1).join(' — ').trim() : '';
   }
 }

@@ -21,7 +21,7 @@ class RescueCase {
   final String description;
   final List<String> photoPaths;
 
-  // RQF-389: duplicate link reference
+  /// RQF-389: the primary case when this case is linked as a duplicate.
   final String? duplicateOfCaseId;
 
   bool get isSmsOrigin => source == 'sms';
@@ -56,9 +56,9 @@ class RescueCase {
     final rawTags = json['victim_categories'] ?? json['vulnerable_tags'];
     final parsedTags = rawTags is List
         ? rawTags
-        .map((e) => _formatVulnerableTag(e.toString()))
-        .where((e) => e.isNotEmpty)
-        .toList()
+            .map((e) => _formatVulnerableTag(e.toString()))
+            .where((e) => e.isNotEmpty)
+            .toList()
         : const <String>[];
 
     final rawPhotos = json['photo_paths'] ?? json['photo_urls'];
@@ -76,13 +76,13 @@ class RescueCase {
     }
 
     final minDepth =
-    (json['ai_depth_min'] ?? json['water_depth_min_m'] as num?)?.toDouble();
+        (json['ai_depth_min'] ?? json['water_depth_min_m'] as num?)?.toDouble();
     final maxDepth =
-    (json['ai_depth_max'] ?? json['water_depth_max_m'] as num?)?.toDouble();
+        (json['ai_depth_max'] ?? json['water_depth_max_m'] as num?)?.toDouble();
 
     final rawHeadcount = json['people_count'] ?? json['headcount'];
     final parsedHeadcount =
-    rawHeadcount is num ? rawHeadcount.toInt() : int.tryParse('$rawHeadcount') ?? 1;
+        rawHeadcount is num ? rawHeadcount.toInt() : int.tryParse('$rawHeadcount') ?? 1;
 
     final rawSource = json['source']?.toString().trim().toLowerCase();
     final parsedSource = (rawSource != null && rawSource.isNotEmpty)

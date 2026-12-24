@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/rescue_case.dart';
@@ -118,6 +119,61 @@ class CaseService {
     await client.from('teams').update({'status': 'deployed'}).eq('id', teamId);
   }
 
+  /// RQF-389: the longest ETA delay a responder can broadcast.
+  static const int maxEtaDelayMinutes = 720;
+
+  /// RQF-389: the text saved in the case update for an ETA delay.
+  static String etaDelayMessage(int delayMinutes, String? reason) {
+    final trimmed = reason?.trim() ?? '';
+    return trimmed.isNotEmpty
+        ? 'ETA delayed by $delayMinutes min — $trimmed'
+        : 'ETA delayed by $delayMinutes min';
+  }
+
+  /// RQF-389: checks the delay before anything is saved.
+  static void ensureValidDelay(int delayMinutes) {
+    if (delayMinutes < 1 || delayMinutes > maxEtaDelayMinutes) {
+      throw Exception(
+        'Delay must be between 1 and $maxEtaDelayMinutes minutes.',
+      );
+    }
+  }
+
+  /// RQF-389: only dispatchers and team leads may link duplicate cases.
+  static void ensureCanLinkDuplicate(Object? role) {
+    if (role != 'dispatcher' && role != 'team_lead') {
+      throw Exception(
+        'Only dispatchers or team leads can link duplicate cases.',
+      );
+    }
+  }
+
+  /// RQF-389: one case cannot be linked twice, and a link cannot make a
+  /// chain (a duplicate of a duplicate) or point a case at itself.
+  static void ensureCanLink({
+    required Map<String, dynamic>? duplicate,
+    required Map<String, dynamic>? primary,
+    required bool duplicateHasDuplicates,
+  }) {
+    if (duplicate == null || primary == null) {
+      throw Exception('Case not found.');
+    }
+    if (duplicate['duplicate_of_case_id'] != null) {
+      throw Exception('This case is already linked as a duplicate.');
+    }
+    if (primary['duplicate_of_case_id'] != null) {
+      throw Exception(
+        'The chosen primary case is itself a duplicate. Pick the main case.',
+      );
+    }
+    if (duplicateHasDuplicates) {
+      throw Exception(
+        'Other cases are linked to this case. Link those to the primary '
+        'case instead.',
+      );
+    }
+  }
+
   /// RQF-389: link `duplicateCaseId` as a duplicate of `primaryCaseId`.
   /// Only dispatchers or team leads can do this.
   /// Does NOT delete either record.
@@ -139,49 +195,76 @@ class CaseService {
         .eq('id', userId)
         .maybeSingle();
     final role = profile?['role']?.toString() ?? '';
-    final actorName =
-        profile?['full_name']?.toString() ?? 'Responder';
+    final actorName = profile?['full_name']?.toString() ?? 'Responder';
 
-    if (role != 'dispatcher' && role != 'team_lead') {
-      throw Exception(
-        'Only dispatchers or team leads can link duplicate cases.',
-      );
+    ensureCanLinkDuplicate(role);
+
+    final duplicate = await client
+        .from('cases')
+        .select('id, duplicate_of_case_id')
+        .eq('id', duplicateCaseId)
+        .maybeSingle();
+    final primary = await client
+        .from('cases')
+        .select('id, duplicate_of_case_id')
+        .eq('id', primaryCaseId)
+        .maybeSingle();
+    final linkedToDuplicate = await client
+        .from('cases')
+        .select('id')
+        .eq('duplicate_of_case_id', duplicateCaseId)
+        .limit(1);
+    ensureCanLink(
+      duplicate: duplicate,
+      primary: primary,
+      duplicateHasDuplicates: linkedToDuplicate.isNotEmpty,
+    );
+
+    // The update only matches while the case is still not linked, so two
+    // dispatchers tapping together cannot both link it.
+    final linked = await client
+        .from('cases')
+        .update({
+          'duplicate_of_case_id': primaryCaseId,
+          'is_duplicate': true,
+        })
+        .eq('id', duplicateCaseId)
+        .isFilter('duplicate_of_case_id', null)
+        .select('id')
+        .maybeSingle();
+    if (linked == null) {
+      throw Exception('Could not link this case. It may already be linked.');
     }
 
-    // Update the duplicate case with the reference.
-    await client.from('cases').update({
-      'duplicate_of_case_id': primaryCaseId,
-      'is_duplicate': true,
-    }).eq('id', duplicateCaseId);
-
-    // Log a case update on the duplicate.
-    await client.from('case_updates').insert({
-      'case_id': duplicateCaseId,
-      'message': 'Linked as duplicate of primary case $primaryCaseId',
-      'update_type': 'duplicate_link',
-      'actor_name': actorName,
-      'actor_role': role,
-    });
-
-    // Log a case update on the primary.
-    await client.from('case_updates').insert({
-      'case_id': primaryCaseId,
-      'message': 'Duplicate case $duplicateCaseId linked',
-      'update_type': 'duplicate_link',
-      'actor_name': actorName,
-      'actor_role': role,
-    });
+    // One insert for both timelines, so both get the update or neither does.
+    await client.from('case_updates').insert([
+      {
+        'case_id': duplicateCaseId,
+        'message': 'Linked as duplicate of primary case $primaryCaseId',
+        'update_type': 'duplicate_link',
+        'actor_name': actorName,
+        'actor_role': role,
+      },
+      {
+        'case_id': primaryCaseId,
+        'message': 'Duplicate case $duplicateCaseId linked',
+        'update_type': 'duplicate_link',
+        'actor_name': actorName,
+        'actor_role': role,
+      },
+    ]);
   }
 
-  /// RQF-389: broadcast ETA delay to residents.
+  /// RQF-389: broadcast an ETA delay on a case in the `cases` list.
+  /// This writes a timestamped row to that case's history.
+  /// To notify a resident, use [MissionService.broadcastEtaDelay] on the
+  /// resident's request.
   Future<void> broadcastEtaDelay({
     required String caseId,
     required int delayMinutes,
     String? reason,
   }) async {
-    if (delayMinutes <= 0) {
-      throw Exception('Delay must be at least 1 minute.');
-    }
+    ensureValidDelay(delayMinutes);
 
     final client = Supabase.instance.client;
     final userId = client.auth.currentUser?.id;
@@ -193,17 +276,11 @@ class CaseService {
         .eq('id', userId)
         .maybeSingle();
     final role = profile?['role']?.toString() ?? 'first_responder';
-    final actorName =
-        profile?['full_name']?.toString() ?? 'Responder';
-
-    final trimmed = reason?.trim() ?? '';
-    final message = trimmed.isNotEmpty
-        ? 'ETA delayed by $delayMinutes min — $trimmed'
-        : 'ETA delayed by $delayMinutes min';
+    final actorName = profile?['full_name']?.toString() ?? 'Responder';
 
     await client.from('case_updates').insert({
       'case_id': caseId,
-      'message': message,
+      'message': etaDelayMessage(delayMinutes, reason),
       'update_type': 'eta_delay',
       'eta_delay_minutes': delayMinutes,
       'actor_name': actorName,
@@ -211,35 +288,47 @@ class CaseService {
     });
   }
 
-  /// RQF-389: candidate cases for duplicate linking (open + not yet linked
-  /// + not the same case). Prioritises same priority / nearby coords.
+  /// RQF-389: distance in metres between two cases, or null when one has no
+  /// location.
+  static double? distanceMeters(RescueCase a, RescueCase b) {
+    final lat1 = a.latitude;
+    final lng1 = a.longitude;
+    final lat2 = b.latitude;
+    final lng2 = b.longitude;
+    if (lat1 == null || lng1 == null || lat2 == null || lng2 == null) {
+      return null;
+    }
+    const earthRadius = 6371000.0;
+    double rad(double d) => d * math.pi / 180;
+    final dLat = rad(lat2 - lat1);
+    final dLng = rad(lng2 - lng1);
+    final h =
+        math.pow(math.sin(dLat / 2), 2) +
+        math.cos(rad(lat1)) *
+            math.cos(rad(lat2)) *
+            math.pow(math.sin(dLng / 2), 2);
+    return 2 * earthRadius * math.asin(math.sqrt(h.toDouble()));
+  }
+
+  /// RQF-389: candidate cases for duplicate linking: open, not already
+  /// linked as a duplicate, and not the same case. Nearest first. Cases
+  /// without a location come last.
   List<RescueCase> duplicateCandidates(
-      List<RescueCase> all,
-      RescueCase current,
-      ) {
+    List<RescueCase> all,
+    RescueCase current,
+  ) {
     final list = all
-        .where((c) =>
-    c.id != current.id &&
-        c.status != 'resolved' &&
-        c.duplicateOfCaseId == null)
+        .where(
+          (c) =>
+              c.id != current.id &&
+              c.status != 'resolved' &&
+              !c.isLinkedDuplicate,
+        )
         .toList();
 
-    double? distance(RescueCase c) {
-      final lat1 = current.latitude;
-      final lng1 = current.longitude;
-      final lat2 = c.latitude;
-      final lng2 = c.longitude;
-      if (lat1 == null || lng1 == null || lat2 == null || lng2 == null) {
-        return null;
-      }
-      final dLat = lat1 - lat2;
-      final dLng = lng1 - lng2;
-      return dLat * dLat + dLng * dLng;
-    }
-
     list.sort((a, b) {
-      final da = distance(a) ?? double.infinity;
-      final db = distance(b) ?? double.infinity;
+      final da = distanceMeters(current, a) ?? double.infinity;
+      final db = distanceMeters(current, b) ?? double.infinity;
       return da.compareTo(db);
     });
     return list;

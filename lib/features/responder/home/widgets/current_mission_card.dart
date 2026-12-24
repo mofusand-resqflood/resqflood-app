@@ -82,9 +82,9 @@ class _CurrentMissionCardState extends State<CurrentMissionCard> {
       try {
         final loader =
             widget.cachedMissionLoader ??
-                    (String? id) => SyncService.instance.cachedMissionRow(
-                  requestId: id,
-                );
+            (String? id) => SyncService.instance.cachedMissionRow(
+              requestId: id,
+            );
         row = await loader(widget.requestId);
       } catch (_) {
         row = null;
@@ -226,7 +226,7 @@ class _CurrentMissionCardState extends State<CurrentMissionCard> {
 
     try {
       await _missionService.broadcastEtaDelay(
-        caseId: requestId,
+        requestId: requestId,
         delayMinutes: picked,
         reason: reasonController.text.trim(),
       );
