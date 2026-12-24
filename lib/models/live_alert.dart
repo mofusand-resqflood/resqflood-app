@@ -1,18 +1,20 @@
 // ResQFlood | First Responder | Home
 // RQF-366: One item in the Live Alerts feed.
+// RQF-388: Verified hazard pins (electrical / swift-water / structural)
+//          appear as hazard alerts with severity and note, without personal data.
 //
 // Three kinds of rows become alerts:
 //  * case_updates: the resident quick updates (Water Rising, Someone Injured,
 //    Need Medicine, We Have Moved). They are written by the resident app as a
 //    note that starts with "QUICK UPDATE: <label>".
-//  * blocked_roads: a road closure that has been verified.
+//  * blocked_roads: a verified road closure, or a hazard pin when hazard_type is set.
 //  * panic_alerts: a station member pressed the panic button (RQF-361).
 import 'package:flutter/material.dart';
- 
+
 import 'panic_alert.dart';
- 
+
 enum LiveAlertType { waterRising, medicalNeed, weHaveMoved, roadClosure, panic }
- 
+
 @immutable
 class LiveAlert {
   const LiveAlert({
@@ -23,37 +25,73 @@ class LiveAlert {
     required this.timestamp,
     this.requestId,
     this.panic,
+    this.hazardType,
+    this.severity,
   });
- 
-  /// Unique in the feed, for example `update:<uuid>` or `road:<uuid>`.
+
+  /// Unique in the feed, for example `update:<uuid>`, `road:<uuid>` or `hazard:<uuid>`.
   final String id;
   final LiveAlertType type;
   final String title;
   final String message;
   final DateTime timestamp;
- 
+
   /// The request this alert belongs to. Only resident updates have one.
   final String? requestId;
- 
+
   /// Set only for panic alerts, so the feed can show the full panic card.
   final PanicAlert? panic;
- 
-  IconData get icon => switch (type) {
-    LiveAlertType.waterRising => Icons.water,
-    LiveAlertType.medicalNeed => Icons.medical_services_outlined,
-    LiveAlertType.weHaveMoved => Icons.directions_walk,
-    LiveAlertType.roadClosure => Icons.block,
-    LiveAlertType.panic => Icons.sos,
-  };
- 
-  Color get color => switch (type) {
-    LiveAlertType.waterRising => Colors.blue,
-    LiveAlertType.medicalNeed => Colors.red,
-    LiveAlertType.weHaveMoved => Colors.teal,
-    LiveAlertType.roadClosure => Colors.deepOrange,
-    LiveAlertType.panic => Colors.red.shade900,
-  };
- 
+
+  /// RQF-388: hazard type when this alert came from a hazard pin.
+  final String? hazardType;
+
+  /// RQF-388: hazard severity (critical / high / medium / low).
+  final String? severity;
+
+  bool get isHazard => hazardType != null && hazardType!.trim().isNotEmpty;
+
+  String get hazardLabel =>
+      (hazardType ?? '').replaceAll('_', ' ').trim();
+
+  IconData get icon {
+    if (isHazard) {
+      return switch (hazardType) {
+        'fallen_power_line' => Icons.power_off,
+        'live_wire' => Icons.bolt,
+        'strong_current' => Icons.waves,
+        'collapsed_structure' => Icons.foundation,
+        'culvert_damage' => Icons.water_damage,
+        _ => Icons.warning_amber_rounded,
+      };
+    }
+    return switch (type) {
+      LiveAlertType.waterRising => Icons.water,
+      LiveAlertType.medicalNeed => Icons.medical_services_outlined,
+      LiveAlertType.weHaveMoved => Icons.directions_walk,
+      LiveAlertType.roadClosure => Icons.block,
+      LiveAlertType.panic => Icons.sos,
+    };
+  }
+
+  Color get color {
+    if (isHazard) {
+      return switch (hazardType) {
+        'fallen_power_line' || 'live_wire' => Colors.amber.shade800,
+        'strong_current' => Colors.blue.shade800,
+        'collapsed_structure' || 'culvert_damage' =>
+        Colors.deepOrange.shade800,
+        _ => Colors.deepPurple,
+      };
+    }
+    return switch (type) {
+      LiveAlertType.waterRising => Colors.blue,
+      LiveAlertType.medicalNeed => Colors.red,
+      LiveAlertType.weHaveMoved => Colors.teal,
+      LiveAlertType.roadClosure => Colors.deepOrange,
+      LiveAlertType.panic => Colors.red.shade900,
+    };
+  }
+
   /// A resident quick update from a `case_updates` row.
   /// Returns null for any other kind of update (for example responder status
   /// notes), so they never appear in the feed.
@@ -66,11 +104,11 @@ class LiveAlert {
         .where((line) => line.isNotEmpty)
         .toList();
     if (id == null || createdAt == null || lines.isEmpty) return null;
- 
+
     const prefix = 'QUICK UPDATE:';
     if (!lines.first.toUpperCase().startsWith(prefix)) return null;
     final label = lines.first.substring(prefix.length).trim().toLowerCase();
- 
+
     final LiveAlertType type;
     final String title;
     if (label == 'water rising') {
@@ -85,33 +123,60 @@ class LiveAlert {
     } else {
       return null;
     }
- 
+
     return LiveAlert(
       id: 'update:$id',
       type: type,
       title: title,
-      message: lines.length > 1 ? lines[1] : lines.first.substring(prefix.length).trim(),
+      message: lines.length > 1
+          ? lines[1]
+          : lines.first.substring(prefix.length).trim(),
       timestamp: createdAt,
       requestId: row['request_id']?.toString(),
     );
   }
- 
-  /// A verified road closure from a `blocked_roads` row.
+
+  /// A verified road closure or hazard pin from a `blocked_roads` row.
   /// Returns null for roads that are still waiting for verification.
   static LiveAlert? fromBlockedRoad(Map<String, dynamic> row) {
     if ('${row['status']}' != 'verified') return null;
     final id = row['id']?.toString();
     final at =
         DateTime.tryParse('${row['verified_at']}') ??
-        DateTime.tryParse('${row['created_at']}');
+            DateTime.tryParse('${row['created_at']}');
     if (id == null || at == null) return null;
- 
+
     final road = '${row['road_name'] ?? ''}'.trim();
     final note = '${row['note'] ?? ''}'.trim();
+    final hazardType = '${row['hazard_type'] ?? ''}'.trim();
+
+    // RQF-388: hazard pin.
+    if (hazardType.isNotEmpty) {
+      final severity = '${row['severity'] ?? 'medium'}'.trim().toUpperCase();
+      final infra = '${row['infrastructure_tag'] ?? ''}'.trim();
+      final location = road.isEmpty ? 'Hazard location' : road;
+      final parts = <String>[
+        location,
+        'Severity: $severity',
+        if (infra.isNotEmpty) 'Infra: ${infra.replaceAll('_', ' ')}',
+        if (note.isNotEmpty) note,
+      ];
+
+      return LiveAlert(
+        id: 'hazard:$id',
+        type: LiveAlertType.roadClosure,
+        title: 'HAZARD: ${hazardType.replaceAll('_', ' ').toUpperCase()}',
+        message: parts.join(' · '),
+        timestamp: at,
+        hazardType: hazardType,
+        severity: severity,
+      );
+    }
+
     final message = road.isEmpty
         ? 'Road reported blocked'
         : (note.isEmpty ? road : '$road · $note');
- 
+
     return LiveAlert(
       id: 'road:$id',
       type: LiveAlertType.roadClosure,
@@ -120,7 +185,7 @@ class LiveAlert {
       timestamp: at,
     );
   }
- 
+
   /// A panic alert from a station member.
   static LiveAlert fromPanic(PanicAlert alert) {
     return LiveAlert(
@@ -133,4 +198,3 @@ class LiveAlert {
     );
   }
 }
- 

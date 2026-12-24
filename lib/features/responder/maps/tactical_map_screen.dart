@@ -2,14 +2,12 @@
 //
 // RQF-375: full-screen tactical map (flutter_map + OpenStreetMap tiles).
 // - Shows the responder's own live position (blue dot).
-// - Shows open SOS cases as pins coloured by priority (P1 red, P2 orange,
-//   P3 blue, P4 grey). Tapping a pin opens Case Details.
-// - Shows the "Hotspots Detected" layer: 3 or more open cases within 300 m
-//   (HotspotService), drawn by HotspotLayer. It can be switched off.
-//
-// RQF-378 (kept): road reports are drawn on the map, tapping one opens the
-// road details (verify), and the Report Road button stays.
-// RQF-377 (kept): Find Shelters button and the chosen PPS.
+// - Shows open SOS cases as pins coloured by priority.
+// - Shows Hotspots Detected (3+ open cases within 300m).
+// RQF-378: road reports drawn on the map, tap opens details, Report Road action.
+// RQF-377: Find Shelters action and chosen PPS.
+// RQF-386: Offline Map action.
+// RQF-388: Tag Hazard action + distinct hazard markers + hazard updates.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -44,31 +42,14 @@ class TacticalMapScreen extends StatefulWidget {
     this.hotspotService = const HotspotService(),
   });
 
-  /// Tests pass a fake service. In the app this stays null.
   final RoadStatusService? roadService;
-
-  /// RQF-375: live cases. In the app this stays null and the cases come
-  /// from the Supabase cases table (CaseService). Tests pass fake cases.
   final Stream<List<RescueCase>> Function()? casesStream;
-
-  /// RQF-375: cases saved on the phone, used when the live cases cannot
-  /// load (weak signal). In the app this stays null (CaseService cache).
   final Future<List<RescueCase>> Function()? cachedCasesLoader;
-
-  /// RQF-375: my live position. In the app this stays null and the GPS
-  /// (geolocator) is used. Tests pass a fake position.
   final Stream<LatLng>? positionStream;
-
-  /// RQF-375: called when a case pin is tapped. In the app this stays null
-  /// and Case Details opens. Tests pass a callback.
   final ValueChanged<RescueCase>? onOpenCase;
-
-  /// Tests set this to false so no map tiles are downloaded.
   final bool showTiles;
-
   final HotspotService hotspotService;
 
-  /// Centre used before any case or position is known (UTM Johor Bahru).
   static const defaultCenter = LatLng(1.5590, 103.6380);
 
   @override
@@ -80,10 +61,8 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
       widget.roadService ?? RoadStatusService();
   final MapController _mapController = MapController();
 
-  /// Roads from the database. Null until they load, or when loading fails.
   List<RoadStatus>? _roads;
 
-  // RQF-375 state.
   List<RescueCase> _cases = const [];
   List<Hotspot> _hotspots = const [];
   bool _casesLoaded = false;
@@ -96,17 +75,20 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
 
   StreamSubscription<List<RescueCase>>? _casesSub;
   StreamSubscription<LatLng>? _positionSub;
+  StreamSubscription<List<RoadStatus>>? _roadsSub;
 
   @override
   void initState() {
     super.initState();
     _loadRoads();
+    _listenToRoads();
     _listenToCases();
     _listenToPosition();
   }
 
   @override
   void dispose() {
+    _roadsSub?.cancel();
     _casesSub?.cancel();
     _positionSub?.cancel();
     _mapController.dispose();
@@ -117,25 +99,31 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
     try {
       final roads = await _roadService.loadRoads();
       if (mounted) setState(() => _roads = roads);
-    } catch (_) {
-      // Offline or not allowed yet: keep what is on screen.
-    }
+    } catch (_) {}
   }
 
-  // ---------------------------------------------------------------------
-  // RQF-375: cases and hotspots
-  // ---------------------------------------------------------------------
+  void _listenToRoads() {
+    try {
+      _roadsSub = _roadService.watchRoads().listen(
+            (roads) {
+          if (mounted) setState(() => _roads = roads);
+        },
+        onError: (_) => _loadRoads(),
+      );
+    } catch (_) {
+      // Tests without Supabase initialized fall back to _loadRoads()
+    }
+  }
 
   void _listenToCases() {
     final stream = widget.casesStream?.call() ?? CaseService().getCases();
     _casesSub = stream.listen(
-      (cases) => _setCases(cases, saved: false),
+          (cases) => _setCases(cases, saved: false),
       onError: (Object _) => _loadSavedCases(),
     );
   }
 
   Future<void> _loadSavedCases() async {
-    // Weak signal: show the cases saved on this phone.
     if (_casesLoaded && !_showingSavedCases) return;
     try {
       final loader =
@@ -162,19 +150,15 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
   int get _casesWithoutGps => _cases
       .where(
         (c) =>
-            c.status != 'resolved' &&
-            (c.latitude == null || c.longitude == null),
-      )
+    c.status != 'resolved' &&
+        (c.latitude == null || c.longitude == null),
+  )
       .length;
-
-  // ---------------------------------------------------------------------
-  // RQF-375: my live position
-  // ---------------------------------------------------------------------
 
   void _listenToPosition() {
     final stream = widget.positionStream ?? _devicePosition();
     _positionSub = stream.listen(
-      (position) {
+          (position) {
         if (!mounted) return;
         setState(() {
           _myPosition = position;
@@ -217,12 +201,6 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
     ).map((p) => LatLng(p.latitude, p.longitude));
   }
 
-  // ---------------------------------------------------------------------
-  // Camera
-  // ---------------------------------------------------------------------
-
-  /// Fits the map to the cases and my position the first time they load.
-  /// After that the responder moves the map freely.
   void _fitCameraOnce() {
     if (!_mapReady || _cameraFitted) return;
     final points = [
@@ -273,15 +251,11 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
       SnackBar(
         content: Text(
           'Hotspot: ${hotspot.count} cases within '
-          '${hotspot.radiusMeters.round()} m. Tap a pin to open Case Details.',
+              '${hotspot.radiusMeters.round()} m. Tap a pin to open Case Details.',
         ),
       ),
     );
   }
-
-  // ---------------------------------------------------------------------
-  // RQF-375: open Case Details from a pin
-  // ---------------------------------------------------------------------
 
   void _openCase(BuildContext context, RescueCase rescueCase) {
     final callback = widget.onOpenCase;
@@ -297,9 +271,22 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
     );
   }
 
-  // ---------------------------------------------------------------------
-  // UI
-  // ---------------------------------------------------------------------
+  IconData _tacticalHazardIcon(String? hazardType) {
+    switch (hazardType) {
+      case 'fallen_power_line':
+        return Icons.power_off;
+      case 'live_wire':
+        return Icons.bolt;
+      case 'strong_current':
+        return Icons.waves;
+      case 'collapsed_structure':
+        return Icons.foundation;
+      case 'culvert_damage':
+        return Icons.water_damage;
+      default:
+        return Icons.warning_amber_rounded;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -316,6 +303,7 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
           ),
         ],
       ),
+      // RQF-388: consolidated actions to reduce FAB crowding.
       floatingActionButton: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -331,36 +319,12 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
           ),
           const SizedBox(height: 12),
           FloatingActionButton.extended(
-            heroTag: 'reportRoad',
-            onPressed: () => _openReportScreen(context),
-            icon: const Icon(Icons.add_road),
-            label: const Text('Report Road'),
-            backgroundColor: Colors.orange.shade800,
-            foregroundColor: Colors.white,
-          ),
-          const SizedBox(height: 12),
-          FloatingActionButton.extended(
-            heroTag: 'findShelters',
-            onPressed: () => _openSheltersSheet(context),
-            icon: const Icon(Icons.home_work),
-            label: const Text('Find Shelters'),
+            key: const Key('quick_actions_button'),
+            heroTag: 'mapQuickActions',
+            onPressed: () => _openActionsSheet(context),
+            icon: const Icon(Icons.apps),
+            label: const Text('Actions'),
             backgroundColor: Colors.blueGrey.shade800,
-            foregroundColor: Colors.white,
-          ),
-          const SizedBox(height: 12),
-          // RQF-386: download the sector map for no-signal areas.
-          FloatingActionButton.extended(
-            key: const Key('open_sector_map_pack'),
-            heroTag: 'sectorMapPack',
-            onPressed: () => Navigator.push<void>(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => const SectorMapPackScreen(),
-              ),
-            ),
-            icon: const Icon(Icons.download_for_offline),
-            label: const Text('Offline Map'),
-            backgroundColor: Colors.indigo.shade700,
             foregroundColor: Colors.white,
           ),
         ],
@@ -370,11 +334,20 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
 
   Widget _map(BuildContext context) {
     final openCases = HotspotService.mappableCases(_cases);
+
+    // Deduplicate roads/hazards by id so Marker keys are always unique.
+    final uniqueRoads = <String, RoadStatus>{
+      for (final road in _roads ?? const <RoadStatus>[]) road.id: road,
+    }.values;
     final roadMarkers = [
-      for (final road in _roads ?? const <RoadStatus>[]) road.toBlockedRoad(),
+      for (final road in uniqueRoads) road.toBlockedRoad(),
     ];
-    // P4 first and P1 last, so the most urgent pins are drawn on top.
-    final pinsInDrawOrder = List<RescueCase>.of(openCases)
+
+    // Also deduplicate case pins by id.
+    final uniqueCases = <String, RescueCase>{
+      for (final c in openCases) c.id: c,
+    }.values.toList();
+    final pinsInDrawOrder = List<RescueCase>.of(uniqueCases)
       ..sort((a, b) => b.priority.compareTo(a.priority));
 
     return FlutterMap(
@@ -404,25 +377,33 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
           ),
         MarkerLayer(
           markers: [
-            // RQF-378: road reports.
+            // RQF-378 / RQF-388: road reports and distinct hazard pins.
             for (final road in roadMarkers)
               Marker(
                 key: ValueKey('tactical-road-${road.id}'),
                 point: LatLng(road.latitude, road.longitude),
-                width: 30,
-                height: 30,
+                width: road.isHazard ? 34 : 30,
+                height: road.isHazard ? 34 : 30,
                 child: GestureDetector(
                   onTap: () => _showRoadDetails(context, road),
                   child: Tooltip(
-                    message: 'Road: ${road.roadName}',
+                    message: road.isHazard
+                        ? 'Hazard: ${road.hazardLabel} (${road.severity.toUpperCase()})'
+                        : 'Road: ${road.roadName}',
                     child: Container(
                       decoration: BoxDecoration(
-                        color: OperationalMapColors.roadClosure,
+                        color: road.isHazard
+                            ? OperationalMapColors.forHazardType(
+                          road.hazardType,
+                        )
+                            : OperationalMapColors.roadClosure,
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white, width: 2),
                       ),
-                      child: const Icon(
-                        Icons.block,
+                      child: Icon(
+                        road.isHazard
+                            ? _tacticalHazardIcon(road.hazardType)
+                            : Icons.block,
                         size: 16,
                         color: Colors.white,
                       ),
@@ -430,7 +411,6 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
                   ),
                 ),
               ),
-            // My live position.
             if (_myPosition != null)
               Marker(
                 key: const Key('my_position_marker'),
@@ -451,7 +431,6 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
                   ),
                 ),
               ),
-            // Case pins last so they are drawn on top.
             for (final rescueCase in pinsInDrawOrder)
               Marker(
                 key: ValueKey('tactical-case-pin-${rescueCase.id}'),
@@ -587,7 +566,85 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
   }
 
   // ---------------------------------------------------------------------
-  // RQF-378 and RQF-377 (unchanged behaviour)
+  // RQF-388 consolidated quick actions sheet
+  // ---------------------------------------------------------------------
+
+  Future<void> _openActionsSheet(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const Key('action_tag_hazard'),
+              leading: const Icon(
+                Icons.warning_amber_rounded,
+                color: Colors.red,
+              ),
+              title: const Text('Tag Hazard'),
+              subtitle: const Text(
+                'Fallen power line, live wire, strong current, collapse, culvert',
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _openTagHazardDialog(context);
+              },
+            ),
+            ListTile(
+              key: const Key('action_report_road'),
+              leading: const Icon(
+                Icons.add_road,
+                color: Colors.orange,
+              ),
+              title: const Text('Report Road'),
+              subtitle: const Text('Report a blocked road'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _openReportScreen(context);
+              },
+            ),
+            ListTile(
+              key: const Key('action_find_shelters'),
+              leading: const Icon(
+                Icons.home_work,
+                color: Colors.blueGrey,
+              ),
+              title: const Text('Find Shelters'),
+              subtitle: const Text('Nearby PPS with free spaces'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _openSheltersSheet(context);
+              },
+            ),
+            ListTile(
+              key: const Key('action_offline_map'),
+              leading: const Icon(
+                Icons.download_for_offline,
+                color: Colors.indigo,
+              ),
+              title: const Text('Offline Map'),
+              subtitle: const Text('Download sector map for no-signal areas'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                Navigator.push<void>(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const SectorMapPackScreen(),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // Existing flows
   // ---------------------------------------------------------------------
 
   Future<void> _openReportScreen(BuildContext context) async {
@@ -597,7 +654,6 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
         builder: (_) => RoadReportScreen(service: widget.roadService),
       ),
     );
-    // A new report is pending until a responder verifies it.
     await _loadRoads();
   }
 
@@ -632,8 +688,54 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
             );
           }
         },
+        onUpdateHazard: ({
+          required String hazardType,
+          required String severity,
+          required String note,
+          String? infrastructureTag,
+        }) async {
+          await _roadService.updateHazard(
+            roadId: shown.id,
+            hazardType: hazardType,
+            severity: severity,
+            note: note,
+            infrastructureTag: infrastructureTag,
+          );
+          await _loadRoads();
+        },
       ),
     );
+  }
+
+  Future<void> _openTagHazardDialog(BuildContext context) async {
+    final mapCenter = _mapReady
+        ? _mapController.camera.center
+        : TacticalMapScreen.defaultCenter;
+
+    final result = await showDialog<RoadReportResult>(
+      context: context,
+      builder: (_) => _TagHazardDialog(
+        service: _roadService,
+        initialLatitude: mapCenter.latitude,
+        initialLongitude: mapCenter.longitude,
+      ),
+    );
+
+    if (result == null || !context.mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result.outcome == RoadReportOutcome.savedOffline
+              ? 'Offline: hazard queued for sync.'
+              : 'Hazard pin shared with teams and residents.',
+        ),
+        backgroundColor: result.outcome == RoadReportOutcome.savedOffline
+            ? Colors.orange
+            : Colors.green,
+      ),
+    );
+    await _loadRoads();
   }
 
   Future<void> _openSheltersSheet(BuildContext context) async {
@@ -650,14 +752,12 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
     if (selectedShelter != null) {
       if (!context.mounted) return;
 
-      // RQF-377: keep the chosen PPS. The mission buttons add it to the case
-      // history when the responder taps "Transporting to PPS".
       ChosenPps.choose(selectedShelter);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             'Destination PPS: ${selectedShelter.name} (${selectedShelter.freePlaces} spaces). '
-            'It is saved when you tap Transporting to PPS.',
+                'It is saved when you tap Transporting to PPS.',
           ),
           backgroundColor: Colors.blue.shade800,
         ),
@@ -666,13 +766,11 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
   }
 }
 
-/// Error shown when the GPS cannot be used.
 class _LocationProblem implements Exception {
   const _LocationProblem(this.message);
   final String message;
 }
 
-/// A case pin, coloured by priority. Tapping it opens Case Details.
 class _TacticalCasePin extends StatelessWidget {
   const _TacticalCasePin({required this.rescueCase, required this.onTap});
 
@@ -684,7 +782,7 @@ class _TacticalCasePin extends StatelessWidget {
     final color = OperationalMapColors.forPriority(rescueCase.priority);
     return Tooltip(
       message:
-          '${rescueCase.priority} ${rescueCase.caseRef}: '
+      '${rescueCase.priority} ${rescueCase.caseRef}: '
           '${rescueCase.title}',
       child: GestureDetector(
         onTap: onTap,
@@ -694,10 +792,219 @@ class _TacticalCasePin extends StatelessWidget {
           color: color,
           shadows: const [Shadow(blurRadius: 3, color: Colors.black45)],
           semanticLabel:
-              'Case ${rescueCase.caseRef}, priority ${rescueCase.priority}. '
+          'Case ${rescueCase.caseRef}, priority ${rescueCase.priority}. '
               'Opens Case Details.',
         ),
       ),
+    );
+  }
+}
+
+/// RQF-388: Tag Hazard dialog that opens immediately, using the map centre
+/// as a fallback and refining with GPS in the background.
+class _TagHazardDialog extends StatefulWidget {
+  const _TagHazardDialog({
+    required this.service,
+    required this.initialLatitude,
+    required this.initialLongitude,
+  });
+
+  final RoadStatusService service;
+  final double initialLatitude;
+  final double initialLongitude;
+
+  @override
+  State<_TagHazardDialog> createState() => _TagHazardDialogState();
+}
+
+class _TagHazardDialogState extends State<_TagHazardDialog> {
+  String _hazardType = RoadStatus.hazardTypes.first;
+  String _severity = 'high';
+  String? _infraTag;
+  late double _lat;
+  late double _lng;
+  bool _fetchingGps = true;
+  bool _submitting = false;
+
+  final _roadController = TextEditingController();
+  final _noteController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _lat = widget.initialLatitude;
+    _lng = widget.initialLongitude;
+    _tryGps();
+  }
+
+  Future<void> _tryGps() async {
+    try {
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings:
+        const LocationSettings(timeLimit: Duration(seconds: 5)),
+      );
+      if (mounted) {
+        setState(() {
+          _lat = pos.latitude;
+          _lng = pos.longitude;
+          _fetchingGps = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _fetchingGps = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _roadController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _publish() async {
+    setState(() => _submitting = true);
+
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+
+    try {
+      final result = await widget.service.reportHazard(
+        hazardType: _hazardType,
+        severity: _severity,
+        roadName: _roadController.text.trim(),
+        note: _noteController.text.trim(),
+        latitude: _lat,
+        longitude: _lng,
+        infrastructureTag: _infraTag,
+      );
+      if (mounted) navigator.pop(result);
+    } on RoadStatusException catch (e) {
+      if (mounted) {
+        navigator.pop(); // close the dialog
+        messenger.showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: Colors.red),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        navigator.pop(); // close the dialog
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Could not tag hazard. Please retry.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Tag Hazard Pin'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _fetchingGps
+                  ? 'Location: using map centre (${_lat.toStringAsFixed(4)}, ${_lng.toStringAsFixed(4)}). Refining with GPS...'
+                  : 'Location: ${_lat.toStringAsFixed(4)}, ${_lng.toStringAsFixed(4)}',
+              style: const TextStyle(fontSize: 11, color: Colors.grey),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Do not include victim personal data (names, phone numbers, NRIC).',
+              style: TextStyle(fontSize: 12, color: Colors.deepOrange),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              key: ValueKey('hazard_type_$_hazardType'),
+              initialValue: _hazardType,
+              decoration: const InputDecoration(
+                labelText: 'Hazard Type',
+                border: OutlineInputBorder(),
+              ),
+              items: RoadStatus.hazardTypes
+                  .map((t) => DropdownMenuItem(
+                value: t,
+                child: Text(t.replaceAll('_', ' ').toUpperCase()),
+              ))
+                  .toList(),
+              onChanged: (v) =>
+                  setState(() => _hazardType = v ?? _hazardType),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              key: ValueKey('severity_$_severity'),
+              initialValue: _severity,
+              decoration: const InputDecoration(
+                labelText: 'Severity',
+                border: OutlineInputBorder(),
+              ),
+              items: RoadStatus.severities
+                  .map((s) => DropdownMenuItem(
+                value: s,
+                child: Text(s.toUpperCase()),
+              ))
+                  .toList(),
+              onChanged: (v) =>
+                  setState(() => _severity = v ?? _severity),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String?>(
+              key: ValueKey('infra_${_infraTag ?? "none"}'),
+              initialValue: _infraTag,
+              decoration: const InputDecoration(
+                labelText: 'Infrastructure Tag',
+                border: OutlineInputBorder(),
+              ),
+              items: [
+                const DropdownMenuItem<String?>(
+                  value: null,
+                  child: Text('None'),
+                ),
+                ...RoadStatus.infrastructureTags.map(
+                      (tag) => DropdownMenuItem<String?>(
+                    value: tag,
+                    child: Text(tag.replaceAll('_', ' ').toUpperCase()),
+                  ),
+                ),
+              ],
+              onChanged: (v) => setState(() => _infraTag = v),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _roadController,
+              decoration: const InputDecoration(
+                labelText: 'Location / Road Name',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _noteController,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Hazard Note',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _submitting ? null : _publish,
+          child: Text(_submitting ? 'Publishing...' : 'Publish Hazard'),
+        ),
+      ],
     );
   }
 }

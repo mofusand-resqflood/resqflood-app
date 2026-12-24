@@ -6,6 +6,9 @@ class BlockedRoad {
   final double longitude;
   final String status;
   final DateTime? verifiedAt;
+  final String? hazardType;
+  final String severity;
+  final String? infrastructureTag;
 
   BlockedRoad({
     required this.id,
@@ -15,19 +18,44 @@ class BlockedRoad {
     required this.longitude,
     required this.status,
     this.verifiedAt,
+    this.hazardType,
+    this.severity = 'medium',
+    this.infrastructureTag,
   });
+
+  bool get isHazard => hazardType != null && hazardType!.trim().isNotEmpty;
+
+  String get hazardLabel {
+    switch (hazardType) {
+      case 'fallen_power_line':
+        return 'Fallen Power Line';
+      case 'live_wire':
+        return 'Live Wire';
+      case 'strong_current':
+        return 'Strong Current';
+      case 'collapsed_structure':
+        return 'Collapsed Structure';
+      case 'culvert_damage':
+        return 'Culvert Damage';
+      default:
+        return (hazardType ?? '').replaceAll('_', ' ');
+    }
+  }
 
   factory BlockedRoad.fromJson(Map<String, dynamic> json) {
     return BlockedRoad(
-      id: json['id'] ?? '',
-      roadName: json['road_name'] ?? 'Unknown Road',
-      note: json['note'] ?? '',
+      id: json['id']?.toString() ?? '',
+      roadName: json['road_name']?.toString() ?? 'Unknown Road',
+      note: json['note']?.toString() ?? '',
       latitude: (json['latitude'] ?? 0.0).toDouble(),
       longitude: (json['longitude'] ?? 0.0).toDouble(),
-      status: json['status'] ?? 'pending',
+      status: json['status']?.toString() ?? 'pending',
       verifiedAt: json['verified_at'] != null
-          ? DateTime.parse(json['verified_at'])
+          ? DateTime.tryParse(json['verified_at'].toString())?.toLocal()
           : null,
+      hazardType: json['hazard_type']?.toString(),
+      severity: json['severity']?.toString() ?? 'medium',
+      infrastructureTag: json['infrastructure_tag']?.toString(),
     );
   }
 
@@ -40,6 +68,9 @@ class BlockedRoad {
       'longitude': longitude,
       'status': status,
       'verified_at': verifiedAt?.toIso8601String(),
+      'hazard_type': hazardType,
+      'severity': severity,
+      'infrastructure_tag': infrastructureTag,
     };
   }
 }

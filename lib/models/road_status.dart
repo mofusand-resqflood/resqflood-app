@@ -19,6 +19,9 @@ class RoadStatus {
     this.latitude = 0,
     this.longitude = 0,
     this.verifiedAt,
+    this.hazardType,
+    this.severity = 'medium',
+    this.infrastructureTag,
   });
 
   /// Choices on the report screen.
@@ -37,6 +40,30 @@ class RoadStatus {
     'Vehicle',
   ];
 
+  static const List<String> hazardTypes = [
+    'fallen_power_line',
+    'live_wire',
+    'strong_current',
+    'collapsed_structure',
+    'culvert_damage',
+  ];
+
+  static const List<String> severities = [
+    'critical',
+    'high',
+    'medium',
+    'low',
+  ];
+
+  static const List<String> infrastructureTags = [
+    'power_grid',
+    'drainage_culvert',
+    'bridge',
+    'building_structure',
+    'waterway',
+    'road_surface',
+  ];
+
   final String id;
   final String roadName;
 
@@ -48,8 +75,36 @@ class RoadStatus {
   final double latitude;
   final double longitude;
   final DateTime? verifiedAt;
+  final String? hazardType;
+  final String severity;
+  final String? infrastructureTag;
 
   bool get isVerified => status == 'verified';
+  bool get isHazard => hazardType != null && hazardType!.trim().isNotEmpty;
+
+  String get hazardLabel {
+    switch (hazardType) {
+      case 'fallen_power_line':
+        return 'Fallen Power Line';
+      case 'live_wire':
+        return 'Live Wire';
+      case 'strong_current':
+        return 'Strong Current';
+      case 'collapsed_structure':
+        return 'Collapsed Structure';
+      case 'culvert_damage':
+        return 'Culvert Damage';
+      default:
+        return (hazardType ?? '').replaceAll('_', ' ');
+    }
+  }
+
+  String get severityLabel => severity.isEmpty
+      ? 'Medium'
+      : '${severity[0].toUpperCase()}${severity.substring(1)}';
+
+  String get infrastructureLabel =>
+      (infrastructureTag ?? '').replaceAll('_', ' ').trim();
 
   /// IMPASSABLE when the water is high, something blocks the road, or the
   /// note says so. Otherwise the road is PASSABLE.
@@ -97,6 +152,14 @@ class RoadStatus {
       latitude: (json['latitude'] as num?)?.toDouble() ?? 0,
       longitude: (json['longitude'] as num?)?.toDouble() ?? 0,
       verifiedAt: DateTime.tryParse((json['verified_at'] ?? '').toString()),
+      hazardType: (json['hazard_type'] ?? '').toString().trim().isEmpty
+          ? null
+          : json['hazard_type'].toString().trim(),
+      severity: (json['severity'] ?? 'medium').toString(),
+      infrastructureTag:
+          (json['infrastructure_tag'] ?? '').toString().trim().isEmpty
+              ? null
+              : json['infrastructure_tag'].toString().trim(),
     );
   }
 
@@ -112,6 +175,9 @@ class RoadStatus {
       latitude: road.latitude,
       longitude: road.longitude,
       verifiedAt: road.verifiedAt,
+      hazardType: road.hazardType,
+      severity: road.severity,
+      infrastructureTag: road.infrastructureTag,
     );
   }
 
@@ -124,6 +190,9 @@ class RoadStatus {
       longitude: longitude,
       status: status,
       verifiedAt: verifiedAt,
+      hazardType: hazardType,
+      severity: severity,
+      infrastructureTag: infrastructureTag,
     );
   }
 

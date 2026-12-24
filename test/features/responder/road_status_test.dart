@@ -21,6 +21,27 @@ XFile _photo() => XFile.fromData(
 
 void main() {
   group('RoadStatus model', () {
+    test('reads hazard tags and infrastructure metadata', () {
+      final road = RoadStatus.fromJson({
+        'id': _roadId,
+        'road_name': 'Jalan Hazard',
+        'status': 'verified',
+        'hazard_type': 'fallen_power_line',
+        'severity': 'critical',
+        'infrastructure_tag': 'power_grid',
+        'latitude': 3.1,
+        'longitude': 101.6,
+      });
+
+      expect(road.isHazard, isTrue);
+      expect(road.hazardType, 'fallen_power_line');
+      expect(road.hazardLabel, 'Fallen Power Line');
+      expect(road.severity, 'critical');
+      expect(road.severityLabel, 'Critical');
+      expect(road.infrastructureTag, 'power_grid');
+      expect(road.infrastructureLabel, 'power grid');
+    });
+
     test('reads the water level and obstacle columns', () {
       final road = RoadStatus.fromJson({
         'id': _roadId,
