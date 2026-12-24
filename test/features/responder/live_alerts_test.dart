@@ -249,7 +249,7 @@ void main() {
         await alerts.close();
       });
  
-      LiveAlert? opened;
+      String? openedRequestId;
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -257,7 +257,7 @@ void main() {
               children: [
                 LiveAlertsFeed(
                   alerts: alerts.stream,
-                  onOpenCase: (alert) => opened = alert,
+                  onOpenCase: (requestId) => openedRequestId = requestId,
                 ),
               ],
             ),
@@ -297,7 +297,7 @@ void main() {
       );
  
       await tester.tap(find.byKey(const Key('live_alert_update:u1')));
-      expect(opened?.requestId, 'req-u1');
+      expect(openedRequestId, 'req-u1');
     });
  
     testWidgets('is hidden when there are no alerts', (tester) async {
