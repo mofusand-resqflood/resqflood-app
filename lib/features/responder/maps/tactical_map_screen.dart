@@ -4,6 +4,7 @@
 // - Shows the responder's own live position (blue dot).
 // - Shows open SOS cases as pins coloured by priority.
 // - Shows Hotspots Detected (3+ open cases within 300m).
+// RQF-376: suggested route avoiding impassable roads.
 // RQF-378: road reports drawn on the map, tap opens details, Report Road action.
 // RQF-377: Find Shelters action and chosen PPS.
 // RQF-386: Offline Map action.
@@ -21,6 +22,7 @@ import '../../../models/road_status.dart';
 import '../../../models/shelter.dart';
 import '../../../services/case_service.dart';
 import '../../../services/hotspot_service.dart';
+import '../../../services/osrm_route_service.dart';
 import '../../../services/road_status_service.dart';
 import '../home/widgets/mini_operational_map.dart';
 import '../offline/sector_map_pack_screen.dart';
@@ -29,6 +31,7 @@ import 'road_report_screen.dart';
 import 'widgets/hotspot_layer.dart';
 import 'widgets/nearby_shelters_sheet.dart';
 import 'widgets/road_detail_sheet.dart';
+import 'widgets/suggested_route_panel.dart';
 
 class TacticalMapScreen extends StatefulWidget {
   const TacticalMapScreen({
@@ -72,6 +75,10 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
   String? _locationNote;
   bool _mapReady = false;
   bool _cameraFitted = false;
+
+  // RQF-376: suggested route avoiding impassable roads.
+  bool _showRoutePanel = false;
+  RouteComparison? _activeRoute;
 
   StreamSubscription<List<RescueCase>>? _casesSub;
   StreamSubscription<LatLng>? _positionSub;
@@ -301,10 +308,19 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
             right: 12,
             child: _overlayCard(context),
           ),
+          if (_showRoutePanel)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 12,
+              child: _buildSuggestedRoutePanel(),
+            ),
         ],
       ),
       // RQF-388: consolidated actions to reduce FAB crowding.
-      floatingActionButton: Column(
+      floatingActionButton: _showRoutePanel
+          ? null
+          : Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -329,6 +345,51 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildSuggestedRoutePanel() {
+    final origin = _myPosition ?? TacticalMapScreen.defaultCenter;
+
+    final mappableCases = HotspotService.mappableCases(_cases);
+    final firstCase = mappableCases.isNotEmpty ? mappableCases.first : null;
+    final chosenShelter = ChosenPps.current.value;
+
+    final avoidAreas = <AvoidArea>[
+      for (final road in _roads ?? const <RoadStatus>[])
+        AvoidArea.fromBlockedRoad(road.toBlockedRoad()),
+    ];
+
+    return SuggestedRoutePanel(
+      origin: origin,
+      victimDestination: firstCase != null
+          ? LatLng(firstCase.latitude!, firstCase.longitude!)
+          : null,
+      victimLabel: firstCase != null
+          ? '${firstCase.caseRef}: ${firstCase.title}'
+          : 'No open case with GPS',
+      ppsDestination: chosenShelter != null
+          ? LatLng(chosenShelter.latitude, chosenShelter.longitude)
+          : null,
+      ppsLabel: chosenShelter?.name ?? 'Choose a PPS via Find Shelters',
+      avoidAreas: avoidAreas,
+      onRouteChanged: (comparison) {
+        if (!mounted) return;
+        setState(() => _activeRoute = comparison);
+        if (comparison != null && comparison.safe.points.length >= 2) {
+          _mapController.fitCamera(
+            CameraFit.bounds(
+              bounds: LatLngBounds.fromPoints(comparison.safe.points),
+              padding: const EdgeInsets.fromLTRB(48, 160, 48, 280),
+              maxZoom: 16,
+            ),
+          );
+        }
+      },
+      onClose: () => setState(() {
+        _showRoutePanel = false;
+        _activeRoute = null;
+      }),
     );
   }
 
@@ -374,6 +435,25 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
           HotspotLayer(
             hotspots: _hotspots,
             onHotspotTap: (hotspot) => _zoomToHotspot(context, hotspot),
+          ),
+        if (_activeRoute != null)
+          PolylineLayer(
+            polylines: [
+              // Show the original blocked route faintly when a bypass is found.
+              if (_activeRoute!.status == SafeRouteStatus.alternativeFound)
+                Polyline(
+                  points: _activeRoute!.original.points,
+                  strokeWidth: 4,
+                  color: Colors.red.withValues(alpha: 0.45),
+                ),
+              Polyline(
+                points: _activeRoute!.safe.points,
+                strokeWidth: 5,
+                color: _activeRoute!.isFallback
+                    ? Colors.orange.shade700
+                    : Colors.blue.shade700,
+              ),
+            ],
           ),
         MarkerLayer(
           markers: [
@@ -577,6 +657,21 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ListTile(
+              key: const Key('action_suggested_route'),
+              leading: const Icon(
+                Icons.alt_route,
+                color: Colors.blue,
+              ),
+              title: const Text('Suggested Route'),
+              subtitle: const Text(
+                'Route to victim or PPS avoiding blocked roads',
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                setState(() => _showRoutePanel = true);
+              },
+            ),
             ListTile(
               key: const Key('action_tag_hazard'),
               leading: const Icon(
@@ -1000,9 +1095,15 @@ class _TagHazardDialogState extends State<_TagHazardDialog> {
           onPressed: _submitting ? null : () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        FilledButton(
+        ElevatedButton(
           onPressed: _submitting ? null : _publish,
-          child: Text(_submitting ? 'Publishing...' : 'Publish Hazard'),
+          child: _submitting
+              ? const SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+              : const Text('Tag Hazard'),
         ),
       ],
     );
