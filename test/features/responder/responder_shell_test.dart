@@ -91,10 +91,7 @@ void main() {
 
       await tester.tap(_navigationLabel('Reports'));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Responder reports and activity summaries will appear here.'),
-        findsOneWidget,
-      );
+      expect(find.text('AI Shift Briefing'), findsOneWidget);
 
       await tester.tap(_navigationLabel('Home'));
       await tester.pumpAndSettle();
