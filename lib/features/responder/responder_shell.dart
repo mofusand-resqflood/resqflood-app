@@ -19,6 +19,7 @@ import 'requests/requests_screen.dart';
 import 'teams/teams_screen.dart';
 import 'home/command_center_screen.dart';
 import 'maps/tactical_map_screen.dart';
+import 'reports/shift_briefing_screen.dart';
 
 class ResponderShell extends StatefulWidget {
   const ResponderShell({
@@ -111,11 +112,7 @@ class _ResponderShellState extends State<ResponderShell> {
     widget.requestsPage ?? const RequestsScreen(),
     widget.mapsPage ?? const TacticalMapScreen(),
     widget.teamsPage ?? const TeamsScreen(),
-    const _ResponderPlaceholderScreen(
-      title: 'Reports',
-      subtitle: 'Responder reports and activity summaries will appear here.',
-      icon: Icons.bar_chart_outlined,
-    ),
+    const ShiftBriefingScreen(),
   ];
 
   static const List<String> _tabTitles = [
