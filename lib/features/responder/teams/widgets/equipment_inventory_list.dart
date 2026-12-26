@@ -1,26 +1,26 @@
-// ResQFlood | First Responder | Teams: Equipment inventory (RQF-380)
+// ResQFlood | First Responder | Teams: Equipment inventory (RQF-380, RQF-390)
 import 'package:flutter/material.dart';
 import '../../../../models/equipment_item.dart';
 import '../../../../services/equipment_service.dart';
- 
+
 class EquipmentInventoryList extends StatefulWidget {
   final EquipmentService service;
   final bool canEdit;
- 
+
   const EquipmentInventoryList({
     super.key,
     required this.service,
     this.canEdit = false,
   });
- 
+
   @override
   State<EquipmentInventoryList> createState() => _EquipmentInventoryListState();
 }
- 
+
 class _EquipmentInventoryListState extends State<EquipmentInventoryList> {
   // Opened once, so a rebuild of the parent does not restart the stream.
   late Stream<List<EquipmentItem>> _stream = widget.service.watchEquipment();
- 
+
   @override
   void didUpdateWidget(covariant EquipmentInventoryList oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -28,11 +28,11 @@ class _EquipmentInventoryListState extends State<EquipmentInventoryList> {
       _stream = widget.service.watchEquipment();
     }
   }
- 
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
- 
+
     return StreamBuilder<List<EquipmentItem>>(
       stream: _stream,
       builder: (context, snapshot) {
@@ -51,7 +51,7 @@ class _EquipmentInventoryListState extends State<EquipmentInventoryList> {
             ),
           );
         }
- 
+
         final items = snapshot.data ?? [];
         if (items.isEmpty) {
           return const Padding(
@@ -59,14 +59,14 @@ class _EquipmentInventoryListState extends State<EquipmentInventoryList> {
             child: Text('No equipment records found.'),
           );
         }
- 
+
         // Group by unit/team name
         final grouped = <String, List<EquipmentItem>>{};
         for (final item in items) {
           final unitName = item.teamName ?? 'Unassigned Unit';
           grouped.putIfAbsent(unitName, () => []).add(item);
         }
- 
+
         return Column(
           children: grouped.entries.map((entry) {
             return Container(
@@ -104,14 +104,36 @@ class _EquipmentInventoryListState extends State<EquipmentInventoryList> {
       },
     );
   }
- 
+
+  Color _readinessColor(String status) {
+    switch (status) {
+      case 'ready':
+        return Colors.green;
+      case 'low_readiness':
+        return Colors.orange;
+      case 'unready':
+        return Colors.red;
+      default:
+        return Colors.blueGrey;
+    }
+  }
+
+  String _formatCheckedAt(DateTime dt) {
+    final local = dt.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    return '${local.day}/${local.month} $hh:$mm';
+  }
+
   Widget _buildEquipmentRow(BuildContext context, EquipmentItem item) {
     final textTheme = Theme.of(context).textTheme;
     final statusColor = item.isReadyForDeployment ? Colors.green : Colors.red;
- 
+    final readinessColor = _readinessColor(item.readinessStatus);
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           CircleAvatar(
             radius: 18,
@@ -135,37 +157,85 @@ class _EquipmentInventoryListState extends State<EquipmentInventoryList> {
                   '${item.categoryLabel} · Qty: ${item.quantity}',
                   style: textTheme.bodySmall,
                 ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: readinessColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: readinessColor),
+                      ),
+                      child: Text(
+                        item.readinessLabel.toUpperCase(),
+                        style: TextStyle(
+                          color: readinessColor,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    if (item.lastReadinessCheckAt != null)
+                      Text(
+                        'Checked ${_formatCheckedAt(item.lastReadinessCheckAt!)}',
+                        style: textTheme.bodySmall?.copyWith(fontSize: 10),
+                      ),
+                  ],
+                ),
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: statusColor),
-            ),
-            child: Text(
-              item.isAvailable ? 'AVAILABLE' : 'UNAVAILABLE',
-              style: TextStyle(
-                color: statusColor,
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: statusColor),
+                ),
+                child: Text(
+                  item.isAvailable ? 'AVAILABLE' : 'UNAVAILABLE',
+                  style: TextStyle(
+                    color: statusColor,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
-            ),
+              if (widget.canEdit)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      key: Key('equipment_checklist_${item.id}'),
+                      icon: const Icon(Icons.checklist_rtl, size: 20),
+                      tooltip: 'Pre-shift readiness checklist',
+                      onPressed: () => _showChecklistDialog(context, item),
+                    ),
+                    IconButton(
+                      key: Key('equipment_edit_${item.id}'),
+                      icon: const Icon(Icons.edit_outlined, size: 20),
+                      tooltip: 'Edit inventory',
+                      onPressed: () => _showEditDialog(context, item),
+                    ),
+                  ],
+                ),
+            ],
           ),
-          if (widget.canEdit)
-            IconButton(
-              key: Key('equipment_edit_${item.id}'),
-              icon: const Icon(Icons.edit_outlined, size: 20),
-              tooltip: 'Edit inventory',
-              onPressed: () => _showEditDialog(context, item),
-            ),
         ],
       ),
     );
   }
- 
+
   IconData _categoryIcon(String category) {
     switch (category) {
       case 'boat':
@@ -180,11 +250,144 @@ class _EquipmentInventoryListState extends State<EquipmentInventoryList> {
         return Icons.inventory_2;
     }
   }
- 
+
+  Future<void> _showChecklistDialog(
+      BuildContext context,
+      EquipmentItem item,
+      ) async {
+    bool fuelBatteryOk = item.fuelBatteryOk ?? false;
+    bool lifeJacketsOk = item.lifeJacketsOk ?? false;
+    bool firstAidOk = item.firstAidOk ?? false;
+    bool commsOk = item.commsOk ?? false;
+    final notesController = TextEditingController(
+      text: item.readinessNotes ?? '',
+    );
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final previewStatus = EquipmentService.computeReadinessStatus(
+              fuelBatteryOk: fuelBatteryOk,
+              lifeJacketsOk: lifeJacketsOk,
+              firstAidOk: firstAidOk,
+              commsOk: commsOk,
+            );
+            final previewColor = _readinessColor(previewStatus);
+
+            return AlertDialog(
+              title: Text('Readiness: ${item.name}'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Fuel / Battery OK'),
+                      value: fuelBatteryOk,
+                      onChanged: (v) =>
+                          setDialogState(() => fuelBatteryOk = v ?? false),
+                    ),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Life Jackets OK'),
+                      value: lifeJacketsOk,
+                      onChanged: (v) =>
+                          setDialogState(() => lifeJacketsOk = v ?? false),
+                    ),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('First Aid Kit OK'),
+                      value: firstAidOk,
+                      onChanged: (v) =>
+                          setDialogState(() => firstAidOk = v ?? false),
+                    ),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Comms / Radio OK'),
+                      value: commsOk,
+                      onChanged: (v) =>
+                          setDialogState(() => commsOk = v ?? false),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: notesController,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Notes (optional)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Status: ${previewStatus.replaceAll('_', ' ').toUpperCase()}',
+                      style: TextStyle(
+                        color: previewColor,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  key: const Key('readiness_save'),
+                  onPressed: () async {
+                    try {
+                      await widget.service.submitReadinessChecklist(
+                        equipmentId: item.id,
+                        fuelBatteryOk: fuelBatteryOk,
+                        lifeJacketsOk: lifeJacketsOk,
+                        firstAidOk: firstAidOk,
+                        commsOk: commsOk,
+                        notes: notesController.text,
+                      );
+                      if (dialogContext.mounted) {
+                        Navigator.pop(dialogContext, true);
+                      }
+                    } catch (e) {
+                      if (dialogContext.mounted) {
+                        ScaffoldMessenger.of(dialogContext).showSnackBar(
+                          SnackBar(
+                            content: Text('$e'.replaceAll('Exception: ', '')),
+                            backgroundColor: Colors.red,
+                          ),
+                        );
+                      }
+                    }
+                  },
+                  child: const Text('Save Check'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    notesController.dispose();
+
+    if (saved == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Readiness checklist saved.'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    }
+  }
+
   Future<void> _showEditDialog(BuildContext context, EquipmentItem item) async {
     int quantity = item.quantity;
     bool isAvailable = item.isAvailable;
- 
+
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -266,7 +469,7 @@ class _EquipmentInventoryListState extends State<EquipmentInventoryList> {
         );
       },
     );
- 
+
     if (saved == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
