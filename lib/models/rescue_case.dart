@@ -21,7 +21,13 @@ class RescueCase {
   final String description;
   final List<String> photoPaths;
 
+  /// RQF-389: the primary case when this case is linked as a duplicate.
+  final String? duplicateOfCaseId;
+
   bool get isSmsOrigin => source == 'sms';
+
+  bool get isLinkedDuplicate =>
+      duplicateOfCaseId != null && duplicateOfCaseId!.trim().isNotEmpty;
 
   RescueCase({
     required this.id,
@@ -43,6 +49,7 @@ class RescueCase {
     this.waterDepthCategory,
     this.description = '',
     this.photoPaths = const [],
+    this.duplicateOfCaseId,
   });
 
   factory RescueCase.fromJson(Map<String, dynamic> json) {
@@ -109,6 +116,7 @@ class RescueCase {
       waterDepthCategory: json['water_depth_category']?.toString(),
       description: json['description']?.toString() ?? '',
       photoPaths: parsedPhotos,
+      duplicateOfCaseId: json['duplicate_of_case_id']?.toString(),
     );
   }
 
@@ -133,6 +141,7 @@ class RescueCase {
       'water_depth_category': waterDepthCategory,
       'description': description,
       'photo_paths': photoPaths,
+      'duplicate_of_case_id': duplicateOfCaseId,
     };
   }
 

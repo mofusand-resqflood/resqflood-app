@@ -12,11 +12,15 @@
 //  * Phase updates reuse the RQF-362 MissionStatusButtons (ordered steps,
 //    confirmation, time stamps). CaseMissionBackend lets that widget read and
 //    write the `cases` table instead of `requests`.
+//
+// RQF-389: Quick Actions card with Broadcast ETA Delay and Link Duplicate
+// Case. A linked duplicate keeps its record and shows a badge.
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
  
 import '../../../models/rescue_case.dart';
+import '../../../services/case_service.dart';
 import '../../../services/location_broadcast_service.dart';
 import '../../../services/mission_service.dart';
 import '../home/widgets/mission_status_buttons.dart';
@@ -256,6 +260,26 @@ class CaseDetailsScreen extends StatelessWidget {
                           height: 1.1,
                         ),
                       ),
+                      if (rescueCase.isLinkedDuplicate) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.25),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            'Linked duplicate of ${rescueCase.duplicateOfCaseId}',
+                            style: textTheme.labelSmall?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -428,6 +452,80 @@ class CaseDetailsScreen extends StatelessWidget {
  
                       const SizedBox(height: 16),
  
+                      // --- RQF-389: QUICK ACTIONS (ETA delay + duplicate link) ---
+                      _buildCard(
+                        title: 'QUICK ACTIONS',
+                        icon: Icons.flash_on,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            OutlinedButton.icon(
+                              key: const Key('eta_delay_button'),
+                              onPressed: () =>
+                                  _openEtaDelayDialog(context, rescueCase),
+                              icon: const Icon(Icons.schedule),
+                              label: const Text('Broadcast ETA Delay'),
+                            ),
+                            const SizedBox(height: 8),
+                            if (rescueCase.isLinkedDuplicate)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.amber.shade50,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border:
+                                  Border.all(color: Colors.amber.shade300),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.link,
+                                        size: 16, color: Colors.amber.shade900),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        'Linked duplicate of '
+                                            '${rescueCase.duplicateOfCaseId}',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.amber.shade900,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            else
+                              // Only dispatchers and team leads can link, so
+                              // other roles do not see the button.
+                              FutureBuilder<String?>(
+                                future: CaseService.currentRole(),
+                                builder: (context, roleSnapshot) {
+                                  final role = roleSnapshot.data;
+                                  if (role != 'dispatcher' &&
+                                      role != 'team_lead') {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return OutlinedButton.icon(
+                                    key: const Key('link_duplicate_button'),
+                                    onPressed: () => _openDuplicateLinkSheet(
+                                      context,
+                                      rescueCase,
+                                    ),
+                                    icon: const Icon(Icons.link),
+                                    label: const Text('Link Duplicate Case'),
+                                  );
+                                },
+                              ),
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: 16),
+ 
                       // --- RQF-374: CASE HISTORY TIMELINE ---
                       _buildCard(
                         title: 'CASE HISTORY TIMELINE',
@@ -597,6 +695,247 @@ class CaseDetailsScreen extends StatelessWidget {
     } catch (e) {
       say('Error: $e', Colors.red);
     }
+  }
+
+  // ---------------------------------------------------------------------
+  // RQF-389: Broadcast ETA Delay
+  // ---------------------------------------------------------------------
+
+  Future<void> _openEtaDelayDialog(
+      BuildContext context,
+      RescueCase rescueCase,
+      ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final reasonController = TextEditingController();
+    int delayMinutes = 30;
+
+    final picked = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Broadcast ETA Delay'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Notify the resident of an updated ETA.',
+                  style: TextStyle(fontSize: 13),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Delay: $delayMinutes minutes',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                Slider(
+                  value: delayMinutes.toDouble(),
+                  min: 10,
+                  max: 180,
+                  divisions: 17,
+                  label: '$delayMinutes min',
+                  onChanged: (v) => setDialogState(
+                        () => delayMinutes = v.round(),
+                  ),
+                ),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [15, 30, 60, 120].map((m) {
+                    return ChoiceChip(
+                      label: Text('$m min'),
+                      selected: delayMinutes == m,
+                      onSelected: (_) =>
+                          setDialogState(() => delayMinutes = m),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: reasonController,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Reason (optional)',
+                    hintText: 'e.g. heavy traffic, blocked bridge',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const Key('eta_delay_send_button'),
+              onPressed: () => Navigator.pop(dialogContext, delayMinutes),
+              child: const Text('Broadcast'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (picked == null) return;
+
+    try {
+      await CaseService().broadcastEtaDelay(
+        caseId: rescueCase.id,
+        delayMinutes: picked,
+        reason: reasonController.text.trim(),
+      );
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('ETA delay of $picked min broadcast to resident.'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Could not broadcast: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // RQF-389: Link Duplicate Case
+  // ---------------------------------------------------------------------
+
+  Future<void> _openDuplicateLinkSheet(
+      BuildContext context,
+      RescueCase current,
+      ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final service = CaseService();
+
+    final picked = await showModalBottomSheet<RescueCase>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => _DuplicateLinkSheet(
+        current: current,
+        service: service,
+      ),
+    );
+
+    if (picked == null) return;
+
+    try {
+      await service.linkDuplicateCase(
+        duplicateCaseId: current.id,
+        primaryCaseId: picked.id,
+      );
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            '${current.caseRef} linked as duplicate of ${picked.caseRef}.',
+          ),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Could not link: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+}
+
+/// RQF-389: bottom sheet to pick the primary case for duplicate linking.
+class _DuplicateLinkSheet extends StatelessWidget {
+  const _DuplicateLinkSheet({
+    required this.current,
+    required this.service,
+  });
+
+  final RescueCase current;
+  final CaseService service;
+
+  String _candidateSubtitle(RescueCase c) {
+    final meters = CaseService.distanceMeters(current, c);
+    final distance = meters == null
+        ? 'location unknown'
+        : meters < 1000
+            ? '${meters.round()} m away'
+            : '${(meters / 1000).toStringAsFixed(1)} km away';
+    return '${c.priority} · ${c.status} · $distance';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      height: 480,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Link ${current.caseRef} as duplicate of…',
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 16,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Pick the primary case. Neither case is deleted; a duplicate link '
+                'is stored and both timelines get an update.',
+            style: TextStyle(fontSize: 12, color: Colors.grey),
+          ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: StreamBuilder<List<RescueCase>>(
+              stream: service.getCases(),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final all = snapshot.data ?? const <RescueCase>[];
+                final candidates = service.duplicateCandidates(all, current);
+                if (candidates.isEmpty) {
+                  return const Center(
+                    child: Text('No other open cases to link.'),
+                  );
+                }
+                return ListView.builder(
+                  itemCount: candidates.length,
+                  itemBuilder: (context, index) {
+                    final c = candidates[index];
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: ListTile(
+                        title: Text(
+                          '${c.caseRef} · ${c.title}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(_candidateSubtitle(c)),
+                        trailing: FilledButton(
+                          onPressed: () => Navigator.pop(context, c),
+                          child: const Text('Link'),
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
  

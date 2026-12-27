@@ -5,6 +5,7 @@ import '../../../models/sos_request.dart';
 import '../../../services/case_update_service.dart';
 import '../../../services/sos_service.dart';
 import '../../../services/tracking_service.dart';
+import 'widgets/eta_delay_banner.dart';
 import 'widgets/i_am_safe_sheet.dart';
 import 'widgets/live_eta_map.dart';
 import 'widgets/quick_update_buttons.dart';
@@ -29,6 +30,9 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
   String? _updatesRequestId;
   Stream<Map<String, DateTime>>? _updatesStream;
 
+  String? _etaRequestId;
+  Stream<EtaDelayNotice?>? _etaStream;
+
   String? _teamLocationRequestId;
   Stream<TeamLocationUpdate>? _teamLocationStream;
 
@@ -48,6 +52,20 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
     }
 
     return _updatesStream!;
+  }
+
+  // RQF-389: the latest ETA delay a responder broadcast for this request.
+  Stream<EtaDelayNotice?> _watchEtaDelay(String requestId) {
+    if (_etaRequestId != requestId || _etaStream == null) {
+      _etaRequestId = requestId;
+      try {
+        _etaStream = CaseUpdateService.instance.watchEtaDelay(requestId);
+      } catch (_) {
+        _etaStream = Stream<EtaDelayNotice?>.value(null);
+      }
+    }
+
+    return _etaStream!;
   }
 
   // RQF-315: Team location for the live ETA map (Supabase Realtime).
@@ -275,7 +293,19 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
                 },
               ),
 
-              const SizedBox(height: 20),
+              // RQF-389: ETA delay broadcast by the responder.
+              StreamBuilder<EtaDelayNotice?>(
+                stream: _watchEtaDelay(request.id!),
+                builder: (context, etaSnapshot) {
+                  final notice = etaSnapshot.data;
+                  if (notice == null) return const SizedBox(height: 20);
+
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: EtaDelayBanner(notice: notice),
+                  );
+                },
+              ),
 
               // Four-stage rescue progress tracker.
               const Text(
