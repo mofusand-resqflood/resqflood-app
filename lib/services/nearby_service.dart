@@ -60,6 +60,8 @@ class NearbyService {
     return shelters;
   }
 
+  /// RQF-431: every shelter that is not closed, so Nearly Full and Full
+  /// shelters stay on the list with their status.
   Stream<List<Shelter>> getOpenShelters() async* {
     final generation = SessionWork.generation;
     final position = await _getCurrentLocation();
@@ -69,7 +71,7 @@ class NearbyService {
     yield* Supabase.instance.client
         .from('shelters')
         .stream(primaryKey: ['id'])
-        .eq('status', 'open')
+        .inFilter('status', ['open', 'nearly_full', 'full'])
         .asyncMap((rows) async {
           if (!SessionWork.allows(generation)) {
             return <Shelter>[];
