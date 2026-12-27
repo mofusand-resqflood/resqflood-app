@@ -1,4 +1,6 @@
 // ResQFlood | Shelter Manager | Organisation Profile
+
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class OrgVolunteer {
@@ -22,7 +24,7 @@ class OrgProfileSnapshot {
     required this.shelterStatus,
     required this.volunteers,
     this.registrationNumber = '',
-    this.recognitionStatus = 'active_field_pass',
+    this.recognitionStatus = 'pending',
     this.recognitionExpiresAt,
     this.authorisedZones = const [],
     this.capabilities = const [],
@@ -41,8 +43,10 @@ class OrgProfileSnapshot {
   final String shelterStatus;
   final List<OrgVolunteer> volunteers;
 
-  // RQF-435
+  // RQF-435: recognition, zones, capabilities and equipment.
   final String registrationNumber;
+
+  /// `nadma_verified`, `active_field_pass` or `pending`.
   final String recognitionStatus;
   final DateTime? recognitionExpiresAt;
   final List<String> authorisedZones;
@@ -55,10 +59,21 @@ class OrgProfileSnapshot {
   double get occupancyPercentage =>
       capacity <= 0 ? 0 : currentOccupancy / capacity * 100;
 
-  bool get isNadmaVerified => recognitionStatus == 'nadma_verified';
-  bool get isActiveFieldPass => recognitionStatus == 'active_field_pass';
+  /// True when a recognition end date has passed.
+  bool isRecognitionExpiredAt(DateTime now) =>
+      recognitionExpiresAt != null && recognitionExpiresAt!.isBefore(now);
+
+  bool get isRecognitionExpired => isRecognitionExpiredAt(DateTime.now());
+
+  /// Verified or field pass only counts while it has not expired.
+  bool get isNadmaVerified =>
+      recognitionStatus == 'nadma_verified' && !isRecognitionExpired;
+
+  bool get isActiveFieldPass =>
+      recognitionStatus == 'active_field_pass' && !isRecognitionExpired;
 
   String get recognitionLabel {
+    if (isRecognitionExpired) return 'Recognition Expired';
     switch (recognitionStatus) {
       case 'nadma_verified':
         return 'NADMA Verified';
@@ -72,11 +87,14 @@ class OrgProfileSnapshot {
 
 class OrgProfileService {
   OrgProfileService({SupabaseClient? client})
-      : _client = client ?? Supabase.instance.client;
+    : _client = client ?? Supabase.instance.client;
 
   final SupabaseClient _client;
 
-  static List<String> _stringList(Object? raw) {
+  /// RQF-435: reads a database list column. It can arrive as a list, or as
+  /// text like `{a,b}`.
+  @visibleForTesting
+  static List<String> parseStringList(Object? raw) {
     if (raw is List) {
       return raw
           .map((e) => e.toString().trim())
@@ -84,23 +102,27 @@ class OrgProfileService {
           .toList();
     }
     if (raw is String) {
-      final s = raw.trim();
-      if (s.isEmpty) return const [];
-      if (s.startsWith('{') && s.endsWith('}')) {
-        return s
-            .substring(1, s.length - 1)
-            .split(',')
-            .map((e) => e.replaceAll('"', '').trim())
-            .where((e) => e.isNotEmpty)
-            .toList();
-      }
-      return s
+      final text = raw.trim();
+      if (text.isEmpty) return const [];
+      final inner = text.startsWith('{') && text.endsWith('}')
+          ? text.substring(1, text.length - 1)
+          : text;
+      return inner
           .split(',')
-          .map((e) => e.trim())
+          .map((e) => e.replaceAll('"', '').trim())
           .where((e) => e.isNotEmpty)
           .toList();
     }
     return const [];
+  }
+
+  /// RQF-435: a status the app does not know is treated as pending.
+  @visibleForTesting
+  static String normaliseRecognitionStatus(Object? raw) {
+    final value = raw?.toString().trim().toLowerCase() ?? '';
+    return value == 'nadma_verified' || value == 'active_field_pass'
+        ? value
+        : 'pending';
   }
 
   Future<OrgProfileSnapshot> getProfile() async {
@@ -131,9 +153,9 @@ class OrgProfileService {
     final organisation = await _client
         .from('organisations')
         .select(
-      'name, code, is_active, registration_number, recognition_status, '
+          'name, code, is_active, registration_number, recognition_status, '
           'recognition_expires_at, authorised_zones, capabilities, equipment',
-    )
+        )
         .eq('id', organisationId)
         .maybeSingle();
 
@@ -144,9 +166,9 @@ class OrgProfileService {
     final shelter = await _client
         .from('shelters')
         .select(
-      'name, address, zone, contact_phone, capacity, '
+          'name, address, zone, contact_phone, capacity, '
           'current_occupancy, status',
-    )
+        )
         .eq('id', shelterId)
         .eq('organisation_id', organisationId)
         .maybeSingle();
@@ -174,25 +196,11 @@ class OrgProfileService {
       );
     }).toList();
 
-    final organisationIsActive = organisation['is_active'] as bool? ?? false;
-    final rawStatus = organisation['recognition_status']?.toString().trim();
-    final recognitionStatus = (rawStatus != null && rawStatus.isNotEmpty)
-        ? rawStatus
-        : (organisationIsActive ? 'active_field_pass' : 'pending');
-
-    final rawExpires = organisation['recognition_expires_at'];
-    final expiresAt = rawExpires == null
-        ? null
-        : DateTime.tryParse(rawExpires.toString())?.toLocal();
-
-    final registrationNumber =
-        organisation['registration_number']?.toString().trim() ?? '';
-
     return OrgProfileSnapshot(
       organisationName:
-      organisation['name'] as String? ?? 'Unnamed organisation',
+          organisation['name'] as String? ?? 'Unnamed organisation',
       organisationCode: organisation['code'] as String? ?? '',
-      organisationIsActive: organisationIsActive,
+      organisationIsActive: organisation['is_active'] as bool? ?? false,
       shelterName: shelter['name'] as String? ?? 'Unnamed shelter',
       shelterAddress: shelter['address'] as String? ?? '',
       shelterZone: shelter['zone'] as String? ?? '',
@@ -201,14 +209,17 @@ class OrgProfileService {
       currentOccupancy: (shelter['current_occupancy'] as num?)?.toInt() ?? 0,
       shelterStatus: shelter['status'] as String? ?? 'unknown',
       volunteers: volunteers,
-      registrationNumber: registrationNumber.isNotEmpty
-          ? registrationNumber
-          : (organisation['code'] as String? ?? ''),
-      recognitionStatus: recognitionStatus,
-      recognitionExpiresAt: expiresAt,
-      authorisedZones: _stringList(organisation['authorised_zones']),
-      capabilities: _stringList(organisation['capabilities']),
-      equipment: _stringList(organisation['equipment']),
+      registrationNumber:
+          organisation['registration_number']?.toString().trim() ?? '',
+      recognitionStatus: normaliseRecognitionStatus(
+        organisation['recognition_status'],
+      ),
+      recognitionExpiresAt: DateTime.tryParse(
+        organisation['recognition_expires_at']?.toString() ?? '',
+      )?.toLocal(),
+      authorisedZones: parseStringList(organisation['authorised_zones']),
+      capabilities: parseStringList(organisation['capabilities']),
+      equipment: parseStringList(organisation['equipment']),
     );
   }
 }

@@ -12,13 +12,30 @@ class RecognitionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isNadma = profile.isNadmaVerified;
-    final color = isNadma ? const Color(0xFF147D70) : const Color(0xFF0A3D8A);
-    final bgColor = isNadma ? const Color(0xFFE8F4F1) : const Color(0xFFEAF1FB);
-    final icon = isNadma ? Icons.verified : Icons.badge_outlined;
+    final isField = profile.isActiveFieldPass;
+    final Color color;
+    final Color bgColor;
+    final IconData icon;
+    if (isNadma) {
+      color = const Color(0xFF147D70);
+      bgColor = const Color(0xFFE8F4F1);
+      icon = Icons.verified;
+    } else if (isField) {
+      color = const Color(0xFF0A3D8A);
+      bgColor = const Color(0xFFEAF1FB);
+      icon = Icons.badge_outlined;
+    } else {
+      // Pending or expired.
+      color = const Color(0xFFB54708);
+      bgColor = const Color(0xFFFFF4E5);
+      icon = Icons.hourglass_bottom_outlined;
+    }
 
     final expires = profile.recognitionExpiresAt;
     final expiryText = expires == null
         ? null
+        : profile.isRecognitionExpired
+        ? 'Expired on ${DateFormat('d MMM y').format(expires)}'
         : 'Valid until ${DateFormat('d MMM y').format(expires)}';
 
     return Container(

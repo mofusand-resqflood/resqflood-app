@@ -8,9 +8,15 @@ import 'widgets/recognition_card.dart';
 import 'widgets/volunteers_list.dart';
 
 class OrgProfileSheet extends StatefulWidget {
-  const OrgProfileSheet({super.key, this.onSignOut});
+  const OrgProfileSheet({super.key, this.onSignOut, this.loadProfile});
 
+  /// Tests pass their own log out. In the app this stays null and
+  /// SessionService signs out.
   final Future<void> Function()? onSignOut;
+
+  /// Tests pass their own profile. In the app this stays null and the
+  /// profile is read from Supabase.
+  final Future<OrgProfileSnapshot> Function()? loadProfile;
 
   @override
   State<OrgProfileSheet> createState() => _OrgProfileSheetState();
@@ -27,7 +33,8 @@ class _OrgProfileSheetState extends State<OrgProfileSheet> {
   }
 
   void _loadProfile() {
-    _profileFuture = OrgProfileService().getProfile();
+    _profileFuture =
+        widget.loadProfile?.call() ?? OrgProfileService().getProfile();
   }
 
   void _refresh() {
@@ -363,7 +370,7 @@ class _ProfileContent extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               '${percentage.toStringAsFixed(1)}% occupied · '
-                  '${profile.availableCapacity} spaces available',
+              '${profile.availableCapacity} spaces available',
               style: const TextStyle(color: Color(0xFF667085), fontSize: 13),
             ),
           ],
