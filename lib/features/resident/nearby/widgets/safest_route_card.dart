@@ -102,6 +102,9 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
         shelters = await _nearbyService.getCachedShelters();
       }
 
+      // RQF-431: never send a resident to a shelter that is full.
+      shelters = shelters.where((s) => s.status != 'full').toList();
+
       if (shelters.isEmpty) {
         if (!mounted) return;
         setState(() {
@@ -278,9 +281,9 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
                         ),
                         width: 34,
                         height: 34,
-                        child: const Icon(
+                        child: Icon(
                           Icons.home_work,
-                          color: Colors.green,
+                          color: _route!.destination.statusColor,
                           size: 28,
                         ),
                       ),
@@ -311,6 +314,15 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _route!.destination.statusLabel,
+                    key: const Key('route_shelter_status'),
+                    style: TextStyle(
+                      color: _route!.destination.statusColor,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
                   const SizedBox(height: 4),
