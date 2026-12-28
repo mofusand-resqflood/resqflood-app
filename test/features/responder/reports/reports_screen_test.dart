@@ -1,4 +1,3 @@
-// RQF-381: Reports screen with the STN-ALPHA sample figures. No Supabase.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resqflood_app/features/responder/reports/reports_screen.dart';
@@ -19,6 +18,20 @@ class FakeAnalytics implements AnalyticsService {
       unlinkedCount: 7,
     );
   }
+
+  @override
+  Future<List<AreaPerformance>> getMyStationAreaPerformance({
+    String range = 'today',
+  }) async {
+    return const [];
+  }
+
+  @override
+  Future<List<TeamPerformance>> getMyStationTeamPerformance({
+    String range = 'today',
+  }) async {
+    return const [];
+  }
 }
 
 void main() {
@@ -32,7 +45,7 @@ void main() {
 
     expect(find.text('Station Activity'), findsOneWidget);
     expect(find.text('33% of received requests completed'), findsOneWidget);
-    expect(find.text('2 SMS · 0 sync'), findsOneWidget);
+    expect(find.text('2 SMS \u00B7 0 sync'), findsOneWidget);
     expect(find.textContaining('7 request(s) have no station'), findsOneWidget);
 
     await tester.tap(find.text('Shift briefing'));
