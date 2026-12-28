@@ -1,3 +1,4 @@
+// ResQFlood | Shelter Manager | Deliver: convoy cargo and unloading checklist
 class ConvoyCargoItem {
   final String id;
   final String convoyId;
@@ -32,6 +33,28 @@ class ConvoyCargoItem {
   }
 
   bool get hasDiscrepancy => damagedQuantity > 0 || missingQuantity > 0;
+
+  /// Returns null when the three quantities are allowed for a line that
+  /// expects [expected], otherwise a short reason for the user.
+  static String? checkQuantities({
+    required double? received,
+    required double damaged,
+    required double missing,
+    required double expected,
+  }) {
+    if (received == null || received < 0 || damaged < 0 || missing < 0) {
+      return 'Enter numbers that are 0 or more.';
+    }
+    if (received + damaged + missing > expected + 0.001) {
+      return 'Received + damaged + missing cannot be more than expected.';
+    }
+    return null;
+  }
+
+  /// The checklist can be confirmed only when there is cargo and every line
+  /// is checked.
+  static bool allChecked(List<ConvoyCargoItem> items) =>
+      items.isNotEmpty && items.every((item) => item.isChecked);
 
   factory ConvoyCargoItem.fromJson(Map<String, dynamic> json) {
     return ConvoyCargoItem(

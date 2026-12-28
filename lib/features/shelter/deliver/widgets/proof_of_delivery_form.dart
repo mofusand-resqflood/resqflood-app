@@ -1,3 +1,4 @@
+// ResQFlood | Shelter Manager | Deliver: Photo, officer, signature
 import 'package:flutter/material.dart';
 
 import '../../../../models/convoy_cargo_item.dart';
@@ -5,15 +6,27 @@ import '../../../../services/convoy_service.dart';
 import '../../../../services/pod_service.dart';
 
 class ProofOfDeliveryForm extends StatefulWidget {
-  const ProofOfDeliveryForm({super.key, required this.convoyId});
+  const ProofOfDeliveryForm({
+    super.key,
+    required this.convoyId,
+    this.convoyService,
+    this.podService,
+  });
 
   final String convoyId;
+
+  /// Tests pass their own services. The app uses the real ones.
+  final ConvoyService? convoyService;
+  final PodService? podService;
 
   @override
   State<ProofOfDeliveryForm> createState() => _ProofOfDeliveryFormState();
 }
 
 class _ProofOfDeliveryFormState extends State<ProofOfDeliveryForm> {
+  late final Stream<UnloadingChecklist?> _checklistStream =
+      (widget.convoyService ?? ConvoyService())
+          .watchUnloadingChecklist(widget.convoyId);
   final _receivedByController = TextEditingController();
   final _notesController = TextEditingController();
   bool _submitting = false;
@@ -39,7 +52,7 @@ class _ProofOfDeliveryFormState extends State<ProofOfDeliveryForm> {
     });
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await PodService().submitProofOfDelivery(
+      await (widget.podService ?? PodService()).submitProofOfDelivery(
         convoyId: widget.convoyId,
         receivedBy: name,
         notes: _notesController.text.trim(),
@@ -53,9 +66,7 @@ class _ProofOfDeliveryFormState extends State<ProofOfDeliveryForm> {
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) {
-        setState(() {
-          _error = e.toString().replaceFirst('Exception: ', '');
-        });
+        setState(() => _error = e.toString());
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -68,7 +79,7 @@ class _ProofOfDeliveryFormState extends State<ProofOfDeliveryForm> {
       key: const Key('proof_of_delivery_form'),
       appBar: AppBar(title: const Text('Proof of Delivery')),
       body: StreamBuilder<UnloadingChecklist?>(
-        stream: ConvoyService().watchUnloadingChecklist(widget.convoyId),
+        stream: _checklistStream,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());

@@ -1,12 +1,20 @@
+// ResQFlood | Shelter Manager | Deliver: unloading checklist (RQF-438)
 import 'package:flutter/material.dart';
 
 import '../../../../models/convoy_cargo_item.dart';
 import '../../../../services/convoy_service.dart';
 
 class UnloadingChecklistSection extends StatefulWidget {
-  const UnloadingChecklistSection({super.key, required this.convoyId});
+  const UnloadingChecklistSection({
+    super.key,
+    required this.convoyId,
+    this.service,
+  });
 
   final String convoyId;
+
+  /// Tests pass their own service. The app uses the real one.
+  final ConvoyService? service;
 
   @override
   State<UnloadingChecklistSection> createState() =>
@@ -14,7 +22,27 @@ class UnloadingChecklistSection extends StatefulWidget {
 }
 
 class _UnloadingChecklistSectionState extends State<UnloadingChecklistSection> {
-  final ConvoyService _service = ConvoyService();
+  late final ConvoyService _service = widget.service ?? ConvoyService();
+
+  // Created once, so the lists do not restart when this card rebuilds.
+  late final Stream<List<ConvoyCargoItem>> _cargoStream = _safe(
+    () => _service.watchConvoyCargo(widget.convoyId),
+    const <ConvoyCargoItem>[],
+  );
+  late final Stream<UnloadingChecklist?> _checklistStream = _safe(
+    () => _service.watchUnloadingChecklist(widget.convoyId),
+    null,
+  );
+
+  /// Supabase is not started in widget tests: show an empty list instead of
+  /// failing.
+  static Stream<T> _safe<T>(Stream<T> Function() open, T empty) {
+    try {
+      return open();
+    } catch (_) {
+      return Stream<T>.value(empty);
+    }
+  }
   final TextEditingController _notesController = TextEditingController();
   bool _confirming = false;
   String? _error;
@@ -43,11 +71,7 @@ class _UnloadingChecklistSectionState extends State<UnloadingChecklistSection> {
         ),
       );
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e.toString().replaceFirst('Exception: ', '');
-        });
-      }
+      if (mounted) setState(() => _error = e.toString());
     } finally {
       if (mounted) setState(() => _confirming = false);
     }
@@ -56,16 +80,16 @@ class _UnloadingChecklistSectionState extends State<UnloadingChecklistSection> {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<List<ConvoyCargoItem>>(
-      stream: _service.watchConvoyCargo(widget.convoyId),
+      stream: _cargoStream,
       builder: (context, cargoSnap) {
         return StreamBuilder<UnloadingChecklist?>(
-          stream: _service.watchUnloadingChecklist(widget.convoyId),
+          stream: _checklistStream,
           builder: (context, checklistSnap) {
             final items = cargoSnap.data ?? const <ConvoyCargoItem>[];
             final checklist = checklistSnap.data;
             final complete = checklist?.isComplete == true;
             final checkedCount = items.where((i) => i.isChecked).length;
-            final allChecked = items.isNotEmpty && checkedCount == items.length;
+            final allChecked = ConvoyCargoItem.allChecked(items);
             final canConfirm = !complete && !_confirming && allChecked;
             final discrepancyCount = items.where((i) => i.hasDiscrepancy).length;
 
@@ -246,14 +270,19 @@ class _CargoChecklistTile extends StatelessWidget {
   final bool disabled;
   final ConvoyService service;
 
-  Future<void> _toggleChecked(bool checked) async {
-    await service.updateCargoItem(
-      cargoItemId: cargo.id,
-      isChecked: checked,
-      receivedQuantity: checked && cargo.receivedQuantity == null
-          ? cargo.effectiveReceived
-          : null,
-    );
+  Future<void> _toggleChecked(BuildContext context, bool checked) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await service.updateCargoItem(
+        cargoItemId: cargo.id,
+        isChecked: checked,
+        receivedQuantity: checked && cargo.receivedQuantity == null
+            ? cargo.effectiveReceived
+            : null,
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+    }
   }
 
   void _openAdjustSheet(BuildContext context) {
@@ -292,7 +321,7 @@ class _CargoChecklistTile extends StatelessWidget {
           Checkbox(
             key: Key('cargo_check_${cargo.id}'),
             value: cargo.isChecked,
-            onChanged: disabled ? null : (v) => _toggleChecked(v == true),
+            onChanged: disabled ? null : (v) => _toggleChecked(context, v == true),
           ),
           Expanded(
             child: Column(
@@ -383,13 +412,14 @@ class _CargoAdjustSheetState extends State<_CargoAdjustSheet> {
     final damaged = double.tryParse(_damagedController.text.trim()) ?? 0;
     final missing = double.tryParse(_missingController.text.trim()) ?? 0;
 
-    if (received == null || received < 0 || damaged < 0 || missing < 0) {
-      setState(() => _error = 'Enter non-negative numbers.');
-      return;
-    }
-    if (received + damaged + missing > widget.cargo.expectedQuantity + 0.001) {
-      setState(() =>
-      _error = 'Received + damaged + missing cannot exceed expected quantity.');
+    final problem = ConvoyCargoItem.checkQuantities(
+      received: received,
+      damaged: damaged,
+      missing: missing,
+      expected: widget.cargo.expectedQuantity,
+    );
+    if (problem != null) {
+      setState(() => _error = problem);
       return;
     }
 
@@ -407,11 +437,7 @@ class _CargoAdjustSheetState extends State<_CargoAdjustSheet> {
       );
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e.toString().replaceFirst('Exception: ', '');
-        });
-      }
+      if (mounted) setState(() => _error = e.toString());
     } finally {
       if (mounted) setState(() => _saving = false);
     }

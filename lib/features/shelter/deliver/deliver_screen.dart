@@ -1,7 +1,4 @@
 // ResQFlood | Shelter Manager | Deliver: Deliver tab
-// RQF-421: DropoffTeamCard
-// RQF-422: DeliveryStepper (5 steps)
-// RQF-438: Unloading checklist per active convoy + Proof of Delivery entry
 import 'package:flutter/material.dart';
 
 import '../../../models/convoy.dart';
@@ -11,7 +8,7 @@ import 'widgets/dropoff_team_card.dart';
 import 'widgets/proof_of_delivery_form.dart';
 import 'widgets/unloading_checklist_section.dart';
 
-class DeliverScreen extends StatelessWidget {
+class DeliverScreen extends StatefulWidget {
   const DeliverScreen({
     super.key,
     this.convoyStream,
@@ -21,57 +18,61 @@ class DeliverScreen extends StatelessWidget {
   final Stream<Convoy?>? convoyStream;
   final DeliveryStepUpdater? onUpdateStep;
 
-  Stream<Convoy?>? _resolveStream() {
-    if (convoyStream != null) return convoyStream;
+  @override
+  State<DeliverScreen> createState() => _DeliverScreenState();
+}
+
+class _DeliverScreenState extends State<DeliverScreen> {
+  /// The active convoy. Created once, so the cards below do not restart
+  /// their stream every time this screen rebuilds.
+  late final Stream<Convoy?>? _stream =
+      widget.convoyStream ?? _defaultStream();
+
+  static Stream<Convoy?>? _defaultStream() {
     try {
       return ConvoyService().watchActiveConvoy();
     } catch (_) {
-      // Supabase not initialized (widget tests) — let children handle null.
+      // Supabase is not started (widget tests): the cards handle null.
       return null;
     }
   }
 
+  // RQF-421: DropoffTeamCard (destination PPS address, radio channel,
+  // convoy drivers & vehicles, cargo details).
+  // RQF-422: 5-step delivery stepper.
+  // RQF-438: unloading checklist and proof of delivery for the active convoy.
   @override
   Widget build(BuildContext context) {
-    final effectiveStream = _resolveStream();
-
     return StreamBuilder<Convoy?>(
-      stream: effectiveStream,
+      stream: _stream,
       builder: (context, snapshot) {
         final convoy = snapshot.data;
-
         return ListView(
           key: const PageStorageKey<String>('shelter_deliver'),
           padding: const EdgeInsets.only(bottom: 88),
           children: [
-            DropoffTeamCard(convoyStream: effectiveStream),
+            DropoffTeamCard(convoyStream: _stream),
             DeliveryStepper(
-              convoyStream: effectiveStream,
-              onUpdateStep: onUpdateStep,
+              convoyStream: _stream,
+              onUpdateStep: widget.onUpdateStep,
             ),
             if (convoy != null) ...[
-              const SizedBox(height: 16),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                 child: UnloadingChecklistSection(convoyId: convoy.id),
               ),
-              const SizedBox(height: 12),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                 child: SizedBox(
-                  width: double.infinity,
                   height: 48,
                   child: OutlinedButton.icon(
                     key: const Key('deliver_open_pod_button'),
-                    onPressed: () {
-                      Navigator.push<void>(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (_) =>
-                              ProofOfDeliveryForm(convoyId: convoy.id),
-                        ),
-                      );
-                    },
+                    onPressed: () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => ProofOfDeliveryForm(convoyId: convoy.id),
+                      ),
+                    ),
                     icon: const Icon(Icons.edit_note),
                     label: const Text('Sign Proof of Delivery'),
                   ),
