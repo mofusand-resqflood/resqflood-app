@@ -1,25 +1,43 @@
-// ResQFlood | First Responder | Reports: Unassigned, pending, offline-origin
 import 'package:flutter/material.dart';
+
 import '../../../../models/rescue_case.dart';
 
 class OperationalQualityCard extends StatelessWidget {
   const OperationalQualityCard({
     super.key,
     this.cases = const [],
+    this.unassignedCount,
+    this.pendingCount,
+    this.offlineOriginCount,
+    this.smsCount,
+    this.offlineSyncCount,
   });
 
   final List<RescueCase> cases;
+  final int? unassignedCount;
+  final int? pendingCount;
+  final int? offlineOriginCount;
+  final int? smsCount;
+  final int? offlineSyncCount;
 
   @override
   Widget build(BuildContext context) {
-    final unassignedCount = cases
-        .where((c) => c.assignedTeamId == null && c.status != 'resolved')
-        .length;
-    final pendingCount = cases.where((c) => c.status == 'pending').length;
-    final smsCount = cases.where((c) => c.isSmsOrigin).length;
-    final offlineSyncCount =
+    final unassigned =
+        unassignedCount ??
+        cases
+            .where(
+              (c) =>
+                  c.assignedTeamId == null &&
+                  (c.status == 'pending' || c.status == 'acknowledged'),
+            )
+            .length;
+    final pending =
+        pendingCount ?? cases.where((c) => c.status == 'pending').length;
+    final sms = smsCount ?? cases.where((c) => c.isSmsOrigin).length;
+    final offlineSync =
+        offlineSyncCount ??
         cases.where((c) => c.isOfflineSync && !c.isSmsOrigin).length;
-    final offlineOriginTotal = smsCount + offlineSyncCount;
+    final offlineTotal = offlineOriginCount ?? sms + offlineSync;
 
     return Card(
       key: const ValueKey('operational_quality_card'),
@@ -34,26 +52,27 @@ class OperationalQualityCard extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: _MetricTile(
                     label: 'Unassigned',
-                    value: '$unassignedCount',
+                    value: '$unassigned',
                     color: Colors.orange,
                   ),
                 ),
                 Expanded(
                   child: _MetricTile(
                     label: 'Pending',
-                    value: '$pendingCount',
+                    value: '$pending',
                     color: Colors.blue,
                   ),
                 ),
                 Expanded(
                   child: _MetricTile(
                     label: 'Offline-Origin',
-                    value: '$offlineOriginTotal',
-                    subtitle: '$smsCount SMS · $offlineSyncCount sync',
+                    value: '$offlineTotal',
+                    subtitle: '$sms SMS · $offlineSync sync',
                     color: Colors.teal,
                   ),
                 ),

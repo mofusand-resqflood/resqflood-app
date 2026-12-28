@@ -552,6 +552,7 @@ class SyncService with WidgetsBindingObserver {
 
         await client.from('requests').insert({
           'resident_id': user.id,
+          'source': 'offline_sync',
           'description': [
             if (description.isNotEmpty) description,
             if (location.isNotEmpty) 'Location: $location',

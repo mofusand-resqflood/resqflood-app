@@ -127,6 +127,85 @@ class EquipmentService {
     }
   }
  
+  /// RQF-390: 4 passed is ready, 2 or 3 is low readiness, fewer is unready.
+  static String computeReadinessStatus({
+    required bool fuelBatteryOk,
+    required bool lifeJacketsOk,
+    required bool firstAidOk,
+    required bool commsOk,
+  }) {
+    final passed = [
+      fuelBatteryOk,
+      lifeJacketsOk,
+      firstAidOk,
+      commsOk,
+    ].where((ok) => ok).length;
+    if (passed == 4) return 'ready';
+    if (passed >= 2) return 'low_readiness';
+    return 'unready';
+  }
+
+  /// RQF-390: saves the pre-shift check with its time and status.
+  ///
+  /// A failed check also marks the item unavailable, so dispatch and the AI
+  /// suggestions (which read `is_available`) do not offer it. Passing again
+  /// makes it available only when a failed check had blocked it, so an item
+  /// that is away for maintenance stays unavailable.
+  Future<void> submitReadinessChecklist({
+    required EquipmentItem item,
+    required bool fuelBatteryOk,
+    required bool lifeJacketsOk,
+    required bool firstAidOk,
+    required bool commsOk,
+    String notes = '',
+  }) async {
+    final role = await _currentRole();
+    if (role != 'team_lead' && role != 'dispatcher') {
+      throw Exception('Only team leads can complete the readiness checklist.');
+    }
+
+    final status = computeReadinessStatus(
+      fuelBatteryOk: fuelBatteryOk,
+      lifeJacketsOk: lifeJacketsOk,
+      firstAidOk: firstAidOk,
+      commsOk: commsOk,
+    );
+    final now = DateTime.now().toUtc().toIso8601String();
+    final note = notes.trim();
+
+    final values = <String, dynamic>{
+      'fuel_battery_ok': fuelBatteryOk,
+      'life_jackets_ok': lifeJacketsOk,
+      'first_aid_ok': firstAidOk,
+      'comms_ok': commsOk,
+      'readiness_status': status,
+      'last_readiness_check_at': now,
+      'readiness_notes': note.isEmpty ? null : note,
+      'updated_at': now,
+      if (status != 'ready')
+        'is_available': false
+      else if (item.failedReadinessCheck)
+        'is_available': true,
+    };
+
+    final writer = _writer;
+    final List<Map<String, dynamic>> changed;
+    if (writer != null) {
+      changed = await writer(item.id, values);
+    } else {
+      final rows = await Supabase.instance.client
+          .from('equipment')
+          .update(values)
+          .eq('id', item.id)
+          .select('id');
+      changed = [for (final row in rows) Map<String, dynamic>.from(row)];
+    }
+
+    if (changed.isEmpty) {
+      throw Exception('You can only update the equipment of your own unit.');
+    }
+  }
+
   /// Which equipment categories a case needs, read from its title and
   /// description. Water and trapped cases need a boat and life jackets,
   /// medical cases need a medical kit, everything else needs a 4WD truck.

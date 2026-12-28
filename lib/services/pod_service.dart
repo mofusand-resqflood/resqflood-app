@@ -1,203 +1,122 @@
-// ResQFlood | Shelter Manager | Deliver: Proof of delivery (RQF-423)
+// ResQFlood | Shelter Manager | Deliver: proof of delivery (RQF-423)
 import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-typedef PodStorageUploader = Future<String> Function({
-required String path,
-required Uint8List bytes,
-required String contentType,
-});
+import 'convoy_service.dart';
 
-typedef PodDeliveryWriter = Future<void> Function(Map<String, dynamic> payload);
+/// An open aid pledge of the shelter that a convoy can fulfil.
+class PledgeOption {
+  const PledgeOption({required this.id, required this.label});
 
-typedef PodConvoyStatusWriter = Future<void> Function(
-    String convoyId,
-    String status,
-    );
-
-typedef PodAlreadyDeliveredChecker = Future<bool> Function({
-String? deliveryId,
-String? convoyId,
-});
-
-class PodSubmissionResult {
-  final String photoUrl;
-  final String signatureUrl;
-  final DateTime receivedAt;
-
-  const PodSubmissionResult({
-    required this.photoUrl,
-    required this.signatureUrl,
-    required this.receivedAt,
-  });
+  final String id;
+  final String label;
 }
 
+/// Proof of delivery.
+///
+/// RQF-438: accepted only after the unloading checklist is confirmed.
+/// RQF-423: needs a handover photo, the receiving officer and a signature.
+/// The database function `complete_delivery` saves everything in one
+/// transaction and refuses a second submission.
 class PodService {
-  static const String bucketName = 'proof-of-delivery';
+  static const String bucket = 'proof-of-delivery';
 
-  final SupabaseClient? _client;
-  final PodStorageUploader? _uploader;
-  final PodDeliveryWriter? _deliveryWriter;
-  final PodConvoyStatusWriter? _convoyWriter;
-  final PodAlreadyDeliveredChecker? _alreadyDeliveredChecker;
+  SupabaseClient get _db => Supabase.instance.client;
 
-  PodService({
-    SupabaseClient? client,
-    PodStorageUploader? uploader,
-    PodDeliveryWriter? deliveryWriter,
-    PodConvoyStatusWriter? convoyWriter,
-    PodAlreadyDeliveredChecker? alreadyDeliveredChecker,
-  })  : _client = client,
-        _uploader = uploader,
-        _deliveryWriter = deliveryWriter,
-        _convoyWriter = convoyWriter,
-        _alreadyDeliveredChecker = alreadyDeliveredChecker;
+  /// Pledges of the convoy's shelter that are not delivered or cancelled.
+  Future<List<PledgeOption>> openPledges(String convoyId) async {
+    final convoy = await _db
+        .from('convoys')
+        .select('shelter_id')
+        .eq('id', convoyId)
+        .single();
+    final rows = await _db
+        .from('aid_pledges')
+        .select('id, item_name, quantity, unit')
+        .eq('shelter_id', convoy['shelter_id'] as String)
+        .inFilter('status', ['pledged', 'in_transit'])
+        .order('created_at', ascending: false);
+    return [
+      for (final row in rows)
+        PledgeOption(
+          id: row['id'] as String,
+          label:
+              '${(row['item_name'] as String).split(' [').first} · '
+              '${_number(row['quantity'] as num)} ${row['unit']}',
+        ),
+    ];
+  }
 
-  SupabaseClient get _supabase => _client ?? Supabase.instance.client;
+  static String _number(num value) =>
+      value == value.roundToDouble() ? '${value.round()}' : '$value';
 
-  Future<bool> isAlreadyDelivered({
-    String? deliveryId,
-    String? convoyId,
+  /// Uploads the photo and signature, then completes the delivery of
+  /// [convoyId]. Throws [ConvoyStepException] with a short message.
+  Future<void> submitProofOfDelivery({
+    required String convoyId,
+    required String receivedBy,
+    required Uint8List photoBytes,
+    required Uint8List signatureBytes,
+    String? aidPledgeId,
+    String? notes,
   }) async {
-    if (_alreadyDeliveredChecker != null) {
-      return _alreadyDeliveredChecker(
-        deliveryId: deliveryId,
-        convoyId: convoyId,
+    final name = receivedBy.trim();
+    if (photoBytes.isEmpty) {
+      throw const ConvoyStepException('Please take a handover photo.');
+    }
+    if (name.isEmpty) {
+      throw const ConvoyStepException(
+        'Please enter the receiving officer name.',
+      );
+    }
+    if (signatureBytes.isEmpty) {
+      throw const ConvoyStepException('Please sign in the signature box.');
+    }
+    if (_db.auth.currentUser == null) {
+      throw const ConvoyStepException(
+        'Please sign in again to submit proof of delivery.',
       );
     }
 
-    if (deliveryId != null && deliveryId.isNotEmpty) {
-      final row = await _supabase
-          .from('deliveries')
-          .select('status')
-          .eq('id', deliveryId)
-          .maybeSingle();
-      if (row != null && row['status'] == 'received') return true;
-    }
-
-    if (convoyId != null && convoyId.isNotEmpty) {
-      final row = await _supabase
-          .from('convoys')
-          .select('status')
-          .eq('id', convoyId)
-          .maybeSingle();
-      if (row != null && row['status'] == 'delivered') return true;
-    }
-
-    return false;
-  }
-
-  Future<String> _uploadBytes({
-    required String path,
-    required Uint8List bytes,
-    required String contentType,
-  }) async {
-    if (_uploader != null) {
-      return _uploader(path: path, bytes: bytes, contentType: contentType);
-    }
-    await _supabase.storage.from(bucketName).uploadBinary(
-      path,
-      bytes,
-      fileOptions: FileOptions(contentType: contentType, upsert: true),
-    );
-    return _supabase.storage.from(bucketName).getPublicUrl(path);
-  }
-
-  /// Validates required inputs, blocks duplicate submissions, uploads the
-  /// handover photo and signature, saves the `deliveries` row with status
-  /// `received` (which triggers RQF-429 to mark the pledge `delivered`),
-  /// and sets the convoy status to `delivered`.
-  Future<PodSubmissionResult> submitProofOfDelivery({
-    String? deliveryId,
-    required String organisationId,
-    required String shelterId,
-    String? convoyId,
-    String? aidPledgeId,
-    String? stockItemId,
-    required double quantity,
-    required String receivingOfficerName,
-    required Uint8List photoBytes,
-    required Uint8List signatureBytes,
-    String? notes,
-  }) async {
-    final officer = receivingOfficerName.trim();
-    if (officer.isEmpty) {
-      throw Exception('Receiving officer name is required.');
-    }
-    if (photoBytes.isEmpty) {
-      throw Exception('Handover photo is required.');
-    }
-    if (signatureBytes.isEmpty) {
-      throw Exception('Digital signature is required.');
-    }
-    if (quantity <= 0) {
-      throw Exception('Delivery quantity must be greater than zero.');
-    }
-
-    final alreadyDone = await isAlreadyDelivered(
-      deliveryId: deliveryId,
-      convoyId: convoyId,
-    );
-    if (alreadyDone) {
-      throw Exception('This delivery has already been completed.');
-    }
-
     final stamp = DateTime.now().toUtc().millisecondsSinceEpoch;
-    final key = deliveryId ?? convoyId ?? aidPledgeId ?? 'pod';
+    final photoPath = '$convoyId/${stamp}_photo.jpg';
+    final signaturePath = '$convoyId/${stamp}_signature.png';
 
-    final photoUrl = await _uploadBytes(
-      path: '$key/${stamp}_photo.jpg',
-      bytes: photoBytes,
-      contentType: 'image/jpeg',
-    );
-    final signatureUrl = await _uploadBytes(
-      path: '$key/${stamp}_signature.png',
-      bytes: signatureBytes,
-      contentType: 'image/png',
-    );
-
-    final receivedAt = DateTime.now().toUtc();
-    final payload = <String, dynamic>{
-      if (deliveryId != null && deliveryId.isNotEmpty) 'id': deliveryId,
-      'organisation_id': organisationId,
-      'shelter_id': shelterId,
-      if (convoyId != null && convoyId.isNotEmpty) 'convoy_id': convoyId,
-      if (aidPledgeId != null && aidPledgeId.isNotEmpty)
-        'aid_pledge_id': aidPledgeId,
-      if (stockItemId != null && stockItemId.isNotEmpty)
-        'stock_item_id': stockItemId,
-      'quantity': quantity,
-      'status': 'received',
-      'received_at': receivedAt.toIso8601String(),
-      'photo_url': photoUrl,
-      'receiving_officer_name': officer,
-      'signature_url': signatureUrl,
-      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
-    };
-
-    if (_deliveryWriter != null) {
-      await _deliveryWriter(payload);
-    } else if (deliveryId != null && deliveryId.isNotEmpty) {
-      await _supabase.from('deliveries').update(payload).eq('id', deliveryId);
-    } else {
-      await _supabase.from('deliveries').insert(payload);
+    try {
+      final files = _db.storage.from(bucket);
+      await files.uploadBinary(
+        photoPath,
+        photoBytes,
+        fileOptions: const FileOptions(contentType: 'image/jpeg'),
+      );
+      await files.uploadBinary(
+        signaturePath,
+        signatureBytes,
+        fileOptions: const FileOptions(contentType: 'image/png'),
+      );
+      await _db.rpc(
+        'complete_delivery',
+        params: {
+          'p_convoy_id': convoyId,
+          'p_received_by': name,
+          'p_photo_path': photoPath,
+          'p_signature_path': signaturePath,
+          'p_aid_pledge_id': aidPledgeId,
+          'p_notes': notes,
+        },
+      );
+    } on PostgrestException catch (error) {
+      // P0001 and 42501 carry the messages written in complete_delivery.
+      throw ConvoyStepException(
+        error.code == 'P0001' || error.code == '42501'
+            ? error.message
+            : 'Could not save proof of delivery. Please try again.',
+      );
+    } catch (_) {
+      throw const ConvoyStepException(
+        'Could not upload the proof. Check your connection and try again.',
+      );
     }
-
-    if (convoyId != null && convoyId.isNotEmpty) {
-      if (_convoyWriter != null) {
-        await _convoyWriter(convoyId, 'delivered');
-      } else {
-        await _supabase
-            .from('convoys')
-            .update({'status': 'delivered'})
-            .eq('id', convoyId);
-      }
-    }
-
-    return PodSubmissionResult(
-      photoUrl: photoUrl,
-      signatureUrl: signatureUrl,
-      receivedAt: receivedAt,
-    );
   }
 }

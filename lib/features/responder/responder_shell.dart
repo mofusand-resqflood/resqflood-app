@@ -19,6 +19,7 @@ import 'requests/requests_screen.dart';
 import 'teams/teams_screen.dart';
 import 'home/command_center_screen.dart';
 import 'maps/tactical_map_screen.dart';
+import 'reports/reports_screen.dart';
 
 class ResponderShell extends StatefulWidget {
   const ResponderShell({
@@ -28,6 +29,7 @@ class ResponderShell extends StatefulWidget {
     this.requestsPage,
     this.mapsPage,
     this.teamsPage,
+    this.reportsPage,
     this.liveAlertsFeed,
     this.panicButton,
     this.networkIndicator,
@@ -40,6 +42,7 @@ class ResponderShell extends StatefulWidget {
   final Widget? requestsPage;
   final Widget? mapsPage;
   final Widget? teamsPage;
+  final Widget? reportsPage;
   final Widget? liveAlertsFeed;
   final Widget? panicButton;
   final Widget? networkIndicator;
@@ -111,11 +114,7 @@ class _ResponderShellState extends State<ResponderShell> {
     widget.requestsPage ?? const RequestsScreen(),
     widget.mapsPage ?? const TacticalMapScreen(),
     widget.teamsPage ?? const TeamsScreen(),
-    const _ResponderPlaceholderScreen(
-      title: 'Reports',
-      subtitle: 'Responder reports and activity summaries will appear here.',
-      icon: Icons.bar_chart_outlined,
-    ),
+    widget.reportsPage ?? const ReportsScreen(),
   ];
 
   static const List<String> _tabTitles = [
@@ -206,47 +205,6 @@ class _ResponderShellState extends State<ResponderShell> {
             label: 'Reports',
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ResponderPlaceholderScreen extends StatelessWidget {
-  const _ResponderPlaceholderScreen({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-  });
-
-  final String title;
-  final String subtitle;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 64, color: colors.primary),
-            const SizedBox(height: 16),
-            Text(
-              title,
-              style: Theme.of(context).textTheme.headlineSmall,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              subtitle,
-              style: Theme.of(context).textTheme.bodyMedium,
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
       ),
     );
   }
