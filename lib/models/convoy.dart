@@ -71,6 +71,7 @@ class Convoy {
     this.departureAt,
     this.etaAt,
     this.steps = const [],
+    this.organisationId,
     this.shelterId,
     this.destinationPps = '',
     this.destinationAddress = '',
@@ -88,7 +89,7 @@ class Convoy {
   final String id;
   final String code;
 
-  /// One of `planned`, `en_route`, `arrived`, `cancelled`.
+  /// One of `planned`, `en_route`, `arrived`, `delivered`, `cancelled`.
   final String status;
   final int vehicleCount;
   final List<String> driverNames;
@@ -99,6 +100,7 @@ class Convoy {
   final List<ConvoyStep> steps;
 
   // RQF-421: Drop-off and team information fields
+  final String? organisationId;
   final String? shelterId;
   final String destinationPps;
   final String destinationAddress;
@@ -117,6 +119,8 @@ class Convoy {
         return 'En route';
       case 'arrived':
         return 'Arrived';
+      case 'delivered':
+        return 'Delivered';
       case 'cancelled':
         return 'Cancelled';
       default:
@@ -158,6 +162,7 @@ class Convoy {
       case 'en_route':
         return 2;
       case 'arrived':
+      case 'delivered':
         return totalSteps;
       default:
         return 0;
@@ -224,6 +229,7 @@ class Convoy {
       departureAt: departureAt,
       etaAt: etaAt,
       steps: steps ?? this.steps,
+      organisationId: organisationId,
       shelterId: shelterId,
       destinationPps: destinationPps ?? this.destinationPps,
       destinationAddress: destinationAddress ?? this.destinationAddress,
@@ -249,6 +255,7 @@ class Convoy {
 
     return Convoy(
       id: json['id'] as String? ?? '',
+      organisationId: json['organisation_id'] as String?,
       shelterId: json['shelter_id'] as String?,
       code: json['code'] as String? ?? 'Convoy',
       status: json['status'] as String? ?? 'planned',
@@ -261,7 +268,7 @@ class Convoy {
       // instead of showing a made-up place or radio channel.
       destinationPps: (json['destination_pps'] as String?)?.trim() ?? '',
       destinationAddress:
-          (json['destination_address'] as String?)?.trim() ?? '',
+      (json['destination_address'] as String?)?.trim() ?? '',
       radioChannel: (json['radio_channel'] as String?)?.trim() ?? '',
       vehicles: toStringList(rawVehicles),
       cargoItems: toStringList(rawCargo),
