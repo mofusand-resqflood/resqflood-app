@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/shelter.dart';
 import '../models/urgent_need.dart';
+import '../models/household.dart';
 
 class HourlyArrival {
   const HourlyArrival({required this.hour, required this.peopleCount});
@@ -203,5 +204,57 @@ class OccupancyService {
       arrivalsLast24Hours: arrivalsLast24Hours,
       hourlyArrivals: hourlyArrivals,
     );
+  }
+  /// RQF-439: aggregate vulnerability counts and notes for the manager's
+  /// shelter. Prefers the `shelter_vulnerability_summary` RPC (counts + note
+  /// text only). Falls back to explicit safe columns with no personal data.
+  Future<VulnerabilitySummary> getVulnerabilitySummary() async {
+    try {
+      final user = _client.auth.currentUser;
+      if (user == null) return VulnerabilitySummary.empty;
+
+      final manager = await _client
+          .from('shelter_managers')
+          .select('shelter_id')
+          .eq('id', user.id)
+          .eq('is_active', true)
+          .maybeSingle();
+
+      final shelterId = manager?['shelter_id']?.toString();
+      if (shelterId == null || shelterId.isEmpty) {
+        return VulnerabilitySummary.empty;
+      }
+
+      try {
+        final res = await _client.rpc(
+          'shelter_vulnerability_summary',
+          params: {'p_shelter_id': shelterId},
+        );
+        final map = res is Map
+            ? Map<String, dynamic>.from(res)
+            : const <String, dynamic>{};
+        return VulnerabilitySummary.fromJson(map);
+      } catch (_) {
+        const safeColumns = [
+          'num_elderly',
+          'num_children',
+          'num_infants',
+          'num_disabled',
+          'medical_notes',
+          'dietary_notes',
+          'status',
+        ];
+        final rows = await _client
+            .from('households')
+            .select(safeColumns.join(', '))
+            .eq('shelter_id', shelterId);
+        final list = rows
+            .map((r) => Map<String, dynamic>.from(r as Map))
+            .toList();
+        return VulnerabilitySummary.aggregate(list);
+      }
+    } catch (_) {
+      return VulnerabilitySummary.empty;
+    }
   }
 }
