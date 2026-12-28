@@ -3,169 +3,184 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/shift_briefing.dart';
 
-/// Loads logged shift data, invokes the `shift_briefing` Edge Function
-/// (with a deterministic local fallback), and persists to `shift_logs`.
+class ShiftBriefingException implements Exception {
+  const ShiftBriefingException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Writes the handover briefing with the `shift_briefing` Edge Function and
+/// saves it in `shift_logs`. When the function fails, a rule-based summary is
+/// built on the phone from the same logged data.
 class ShiftBriefingService {
-  ShiftBriefingService({this.client});
+  ShiftBriefingService({
+    Future<Object?> Function()? invokeFunction,
+    Future<Map<String, dynamic>?> Function()? viewReader,
+    Future<String> Function(Map<String, dynamic> row)? rowInserter,
+    String? Function()? userIdReader,
+    DateTime Function()? clock,
+  }) : _invoke = invokeFunction,
+       _readView = viewReader,
+       _insert = rowInserter,
+       _readUserId = userIdReader,
+       _clock = clock ?? DateTime.now;
 
-  final SupabaseClient? client;
+  final Future<Object?> Function()? _invoke;
+  final Future<Map<String, dynamic>?> Function()? _readView;
+  final Future<String> Function(Map<String, dynamic> row)? _insert;
+  final String? Function()? _readUserId;
+  final DateTime Function() _clock;
 
-  SupabaseClient get _supabase => client ?? Supabase.instance.client;
+  SupabaseClient get _client => Supabase.instance.client;
 
-  /// Collects the last 24 hours of logged shift activity from the SQL view.
-  Future<ShiftBriefingData> loadShiftData({
-    DateTime? shiftStart,
-    DateTime? shiftEnd,
-    List<String> equipmentProblems = const [],
-  }) async {
-    final end = shiftEnd ?? DateTime.now();
-    final start = shiftStart ?? end.subtract(const Duration(hours: 24));
+  /// Briefing for the last 24 hours. Throws [ShiftBriefingException] when the
+  /// logged data cannot be read, so an empty briefing is never made up.
+  Future<ShiftBriefing> generate() async {
+    final end = _clock();
+    final start = end.subtract(const Duration(hours: 24));
 
     try {
-      final row = await _supabase
-          .from('v_shift_briefing_data')
-          .select()
-          .limit(1)
-          .maybeSingle();
-
-      if (row != null) {
-        return ShiftBriefingData(
+      final body = await (_invoke ?? _invokeOnServer)().timeout(
+        const Duration(seconds: 45),
+      );
+      if (body is Map &&
+          body['summary_text'] is String &&
+          body['data'] is Map) {
+        return ShiftBriefing(
           shiftStart: start,
           shiftEnd: end,
-          cases: _asMapList(row['cases']),
-          openIssues: _asMapList(row['open_issues']),
-          roadChanges: _asMapList(row['road_changes']),
-          equipmentProblems: equipmentProblems,
+          summaryText: body['summary_text'] as String,
+          usedAi: body['used_ai'] == true,
+          sourceSnapshot: Map<String, dynamic>.from(body['data'] as Map),
         );
       }
     } catch (_) {
-      // View may not be deployed yet; fall back to empty snapshot.
+      // Use the rule-based summary below.
     }
 
-    return ShiftBriefingData(
+    final Map<String, dynamic>? row;
+    try {
+      row = await (_readView ?? _readViewOnServer)().timeout(
+        const Duration(seconds: 12),
+      );
+    } catch (_) {
+      throw const ShiftBriefingException(
+        'Could not read the shift log. Check your connection and retry.',
+      );
+    }
+    if (row == null) {
+      throw const ShiftBriefingException(
+        'Only approved responders can create a shift briefing.',
+      );
+    }
+
+    final data = ShiftBriefingData.fromJson(
+      row,
       shiftStart: start,
       shiftEnd: end,
-      equipmentProblems: equipmentProblems,
     );
-  }
-
-  /// Calls the `shift_briefing` Edge Function; falls back to local summary
-  /// using only the logged data if offline or unconfigured.
-  Future<ShiftBriefing> generateBriefing(ShiftBriefingData data) async {
-    try {
-      final res = await _supabase.functions.invoke(
-        'shift_briefing',
-        body: data.toJson(),
-      );
-
-      final body = res.data;
-      if (body is Map<String, dynamic> && body['summary_text'] is String) {
-        return ShiftBriefing(
-          shiftStart: data.shiftStart,
-          shiftEnd: data.shiftEnd,
-          summaryText: body['summary_text'] as String,
-          usedAi: (body['used_ai'] as bool?) ?? false,
-          sourceSnapshot: data.toJson(),
-          createdAt: DateTime.now(),
-        );
-      }
-    } catch (_) {
-      // Fall back to deterministic summary below.
-    }
-
     return ShiftBriefing(
-      shiftStart: data.shiftStart,
-      shiftEnd: data.shiftEnd,
+      shiftStart: start,
+      shiftEnd: end,
       summaryText: buildLocalSummary(data),
-      usedAi: false,
       sourceSnapshot: data.toJson(),
-      createdAt: DateTime.now(),
     );
   }
 
-  /// Saves (or updates) a shift briefing in `shift_logs`.
-  Future<ShiftBriefing> saveBriefing(ShiftBriefing briefing) async {
-    final userId = _supabase.auth.currentUser?.id;
-    final payload = briefing.toInsertJson(createdBy: userId);
-
-    final row = await _supabase
-        .from('shift_logs')
-        .insert(payload)
-        .select()
-        .single();
-
-    return ShiftBriefing.fromJson(row);
+  /// Saves the (edited) briefing and returns it with its new id.
+  Future<ShiftBriefing> save(ShiftBriefing briefing) async {
+    final userId = (_readUserId ?? () => _client.auth.currentUser?.id)();
+    if (userId == null) {
+      throw const ShiftBriefingException('Sign in again to save the briefing.');
+    }
+    try {
+      final id = await (_insert ?? _insertOnServer)(
+        briefing.toInsertJson(createdBy: userId),
+      ).timeout(const Duration(seconds: 12));
+      return briefing.copyWith(id: id);
+    } catch (_) {
+      throw const ShiftBriefingException(
+        'Could not save to the shift log. Check your connection and retry.',
+      );
+    }
   }
 
-  /// Deterministic handover summary strictly from logged data.
+  /// Rule-based handover summary made only from logged data.
   static String buildLocalSummary(ShiftBriefingData data) {
-    final b = StringBuffer()
-      ..writeln('SHIFT HANDOVER BRIEFING')
-      ..writeln(
-        'Window: ${data.shiftStart.toLocal()} to ${data.shiftEnd.toLocal()}',
-      )
-      ..writeln()
-      ..writeln('1. CASES (${data.cases.length} logged)');
+    String text(Object? value) => (value ?? '').toString().trim();
 
-    if (data.cases.isEmpty) {
-      b.writeln('- No cases logged in this shift.');
-    } else {
-      for (final c in data.cases.take(10)) {
-        b.writeln(
-          '- [${c['priority'] ?? '-'}] ${c['case_ref'] ?? c['id'] ?? 'Case'}: '
-          '${c['title'] ?? 'Untitled'} (${c['status'] ?? 'unknown'})',
-        );
-      }
+    String caseLine(Map<String, dynamic> c) {
+      final note = text(c['latest_note']);
+      return '- [${c['priority'] ?? '-'}] ${c['case_ref'] ?? 'Case'}: '
+          '${c['title'] ?? 'Untitled'} (${c['status'] ?? 'unknown'})'
+          '${note.isEmpty ? '' : ' - $note'}';
     }
 
-    b
-      ..writeln()
-      ..writeln('2. OPEN ISSUES (${data.openIssues.length} unresolved)');
-    if (data.openIssues.isEmpty) {
-      b.writeln('- No open issues.');
-    } else {
-      for (final c in data.openIssues.take(10)) {
-        b.writeln(
-          '- [${c['priority'] ?? '-'}] ${c['case_ref'] ?? c['id'] ?? 'Case'}: '
-          '${c['title'] ?? 'Untitled'}',
-        );
-      }
+    String roadLine(Map<String, dynamic> r) {
+      final hazard = text(r['hazard_type']).replaceAll('_', ' ');
+      final note = text(r['note']);
+      return '- ${r['road_name'] ?? 'Road'} (${r['status'] ?? 'pending'}'
+          '${hazard.isEmpty ? '' : ', $hazard, ${r['severity']}'})'
+          '${note.isEmpty ? '' : ': $note'}';
     }
 
-    b
-      ..writeln()
-      ..writeln('3. ROAD & HAZARD CHANGES (${data.roadChanges.length})');
-    if (data.roadChanges.isEmpty) {
-      b.writeln('- No road changes logged.');
-    } else {
-      for (final r in data.roadChanges.take(10)) {
-        final note = r['note'];
-        b.writeln(
-          '- ${r['road_name'] ?? r['hazard_type'] ?? 'Road'} '
-          '(${r['severity'] ?? 'info'})'
-          '${note != null && note.toString().isNotEmpty ? ': $note' : ''}',
-        );
-      }
+    String equipmentLine(Map<String, dynamic> e) {
+      final notes = text(e['notes']);
+      final readiness = text(e['readiness']);
+      return '- ${e['name'] ?? 'Equipment'}: ${e['status'] ?? 'unknown'}'
+          '${readiness.isEmpty || readiness == 'unchecked' ? '' : ', $readiness'}'
+          '${notes.isEmpty ? '' : ' - $notes'}';
     }
 
-    b
-      ..writeln()
-      ..writeln('4. EQUIPMENT PROBLEMS (${data.equipmentProblems.length})');
-    if (data.equipmentProblems.isEmpty) {
-      b.writeln('- No equipment problems logged.');
-    } else {
-      for (final e in data.equipmentProblems) {
-        b.writeln('- $e');
+    final lines = <String>[
+      'SHIFT HANDOVER BRIEFING',
+      'From ${_stamp(data.shiftStart)} to ${_stamp(data.shiftEnd)}',
+    ];
+    void section(
+      String title,
+      List<Map<String, dynamic>> items,
+      String Function(Map<String, dynamic>) line,
+    ) {
+      lines
+        ..add('')
+        ..add('$title (${items.length})');
+      if (items.isEmpty) {
+        lines.add('- None logged.');
+        return;
       }
+      lines.addAll(items.take(20).map(line));
+      if (items.length > 20) lines.add('- and ${items.length - 20} more.');
     }
 
-    return b.toString().trimRight();
+    section('1. CASES THIS SHIFT', data.cases, caseLine);
+    section('2. OPEN ISSUES', data.openIssues, caseLine);
+    section('3. ROAD CHANGES', data.roadChanges, roadLine);
+    section('4. EQUIPMENT PROBLEMS', data.equipmentProblems, equipmentLine);
+    return lines.join('\n');
   }
 
-  static List<Map<String, dynamic>> _asMapList(dynamic value) {
-    if (value is List) {
-      return value.whereType<Map<String, dynamic>>().toList();
-    }
-    return const [];
+  static String _stamp(DateTime time) {
+    final t = time.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(t.day)}/${two(t.month)}/${t.year} '
+        '${two(t.hour)}:${two(t.minute)}';
+  }
+
+  Future<Object?> _invokeOnServer() async =>
+      (await _client.functions.invoke('shift_briefing', body: {})).data;
+
+  Future<Map<String, dynamic>?> _readViewOnServer() =>
+      _client.from('v_shift_briefing_data').select().maybeSingle();
+
+  Future<String> _insertOnServer(Map<String, dynamic> row) async {
+    final saved = await _client
+        .from('shift_logs')
+        .insert(row)
+        .select('id')
+        .single();
+    return saved['id'].toString();
   }
 }
