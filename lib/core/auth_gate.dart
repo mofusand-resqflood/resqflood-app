@@ -275,6 +275,11 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
               profile['is_active'] == true) {
             // RQF-385: active responders sync their offline queue too.
             SyncService.instance.authorizeResponder(id);
+          } else if (role == 'shelter_manager' &&
+              profile['is_active'] == true &&
+              profile['approval_status'] == 'approved') {
+            // RQF-437: approved managers sync their offline check-ins.
+            SyncService.instance.authorizeShelterManager(id);
           } else {
             unawaited(
               SyncService.instance
