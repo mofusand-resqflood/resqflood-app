@@ -1,7 +1,9 @@
+// ResQFlood | First Responder | Reports: Reports tab (RQF-381)
 import 'package:flutter/material.dart';
 
-import '../../../../services/analytics_service.dart';
+import '../../../services/analytics_service.dart';
 import 'widgets/activity_summary_card.dart';
+import 'shift_briefing_screen.dart';
 import 'widgets/operational_quality_card.dart';
 
 class ReportsScreen extends StatefulWidget {
@@ -20,6 +22,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
   StationActivitySummary? _summary;
   bool _loading = true;
   String? _error;
+
+  /// 0 shows the figures, 1 shows the AI shift briefing (RQF-383).
+  int _section = 0;
 
   @override
   void initState() {
@@ -54,70 +59,96 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Reports'),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh reports',
-            onPressed: _loading ? null : _loadSummary,
-            icon: const Icon(Icons.refresh),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: SegmentedButton<int>(
+            segments: const [
+              ButtonSegment(value: 0, label: Text('Figures')),
+              ButtonSegment(value: 1, label: Text('Shift briefing')),
+            ],
+            selected: {_section},
+            onSelectionChanged: (value) =>
+                setState(() => _section = value.first),
           ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: _loadSummary,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(20),
-          children: [
-            Text(
-              'Station Activity',
-              style: theme.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Overview of requests and operational quality for your station.',
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 20),
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 48),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_error != null)
-              _buildErrorState(theme)
-            else if (_summary == null)
-              _buildNoStationState(theme)
-            else ...[
-              ActivitySummaryCard(
-                receivedCount: _summary!.receivedCount,
-                completedCount: _summary!.completedCount,
-              ),
-              const SizedBox(height: 16),
-              OperationalQualityCard(
-                unassignedCount: _summary!.unassignedCount,
-                pendingCount: _summary!.pendingCount,
-                offlineOriginCount: _summary!.offlineOriginCount,
-                smsCount: _summary!.smsCount,
-                offlineSyncCount: _summary!.offlineSyncCount,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Figures include requests assigned to your station. '
-                'Completed counts include rescued requests.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+        ),
+        // Both stay alive, so an edited briefing is not lost.
+        Expanded(
+          child: IndexedStack(
+            index: _section,
+            children: [_buildFigures(context), const ShiftBriefingScreen()],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFigures(BuildContext context) {
+    final theme = Theme.of(context);
+    final summary = _summary;
+
+    return RefreshIndicator(
+      onRefresh: _loadSummary,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(20),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Station Activity',
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
+              IconButton(
+                tooltip: 'Refresh reports',
+                onPressed: _loading ? null : _loadSummary,
+                icon: const Icon(Icons.refresh),
+              ),
             ],
+          ),
+          Text(
+            'Overview of requests and operational quality for your station.',
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 20),
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 48),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_error != null)
+            _buildErrorState(theme)
+          else if (summary == null)
+            _buildNoStationState(theme)
+          else ...[
+            ActivitySummaryCard(
+              receivedCount: summary.receivedCount,
+              completedCount: summary.completedCount,
+            ),
+            const SizedBox(height: 16),
+            OperationalQualityCard(
+              unassignedCount: summary.unassignedCount,
+              pendingCount: summary.pendingCount,
+              offlineOriginCount: summary.offlineOriginCount,
+              smsCount: summary.smsCount,
+              offlineSyncCount: summary.offlineSyncCount,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Counts requests of your station or its teams. Completed means '
+              'rescued. ${summary.unlinkedCount} request(s) have no station '
+              'or team yet and are not counted.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }

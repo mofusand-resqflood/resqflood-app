@@ -7,6 +7,12 @@ class EquipmentItem {
   final bool isAvailable;
   final String? teamName;
 
+  // RQF-390: pre-shift readiness check.
+  /// 'unchecked', 'ready', 'low_readiness' or 'unready'.
+  final String readinessStatus;
+  final DateTime? lastReadinessCheckAt;
+  final String? readinessNotes;
+
   EquipmentItem({
     required this.id,
     required this.name,
@@ -15,6 +21,9 @@ class EquipmentItem {
     required this.quantity,
     required this.isAvailable,
     this.teamName,
+    this.readinessStatus = 'unchecked',
+    this.lastReadinessCheckAt,
+    this.readinessNotes,
   });
 
   factory EquipmentItem.fromJson(Map<String, dynamic> json) {
@@ -26,6 +35,11 @@ class EquipmentItem {
       quantity: (json['quantity'] as num?)?.toInt() ?? 0,
       isAvailable: json['is_available'] as bool? ?? true,
       teamName: json['team_name']?.toString(),
+      readinessStatus: json['readiness_status']?.toString() ?? 'unchecked',
+      lastReadinessCheckAt: DateTime.tryParse(
+        json['last_readiness_check_at']?.toString() ?? '',
+      ),
+      readinessNotes: json['readiness_notes']?.toString(),
     );
   }
 
@@ -55,5 +69,23 @@ class EquipmentItem {
     }
   }
 
-  bool get isReadyForDeployment => isAvailable && quantity > 0;
+  String get readinessLabel {
+    switch (readinessStatus) {
+      case 'ready':
+        return 'Ready';
+      case 'low_readiness':
+        return 'Low Readiness';
+      case 'unready':
+        return 'Unready';
+      default:
+        return 'Not Checked';
+    }
+  }
+
+  /// True when the last check found at least one problem.
+  bool get failedReadinessCheck =>
+      readinessStatus == 'low_readiness' || readinessStatus == 'unready';
+
+  bool get isReadyForDeployment =>
+      isAvailable && quantity > 0 && !failedReadinessCheck;
 }

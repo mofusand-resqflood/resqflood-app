@@ -11,6 +11,7 @@ class StationActivitySummary {
     required this.offlineOriginCount,
     required this.smsCount,
     required this.offlineSyncCount,
+    this.unlinkedCount = 0,
   });
 
   final String stationId;
@@ -21,6 +22,9 @@ class StationActivitySummary {
   final int offlineOriginCount;
   final int smsCount;
   final int offlineSyncCount;
+
+  /// Requests that no station or team has yet, so no station counts them.
+  final int unlinkedCount;
 
   factory StationActivitySummary.fromJson(Map<String, dynamic> json) {
     int readCount(String key) {
@@ -38,6 +42,7 @@ class StationActivitySummary {
       offlineOriginCount: readCount('offline_origin_count'),
       smsCount: readCount('sms_count'),
       offlineSyncCount: readCount('offline_sync_count'),
+      unlinkedCount: readCount('unlinked_count'),
     );
   }
 }
