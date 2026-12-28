@@ -455,10 +455,13 @@ class MiniOperationalMap extends StatelessWidget {
                 height: 32,
                 child: _RoundMarker(
                   icon: Icons.night_shelter,
-                  color: OperationalMapColors.pps,
+                  // RQF-431: orange when nearly full, red when full.
+                  color: pps.status == 'open'
+                      ? OperationalMapColors.pps
+                      : pps.statusColor,
                   tooltip:
                   '${pps.name}: ${pps.freePlaces} of ${pps.capacity} '
-                      'places free (${pps.status})',
+                      'places free (${pps.statusLabel})',
                 ),
               ),
             for (final team in data.teams)

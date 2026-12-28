@@ -93,12 +93,28 @@ class OpenSheltersList extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      shelter.name,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            shelter.name,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        // RQF-431: Open, Nearly Full or Full.
+                        Text(
+                          shelter.statusLabel,
+                          key: Key('shelter_status_${shelter.id}'),
+                          style: TextStyle(
+                            color: shelter.statusColor,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
                     ),
                     Text(
                       shelter.address,
@@ -150,7 +166,11 @@ class OpenSheltersList extends StatelessWidget {
                     LinearProgressIndicator(
                       value: capacityRatio,
                       backgroundColor: Colors.grey.shade300,
-                      color: capacityRatio > 0.8 ? Colors.red : Colors.green,
+                      color: capacityRatio >= 1
+                          ? Colors.red
+                          : capacityRatio >= 0.85
+                          ? Colors.orange
+                          : Colors.green,
                       minHeight: 8,
                       borderRadius: BorderRadius.circular(4),
                     ),

@@ -6,7 +6,9 @@ import 'package:resqflood_app/features/shelter/checkin/shelter_checkin_sheet.dar
 import 'package:resqflood_app/features/shelter/checkin/widgets/household_result_card.dart';
 import 'package:resqflood_app/features/shelter/checkin/widgets/qr_scanner_view.dart';
 import 'package:resqflood_app/models/household.dart';
+import 'package:resqflood_app/models/shelter.dart';
 import 'package:resqflood_app/services/household_service.dart';
+import 'package:resqflood_app/services/occupancy_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// The same 5 households as supabase/seed_household_codes.sql.
@@ -57,7 +59,6 @@ const _samples = [
 
 class _FakeHouseholdService extends HouseholdService {
   final List<String> pending = [];
-  final List<String> checkedIn = [];
   bool offline = false;
 
   @override
@@ -71,9 +72,6 @@ class _FakeHouseholdService extends HouseholdService {
   }
 
   @override
-  Future<void> confirmCheckin(String code) async => checkedIn.add(code);
-
-  @override
   Future<void> savePendingScan(String code) async => pending.add(code);
 
   @override
@@ -81,6 +79,24 @@ class _FakeHouseholdService extends HouseholdService {
 
   @override
   Future<void> removePendingScan(String code) async => pending.remove(code);
+}
+
+class _FakeOccupancyService extends OccupancyService {
+  final List<String> checkedIn = [];
+
+  @override
+  Stream<Shelter?> watchMyShelter() => Stream.value(null);
+
+  @override
+  Future<OccupancyChange> checkIn(String householdCode) async {
+    checkedIn.add(householdCode);
+    return const OccupancyChange(
+      peopleCount: 6,
+      currentOccupancy: 6,
+      capacity: 100,
+      status: 'open',
+    );
+  }
 }
 
 /// Pretends to be the phone camera, and records what the app asks it to do.
@@ -146,13 +162,19 @@ class _FakeCamera {
 
 Future<void> _openSheet(
   WidgetTester tester,
-  _FakeHouseholdService service,
-) async {
+  _FakeHouseholdService service, [
+  _FakeOccupancyService? occupancy,
+]) async {
   tester.view.physicalSize = const Size(1000, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-    MaterialApp(home: ShelterCheckinSheet(householdService: service)),
+    MaterialApp(
+      home: ShelterCheckinSheet(
+        householdService: service,
+        occupancyService: occupancy ?? _FakeOccupancyService(),
+      ),
+    ),
   );
   await tester.pump();
 }
@@ -334,16 +356,19 @@ void main() {
       tester,
     ) async {
       final service = _FakeHouseholdService();
-      await _openSheet(tester, service);
+      final occupancy = _FakeOccupancyService();
+      await _openSheet(tester, service, occupancy);
       await _scan(tester, 'HH-8402');
 
-      await tester.tap(find.text('Confirm and check in household'));
+      await tester.tap(find.byKey(const Key('check_in_button')));
       await tester.pump();
       await tester.pump();
 
-      expect(service.checkedIn, ['HH-8402']);
+      expect(occupancy.checkedIn, ['HH-8402']);
       expect(
-        find.text('Check-in completed successfully. Household ID: HH-8402'),
+        find.textContaining(
+          'Check-in completed successfully. Household ID: HH-8402',
+        ),
         findsOneWidget,
       );
 

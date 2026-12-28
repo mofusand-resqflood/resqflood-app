@@ -5,6 +5,7 @@
 //  * public.panic_alerts  (station panic alerts)
 // RQF-388: also merges offline-queued road/hazard reports from
 // OfflineQueueService so responders see them while offline.
+// RQF-431: also merges public.urgent_needs (flagged by shelter managers).
 
 import 'dart:async';
 
@@ -22,6 +23,7 @@ class LiveAlertsService {
   LiveAlertsService({
     LiveRowStream? caseUpdates,
     LiveRowStream? roadReports,
+    LiveRowStream? urgentNeeds,
     Stream<List<PanicAlert>>? panicAlerts,
     Stream<List<OfflineItem>>? queuedItems,
     DateTime Function()? now,
@@ -29,6 +31,7 @@ class LiveAlertsService {
     this.maxItems = 30,
   }) : _caseUpdates = caseUpdates ?? _supabaseRows('case_updates'),
         _roadReports = roadReports ?? _supabaseRows('blocked_roads'),
+        _urgentNeeds = urgentNeeds ?? _supabaseRows('urgent_needs'),
         _panicAlerts =
             panicAlerts ?? PanicAlertService.instance.watchStationAlerts(),
         _queuedItems = queuedItems ?? _offlineQueueStream(),
@@ -39,6 +42,7 @@ class LiveAlertsService {
 
   final LiveRowStream _caseUpdates;
   final LiveRowStream _roadReports;
+  final LiveRowStream _urgentNeeds;
   final Stream<List<PanicAlert>> _panicAlerts;
   final Stream<List<OfflineItem>> _queuedItems;
   final DateTime Function() _now;
@@ -78,6 +82,7 @@ class LiveAlertsService {
     var roads = <LiveAlert>[];
     var panics = <LiveAlert>[];
     var queued = <LiveAlert>[];
+    var needs = <LiveAlert>[];
 
     void emit() {
       if (reported.length < 3 || controller.isClosed) return;
@@ -85,6 +90,7 @@ class LiveAlertsService {
       final others = <LiveAlert>[
         ...updates.where((a) => a.timestamp.toUtc().isAfter(cutoff)),
         ...roads.where((a) => a.timestamp.toUtc().isAfter(cutoff)),
+        ...needs.where((a) => a.timestamp.toUtc().isAfter(cutoff)),
       ]..sort((a, b) => b.timestamp.compareTo(a.timestamp));
       final room = maxItems > panics.length ? maxItems - panics.length : 0;
       final merged = <LiveAlert>[
@@ -152,6 +158,23 @@ class LiveAlertsService {
             onError: (Object error, StackTrace stack) {
               panics = <LiveAlert>[];
               onFailure(_panics, error, stack);
+            },
+          ),
+        );
+
+        // RQF-431: urgent needs from shelters.
+        subscriptions.add(
+          _urgentNeeds.listen(
+                (rows) {
+              needs = rows
+                  .map(LiveAlert.fromUrgentNeed)
+                  .whereType<LiveAlert>()
+                  .toList();
+              emit();
+            },
+            onError: (_) {
+              needs = <LiveAlert>[];
+              emit();
             },
           ),
         );

@@ -28,18 +28,6 @@ class HouseholdService {
     return Household.fromJson(Map<String, dynamic>.from(result as Map));
   }
 
-  /// Checks the household in at the manager's own shelter.
-  Future<void> confirmCheckin(String code) async {
-    final result = await client.rpc(
-      'confirm_household_checkin',
-      params: {'p_code': _requireCode(code)},
-    );
-
-    if ((result as Map)['success'] != true) {
-      throw Exception('The server did not confirm the check-in.');
-    }
-  }
-
   /// Keeps a code on this phone when there is no connection.
   Future<void> savePendingScan(String code) async {
     final validCode = _requireCode(code);
