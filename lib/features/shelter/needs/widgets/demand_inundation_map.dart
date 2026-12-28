@@ -273,6 +273,7 @@ class _DemandInundationMapState extends State<DemandInundationMap> {
                 child: _SectorPin(
                   sector: sector,
                   stockMatchPct: _areaFor(sector)?.stockMatchPct,
+                  fullnessLabel: _areaFor(sector)?.fullnessLabel,
                   isSelected: sector.shelterId == widget.selectedAreaId,
                   onTap: () => _onPinTap(sector),
                 ),
@@ -329,12 +330,16 @@ class _SectorPin extends StatelessWidget {
   const _SectorPin({
     required this.sector,
     required this.stockMatchPct,
+    required this.fullnessLabel,
     required this.isSelected,
     required this.onTap,
   });
 
   final FloodSector sector;
   final int? stockMatchPct;
+
+  /// RQF-431: Nearly Full or Full, or null when the shelter has room.
+  final String? fullnessLabel;
   final bool isSelected;
   final VoidCallback onTap;
 
@@ -342,7 +347,8 @@ class _SectorPin extends StatelessWidget {
   Widget build(BuildContext context) {
     final match = stockMatchPct == null ? 'N/A' : '$stockMatchPct%';
     final label = '${sector.name}, ${sector.severity.label} flood zone, '
-        'stock match $match';
+        'stock match $match'
+        '${fullnessLabel == null ? '' : ', shelter $fullnessLabel'}';
     final background = isSelected ? Colors.black87 : Colors.white;
 
     return Tooltip(
@@ -373,13 +379,25 @@ class _SectorPin extends StatelessWidget {
                   ),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text(
-                      match,
-                      style: TextStyle(
-                        color: isSelected ? Colors.white : Colors.black87,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
-                      ),
+                    child: Column(
+                      children: [
+                        Text(
+                          match,
+                          style: TextStyle(
+                            color: isSelected ? Colors.white : Colors.black87,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                        if (fullnessLabel != null)
+                          Text(
+                            fullnessLabel!,
+                            style: TextStyle(
+                              color: isSelected ? Colors.white : Colors.black87,
+                              fontSize: 11,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),

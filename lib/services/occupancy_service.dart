@@ -2,6 +2,9 @@
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/shelter.dart';
+import '../models/urgent_need.dart';
+
 class HourlyArrival {
   const HourlyArrival({required this.hour, required this.peopleCount});
 
@@ -31,11 +34,98 @@ class OccupancySnapshot {
       (capacity - currentOccupancy).clamp(0, capacity).toInt();
 }
 
-class OccupancyService {
-  OccupancyService({SupabaseClient? client})
-    : _client = client ?? Supabase.instance.client;
+/// The shelter after a check-in or check-out (RQF-431).
+class OccupancyChange {
+  const OccupancyChange({
+    required this.peopleCount,
+    required this.currentOccupancy,
+    required this.capacity,
+    required this.status,
+  });
 
-  final SupabaseClient _client;
+  /// How many people came in or left.
+  final int peopleCount;
+  final int currentOccupancy;
+  final int capacity;
+
+  /// open, nearly_full, full or closed.
+  final String status;
+
+  factory OccupancyChange.fromJson(Map<String, dynamic> json) {
+    return OccupancyChange(
+      peopleCount: (json['people_count'] as num).toInt(),
+      currentOccupancy: (json['current_occupancy'] as num).toInt(),
+      capacity: (json['capacity'] as num).toInt(),
+      status: json['status'] as String,
+    );
+  }
+}
+
+class OccupancyService {
+  OccupancyService({SupabaseClient? client}) : _override = client;
+
+  final SupabaseClient? _override;
+
+  SupabaseClient get _client => _override ?? Supabase.instance.client;
+
+  /// RQF-431: checks a household in at the manager's own shelter.
+  ///
+  /// The database saves the check-in, the occupancy and the status in one
+  /// transaction, and refuses it when the capacity would be exceeded.
+  Future<OccupancyChange> checkIn(String householdCode) =>
+      _changeOccupancy('check_in_household', householdCode);
+
+  /// RQF-431: checks a household out. Works the same way as [checkIn].
+  Future<OccupancyChange> checkOut(String householdCode) =>
+      _changeOccupancy('check_out_household', householdCode);
+
+  Future<OccupancyChange> _changeOccupancy(String function, String code) async {
+    final result = await _client.rpc(function, params: {'p_code': code});
+    return OccupancyChange.fromJson(Map<String, dynamic>.from(result as Map));
+  }
+
+  /// RQF-431: the manager's own shelter, updated live. Null when there is none.
+  Stream<Shelter?> watchMyShelter() async* {
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      yield null;
+      return;
+    }
+
+    final manager = await _client
+        .from('shelter_managers')
+        .select('shelter_id')
+        .eq('id', user.id)
+        .eq('is_active', true)
+        .maybeSingle();
+    final shelterId = manager?['shelter_id'] as String?;
+    if (shelterId == null) {
+      yield null;
+      return;
+    }
+
+    yield* _client
+        .from('shelters')
+        .stream(primaryKey: ['id'])
+        .eq('id', shelterId)
+        .map((rows) => rows.isEmpty ? null : Shelter.fromJson(rows.first));
+  }
+
+  /// RQF-431: sends "Broadcast Urgent Need" to Command (Live Alerts).
+  Future<void> broadcastUrgentNeed({
+    required UrgentNeedType type,
+    int? peopleCount,
+    String details = '',
+  }) async {
+    await _client.rpc(
+      'broadcast_urgent_need',
+      params: {
+        'p_need_type': type.value,
+        'p_people_count': peopleCount,
+        'p_details': details,
+      },
+    );
+  }
 
   Future<OccupancySnapshot> getSnapshot() async {
     final user = _client.auth.currentUser;

@@ -2,6 +2,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/convoy.dart';
+import '../models/convoy_cargo_item.dart';
 
 /// Thrown when a delivery step change is not allowed or cannot be saved.
 /// [message] is short and safe to show to the user.
@@ -160,6 +161,16 @@ class ConvoyService {
       );
       if (blocked != null) throw ConvoyStepException(blocked);
 
+      // RQF-438: a convoy cannot be marked Delivered before the unloading
+      // checklist is confirmed and proof of delivery is signed. The database
+      // only accepts a proof of delivery after the checklist is confirmed.
+      if (stepOrder >= Convoy.totalSteps && !await isPodSigned(convoyId)) {
+        throw const ConvoyStepException(
+          'Confirm the unloading checklist and sign proof of delivery '
+          'before marking Delivered.',
+        );
+      }
+
       // Only a pending row changes. If another device moved it first,
       // nothing is updated and the user is asked to refresh.
       final updated = await _db
@@ -244,5 +255,100 @@ class ConvoyService {
           onConflict: 'convoy_id,step_order',
           ignoreDuplicates: true,
         );
+  }
+
+  // ---------------------------------------------------------------------
+  // RQF-438: unloading checklist for the convoy cargo
+  // ---------------------------------------------------------------------
+
+  /// Live cargo list of a convoy (expected and received quantities).
+  Stream<List<ConvoyCargoItem>> watchConvoyCargo(String convoyId) {
+    return _db
+        .from('convoy_cargo')
+        .stream(primaryKey: ['id'])
+        .eq('convoy_id', convoyId)
+        .order('item_name', ascending: true)
+        .map((rows) => rows.map(ConvoyCargoItem.fromJson).toList());
+  }
+
+  /// Live checklist summary of a convoy. Emits `null` until confirmed or
+  /// started.
+  Stream<UnloadingChecklist?> watchUnloadingChecklist(String convoyId) {
+    return _db
+        .from('convoy_unloading_checklists')
+        .stream(primaryKey: ['id'])
+        .eq('convoy_id', convoyId)
+        .map(
+          (rows) =>
+              rows.isEmpty ? null : UnloadingChecklist.fromJson(rows.first),
+        );
+  }
+
+  /// Saves one cargo line. Only the values that are given are changed.
+  /// The database sets who checked the line and when.
+  Future<void> updateCargoItem({
+    required String cargoItemId,
+    double? receivedQuantity,
+    double? damagedQuantity,
+    double? missingQuantity,
+    String? storageNote,
+    bool? isChecked,
+  }) async {
+    final patch = <String, dynamic>{
+      'received_quantity': ?receivedQuantity,
+      'damaged_quantity': ?damagedQuantity,
+      'missing_quantity': ?missingQuantity,
+      'storage_note': ?storageNote,
+      'is_checked': ?isChecked,
+    };
+    if (patch.isEmpty) return;
+    try {
+      await _db.from('convoy_cargo').update(patch).eq('id', cargoItemId);
+    } on PostgrestException catch (error) {
+      throw ConvoyStepException(
+        error.message.isNotEmpty
+            ? error.message
+            : 'Could not save this item. Please try again.',
+      );
+    }
+  }
+
+  /// Confirms the checklist. The database refuses it while a cargo line is
+  /// still unchecked, and sets who confirmed and when.
+  Future<void> confirmUnloadingChecklist({
+    required String convoyId,
+    String? generalNotes,
+  }) async {
+    try {
+      await _db.from('convoy_unloading_checklists').upsert({
+        'convoy_id': convoyId,
+        'general_notes': generalNotes?.trim(),
+        'is_complete': true,
+      }, onConflict: 'convoy_id');
+    } on PostgrestException catch (error) {
+      throw ConvoyStepException(
+        error.message.isNotEmpty
+            ? error.message
+            : 'Could not confirm the checklist. Please try again.',
+      );
+    }
+  }
+
+  Future<bool> isChecklistComplete(String convoyId) async {
+    final row = await _db
+        .from('convoy_unloading_checklists')
+        .select('is_complete')
+        .eq('convoy_id', convoyId)
+        .maybeSingle();
+    return row?['is_complete'] == true;
+  }
+
+  Future<bool> isPodSigned(String convoyId) async {
+    final row = await _db
+        .from('proof_of_delivery')
+        .select('id')
+        .eq('convoy_id', convoyId)
+        .maybeSingle();
+    return row != null;
   }
 }
