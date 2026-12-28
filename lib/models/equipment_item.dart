@@ -7,12 +7,9 @@ class EquipmentItem {
   final bool isAvailable;
   final String? teamName;
 
-  // RQF-390: Pre-shift readiness checklist fields
-  final bool? fuelBatteryOk;
-  final bool? lifeJacketsOk;
-  final bool? firstAidOk;
-  final bool? commsOk;
-  final String readinessStatus; // unchecked, ready, low_readiness, unready
+  // RQF-390: pre-shift readiness check.
+  /// 'unchecked', 'ready', 'low_readiness' or 'unready'.
+  final String readinessStatus;
   final DateTime? lastReadinessCheckAt;
   final String? readinessNotes;
 
@@ -24,17 +21,12 @@ class EquipmentItem {
     required this.quantity,
     required this.isAvailable,
     this.teamName,
-    this.fuelBatteryOk,
-    this.lifeJacketsOk,
-    this.firstAidOk,
-    this.commsOk,
     this.readinessStatus = 'unchecked',
     this.lastReadinessCheckAt,
     this.readinessNotes,
   });
 
   factory EquipmentItem.fromJson(Map<String, dynamic> json) {
-    final checkedAtRaw = json['last_readiness_check_at']?.toString();
     return EquipmentItem(
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? 'Unnamed Equipment',
@@ -43,13 +35,10 @@ class EquipmentItem {
       quantity: (json['quantity'] as num?)?.toInt() ?? 0,
       isAvailable: json['is_available'] as bool? ?? true,
       teamName: json['team_name']?.toString(),
-      fuelBatteryOk: json['fuel_battery_ok'] as bool?,
-      lifeJacketsOk: json['life_jackets_ok'] as bool?,
-      firstAidOk: json['first_aid_ok'] as bool?,
-      commsOk: json['comms_ok'] as bool?,
       readinessStatus: json['readiness_status']?.toString() ?? 'unchecked',
-      lastReadinessCheckAt:
-      checkedAtRaw != null ? DateTime.tryParse(checkedAtRaw) : null,
+      lastReadinessCheckAt: DateTime.tryParse(
+        json['last_readiness_check_at']?.toString() ?? '',
+      ),
       readinessNotes: json['readiness_notes']?.toString(),
     );
   }
@@ -62,13 +51,6 @@ class EquipmentItem {
       'team_id': teamId,
       'quantity': quantity,
       'is_available': isAvailable,
-      'fuel_battery_ok': fuelBatteryOk,
-      'life_jackets_ok': lifeJacketsOk,
-      'first_aid_ok': firstAidOk,
-      'comms_ok': commsOk,
-      'readiness_status': readinessStatus,
-      'last_readiness_check_at': lastReadinessCheckAt?.toUtc().toIso8601String(),
-      'readiness_notes': readinessNotes,
     };
   }
 
@@ -100,14 +82,10 @@ class EquipmentItem {
     }
   }
 
-  /// True when the item is unavailable, out of stock, or flagged in checklist.
-  bool get isFlaggedForDispatch =>
-      !isAvailable ||
-          quantity <= 0 ||
-          readinessStatus == 'low_readiness' ||
-          readinessStatus == 'unready';
+  /// True when the last check found at least one problem.
+  bool get failedReadinessCheck =>
+      readinessStatus == 'low_readiness' || readinessStatus == 'unready';
 
-  /// Only available, in-stock, and not explicitly marked unready count as ready.
   bool get isReadyForDeployment =>
-      isAvailable && quantity > 0 && readinessStatus != 'unready';
+      isAvailable && quantity > 0 && !failedReadinessCheck;
 }
