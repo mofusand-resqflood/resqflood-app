@@ -9,11 +9,20 @@
 //    note that starts with "QUICK UPDATE: <label>".
 //  * blocked_roads: a verified road closure, or a hazard pin when hazard_type is set.
 //  * panic_alerts: a station member pressed the panic button (RQF-361).
+//  * urgent_needs: a shelter manager flagged an urgent need (RQF-431).
 import 'package:flutter/material.dart';
 
 import 'panic_alert.dart';
+import 'urgent_need.dart';
 
-enum LiveAlertType { waterRising, medicalNeed, weHaveMoved, roadClosure, panic }
+enum LiveAlertType {
+  waterRising,
+  medicalNeed,
+  weHaveMoved,
+  roadClosure,
+  panic,
+  urgentNeed,
+}
 
 @immutable
 class LiveAlert {
@@ -70,6 +79,7 @@ class LiveAlert {
       LiveAlertType.weHaveMoved => Icons.directions_walk,
       LiveAlertType.roadClosure => Icons.block,
       LiveAlertType.panic => Icons.sos,
+      LiveAlertType.urgentNeed => Icons.campaign,
     };
   }
 
@@ -89,6 +99,7 @@ class LiveAlert {
       LiveAlertType.weHaveMoved => Colors.teal,
       LiveAlertType.roadClosure => Colors.deepOrange,
       LiveAlertType.panic => Colors.red.shade900,
+      LiveAlertType.urgentNeed => Colors.red.shade700,
     };
   }
 
@@ -182,6 +193,29 @@ class LiveAlert {
       type: LiveAlertType.roadClosure,
       title: 'Road closed',
       message: message,
+      timestamp: at,
+    );
+  }
+
+  /// RQF-431: "Broadcast Urgent Need" from a shelter, an `urgent_needs` row.
+  static LiveAlert? fromUrgentNeed(Map<String, dynamic> row) {
+    final id = row['id']?.toString();
+    final at = DateTime.tryParse('${row['created_at']}');
+    if (id == null || at == null) return null;
+
+    final need = UrgentNeedType.labelFor(row['need_type']?.toString());
+    final people = row['people_count'];
+    final details = '${row['details'] ?? ''}'.trim();
+
+    return LiveAlert(
+      id: 'need:$id',
+      type: LiveAlertType.urgentNeed,
+      title: 'Urgent need: $need',
+      message: [
+        '${row['shelter_name'] ?? 'Shelter'}',
+        if (people != null) '$people people',
+        if (details.isNotEmpty) details,
+      ].join(' · '),
       timestamp: at,
     );
   }

@@ -194,6 +194,16 @@ class _NearbySheltersSheetState extends State<NearbySheltersSheet> {
                             const SizedBox(height: 4),
                             Text('${(shelter.distance! / 1000).toStringAsFixed(1)} km away'),
                             const SizedBox(height: 4),
+                            // RQF-431: Open, Nearly Full, Full or Closed.
+                            Text(
+                              shelter.statusLabel,
+                              key: Key('shelter_status_${shelter.id}'),
+                              style: TextStyle(
+                                color: shelter.statusColor,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
                             Text(
                               isFull ? 'FULL / CLOSED' : '${shelter.freePlaces} spaces available',
                               style: TextStyle(
