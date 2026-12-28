@@ -79,6 +79,7 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
   // RQF-376: suggested route avoiding impassable roads.
   bool _showRoutePanel = false;
   RouteComparison? _activeRoute;
+  LatLng? _fittedDestination;
 
   StreamSubscription<List<RescueCase>>? _casesSub;
   StreamSubscription<LatLng>? _positionSub;
@@ -312,8 +313,13 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
             Positioned(
               left: 0,
               right: 0,
-              bottom: 12,
-              child: _buildSuggestedRoutePanel(),
+              bottom: 0,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.45,
+                ),
+                child: _buildSuggestedRoutePanel(),
+              ),
             ),
         ],
       ),
@@ -349,25 +355,40 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
   }
 
   Widget _buildSuggestedRoutePanel() {
-    final origin = _myPosition ?? TacticalMapScreen.defaultCenter;
-
-    final mappableCases = HotspotService.mappableCases(_cases);
-    final firstCase = mappableCases.isNotEmpty ? mappableCases.first : null;
+    final me = _myPosition;
     final chosenShelter = ChosenPps.current.value;
 
+    // Most urgent first (P1 before P4), then the nearest.
+    double metres(RescueCase c) => me == null
+        ? 0
+        : const Distance().as(
+            LengthUnit.Meter,
+            me,
+            LatLng(c.latitude!, c.longitude!),
+          );
+    final cases = [...HotspotService.mappableCases(_cases)]
+      ..sort((a, b) {
+        final byPriority = a.priority.compareTo(b.priority);
+        return byPriority != 0 ? byPriority : metres(a).compareTo(metres(b));
+      });
+
+    // Only verified reports marked impassable go on the avoid list.
     final avoidAreas = <AvoidArea>[
       for (final road in _roads ?? const <RoadStatus>[])
-        AvoidArea.fromBlockedRoad(road.toBlockedRoad()),
+        if (road.isVerified && road.isImpassable)
+          AvoidArea.fromBlockedRoad(road.toBlockedRoad()),
     ];
 
     return SuggestedRoutePanel(
-      origin: origin,
-      victimDestination: firstCase != null
-          ? LatLng(firstCase.latitude!, firstCase.longitude!)
-          : null,
-      victimLabel: firstCase != null
-          ? '${firstCase.caseRef}: ${firstCase.title}'
-          : 'No open case with GPS',
+      origin: me,
+      victims: [
+        for (final c in cases)
+          RouteVictim(
+            id: c.id,
+            label: '${c.priority} ${c.caseRef}: ${c.title}',
+            position: LatLng(c.latitude!, c.longitude!),
+          ),
+      ],
       ppsDestination: chosenShelter != null
           ? LatLng(chosenShelter.latitude, chosenShelter.longitude)
           : null,
@@ -376,19 +397,23 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
       onRouteChanged: (comparison) {
         if (!mounted) return;
         setState(() => _activeRoute = comparison);
-        if (comparison != null && comparison.safe.points.length >= 2) {
-          _mapController.fitCamera(
-            CameraFit.bounds(
-              bounds: LatLngBounds.fromPoints(comparison.safe.points),
-              padding: const EdgeInsets.fromLTRB(48, 160, 48, 280),
-              maxZoom: 16,
-            ),
-          );
-        }
+        if (comparison == null || comparison.safe.points.length < 2) return;
+        // Move the map once per destination, not on every re-route.
+        final destination = comparison.safe.points.last;
+        if (destination == _fittedDestination || !_mapReady) return;
+        _fittedDestination = destination;
+        _mapController.fitCamera(
+          CameraFit.bounds(
+            bounds: LatLngBounds.fromPoints(comparison.safe.points),
+            padding: const EdgeInsets.fromLTRB(48, 160, 48, 280),
+            maxZoom: 16,
+          ),
+        );
       },
       onClose: () => setState(() {
         _showRoutePanel = false;
         _activeRoute = null;
+        _fittedDestination = null;
       }),
     );
   }
@@ -449,7 +474,8 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
               Polyline(
                 points: _activeRoute!.safe.points,
                 strokeWidth: 5,
-                color: _activeRoute!.isFallback
+                color:
+                    _activeRoute!.isFallback || _activeRoute!.safe.isEstimate
                     ? Colors.orange.shade700
                     : Colors.blue.shade700,
               ),
@@ -1095,15 +1121,9 @@ class _TagHazardDialogState extends State<_TagHazardDialog> {
           onPressed: _submitting ? null : () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        ElevatedButton(
+        FilledButton(
           onPressed: _submitting ? null : _publish,
-          child: _submitting
-              ? const SizedBox(
-            width: 16,
-            height: 16,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          )
-              : const Text('Tag Hazard'),
+          child: Text(_submitting ? 'Publishing...' : 'Publish Hazard'),
         ),
       ],
     );

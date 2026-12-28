@@ -7,6 +7,19 @@ import '../../../../services/osrm_route_service.dart';
 /// Destination type for responder routing.
 enum RouteDestinationType { victim, pps }
 
+/// A victim (open SOS case) the responder can route to.
+class RouteVictim {
+  const RouteVictim({
+    required this.id,
+    required this.label,
+    required this.position,
+  });
+
+  final String id;
+  final String label;
+  final LatLng position;
+}
+
 /// Panel that compares the normal fastest route with a safe route that
 /// avoids impassable roads, displays distance and ETA, and falls back to
 /// the normal route when avoidance fails.
@@ -14,8 +27,7 @@ class SuggestedRoutePanel extends StatefulWidget {
   const SuggestedRoutePanel({
     super.key,
     required this.origin,
-    this.victimDestination,
-    this.victimLabel = 'Victim Location',
+    this.victims = const [],
     this.ppsDestination,
     this.ppsLabel = 'Nearest PPS',
     this.avoidAreas = const [],
@@ -24,9 +36,11 @@ class SuggestedRoutePanel extends StatefulWidget {
     this.onClose,
   });
 
-  final LatLng origin;
-  final LatLng? victimDestination;
-  final String victimLabel;
+  /// The responder's GPS position. Null until the phone has one.
+  final LatLng? origin;
+
+  /// Open cases, most urgent first. The responder picks one.
+  final List<RouteVictim> victims;
   final LatLng? ppsDestination;
   final String ppsLabel;
   final List<AvoidArea> avoidAreas;
@@ -39,27 +53,47 @@ class SuggestedRoutePanel extends StatefulWidget {
 }
 
 class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
+  /// The route is asked again only after the responder moves this far, so
+  /// the server is not called on every GPS update.
+  static const double _rerouteMeters = 100;
+
   late final OsrmRouteService _service;
-  late RouteDestinationType _selectedType;
+  RouteDestinationType? _chosenType;
+  String? _chosenVictimId;
   RouteComparison? _comparison;
   bool _loading = false;
   bool _showAvoidList = false;
 
-  LatLng? get _activeDestination => _selectedType == RouteDestinationType.victim
-      ? widget.victimDestination
+  LatLng? _routedOrigin;
+  LatLng? _routedDestination;
+  List<AvoidArea> _routedAvoid = const [];
+  int _requestId = 0;
+
+  RouteDestinationType get _type =>
+      _chosenType ??
+      (widget.victims.isNotEmpty
+          ? RouteDestinationType.victim
+          : RouteDestinationType.pps);
+
+  RouteVictim? get _victim {
+    for (final v in widget.victims) {
+      if (v.id == _chosenVictimId) return v;
+    }
+    return widget.victims.isEmpty ? null : widget.victims.first;
+  }
+
+  LatLng? get _destination => _type == RouteDestinationType.victim
+      ? _victim?.position
       : widget.ppsDestination;
 
-  String get _activeLabel => _selectedType == RouteDestinationType.victim
-      ? widget.victimLabel
+  String get _label => _type == RouteDestinationType.victim
+      ? _victim?.label ?? 'No open case with GPS'
       : widget.ppsLabel;
 
   @override
   void initState() {
     super.initState();
     _service = widget.routeService ?? OsrmRouteService();
-    _selectedType = widget.victimDestination != null
-        ? RouteDestinationType.victim
-        : RouteDestinationType.pps;
     _computeRoute();
   }
 
@@ -74,35 +108,70 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
     return true;
   }
 
+  bool _movedFar(LatLng? from, LatLng? to) {
+    if (from == null || to == null) return from != to;
+    return const Distance().as(LengthUnit.Meter, from, to) > _rerouteMeters;
+  }
+
   @override
   void didUpdateWidget(covariant SuggestedRoutePanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.origin != widget.origin ||
-        oldWidget.victimDestination != widget.victimDestination ||
-        oldWidget.ppsDestination != widget.ppsDestination ||
-        !_sameAvoidAreas(oldWidget.avoidAreas, widget.avoidAreas)) {
+    // Keep the victim the responder is already routing to, even when a more
+    // urgent case arrives and the list order changes.
+    if (_chosenVictimId == null && oldWidget.victims.isNotEmpty) {
+      _chosenVictimId = oldWidget.victims.first.id;
+    }
+    if (_destination != _routedDestination ||
+        _movedFar(_routedOrigin, widget.origin) ||
+        !_sameAvoidAreas(_routedAvoid, widget.avoidAreas)) {
       _computeRoute();
     }
   }
 
+  /// Tells the map after this frame, because a route can be cleared while the
+  /// screen is still building.
+  void _report(RouteComparison? comparison, int requestId) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Skip it when the new route has already arrived.
+      if (mounted && requestId == _requestId && _comparison == comparison) {
+        widget.onRouteChanged?.call(comparison);
+      }
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
   Future<void> _computeRoute() async {
-    final dest = _activeDestination;
-    if (dest == null) {
-      setState(() {
-        _comparison = null;
-        _loading = false;
-      });
-      widget.onRouteChanged?.call(null);
+    final requestId = ++_requestId;
+    final origin = widget.origin;
+    final destination = _destination;
+    final avoid = widget.avoidAreas;
+    final newTrip = destination != _routedDestination;
+
+    _routedOrigin = origin;
+    _routedDestination = destination;
+    _routedAvoid = avoid;
+
+    if (origin == null || destination == null) {
+      _comparison = null;
+      _loading = false;
+      _report(null, requestId);
       return;
     }
 
-    setState(() => _loading = true);
+    // A new destination must not show the old route while loading.
+    if (newTrip) {
+      _comparison = null;
+      _report(null, requestId);
+    }
+    _loading = true;
+
     final result = await _service.compareRoutes(
-      widget.origin,
-      dest,
-      avoid: widget.avoidAreas,
+      origin,
+      destination,
+      avoid: avoid,
     );
-    if (!mounted) return;
+    // An older answer that arrives late is ignored.
+    if (!mounted || requestId != _requestId) return;
     setState(() {
       _comparison = result;
       _loading = false;
@@ -111,9 +180,19 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
   }
 
   void _selectDestination(RouteDestinationType type) {
-    if (_selectedType == type) return;
-    setState(() => _selectedType = type);
-    _computeRoute();
+    if (_type == type) return;
+    setState(() {
+      _chosenType = type;
+      _computeRoute();
+    });
+  }
+
+  void _selectVictim(String? id) {
+    if (id == null || id == _victim?.id) return;
+    setState(() {
+      _chosenVictimId = id;
+      _computeRoute();
+    });
   }
 
   @override
@@ -123,10 +202,11 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
 
     return Card(
       key: const Key('suggestedRoutePanel'),
+      clipBehavior: Clip.antiAlias,
       margin: const EdgeInsets.all(12),
       elevation: 4,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(14),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -148,7 +228,11 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
                   tooltip: 'Recalculate route',
                   icon: const Icon(Icons.refresh, size: 20),
                   visualDensity: VisualDensity.compact,
-                  onPressed: _loading ? null : _computeRoute,
+                  onPressed: _loading
+                      ? null
+                      : () => setState(() {
+                          _computeRoute();
+                        }),
                 ),
                 if (widget.onClose != null)
                   IconButton(
@@ -162,7 +246,10 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
             const SizedBox(height: 6),
 
             // Destination chooser: Victim or PPS
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 SegmentedButton<RouteDestinationType>(
                   key: const Key('routeDestinationSelector'),
@@ -174,7 +261,7 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
                       value: RouteDestinationType.victim,
                       label: const Text('Victim'),
                       icon: const Icon(Icons.person_pin_circle, size: 16),
-                      enabled: widget.victimDestination != null,
+                      enabled: widget.victims.isNotEmpty,
                     ),
                     ButtonSegment(
                       value: RouteDestinationType.pps,
@@ -183,15 +270,14 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
                       enabled: widget.ppsDestination != null,
                     ),
                   ],
-                  selected: {_selectedType},
+                  selected: {_type},
                   onSelectionChanged: (selection) {
                     if (selection.isNotEmpty) {
                       _selectDestination(selection.first);
                     }
                   },
                 ),
-                if (widget.avoidAreas.isNotEmpty) ...[
-                  const SizedBox(width: 8),
+                if (widget.avoidAreas.isNotEmpty)
                   ActionChip(
                     avatar: const Icon(
                       Icons.block,
@@ -199,7 +285,7 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
                       color: Colors.red,
                     ),
                     label: Text(
-                      '${widget.avoidAreas.length} avoided',
+                      '${widget.avoidAreas.length} impassable',
                       style: theme.textTheme.labelSmall,
                     ),
                     visualDensity: VisualDensity.compact,
@@ -208,19 +294,38 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
                     onPressed: () =>
                         setState(() => _showAvoidList = !_showAvoidList),
                   ),
-                ],
               ],
             ),
             const SizedBox(height: 6),
 
-            Text(
-              'To: $_activeLabel',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
+            if (_type == RouteDestinationType.victim && _victim != null)
+              DropdownButton<String>(
+                key: const Key('routeVictimPicker'),
+                isExpanded: true,
+                isDense: true,
+                value: _victim!.id,
+                items: [
+                  for (final v in widget.victims)
+                    DropdownMenuItem(
+                      value: v.id,
+                      child: Text(
+                        v.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: _selectVictim,
+              )
+            else
+              Text(
+                'To: $_label',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
 
             if (_showAvoidList && widget.avoidAreas.isNotEmpty) ...[
               const SizedBox(height: 8),
@@ -229,7 +334,7 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: widget.avoidAreas.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 6),
+                  separatorBuilder: (_, _) => const SizedBox(width: 6),
                   itemBuilder: (context, index) {
                     final area = widget.avoidAreas[index];
                     return Chip(
@@ -253,12 +358,19 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
 
             const SizedBox(height: 10),
 
-            if (_loading)
+            if (widget.origin == null)
+              Text(
+                'Waiting for your GPS position. Turn on location to get a route.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              )
+            else if (_loading && _comparison == null)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
                 child: Center(child: CircularProgressIndicator()),
               )
-            else if (_activeDestination == null)
+            else if (_destination == null)
               Text(
                 'No destination coordinates available.',
                 style: theme.textTheme.bodyMedium?.copyWith(
@@ -266,7 +378,7 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
                 ),
               )
             else if (_comparison != null)
-                _buildComparisonSummary(theme, _comparison!),
+              _buildComparisonSummary(theme, _comparison!),
 
             if (_service.isDemoServer) ...[
               const SizedBox(height: 6),
@@ -303,7 +415,17 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
     final IconData badgeIcon;
     final String statusText;
 
+    // Without a road route, blocked roads cannot be checked, so never say
+    // the way is clear.
+    var title = comparison.safeLabel;
     switch (comparison.status) {
+      case _ when safe.isEstimate:
+        title = 'Straight-line estimate';
+        badgeColor = Colors.orange.shade800;
+        badgeIcon = Icons.warning_amber_rounded;
+        statusText =
+            'No road route (offline or server error). Impassable roads are '
+            'NOT checked. Proceed with caution.';
       case SafeRouteStatus.originalIsSafe:
         badgeColor = Colors.green.shade700;
         badgeIcon = Icons.check_circle;
@@ -338,7 +460,7 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  comparison.safeLabel,
+                  title,
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.bold,
                     color: badgeColor,
@@ -350,30 +472,20 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
           const SizedBox(height: 4),
           Text(statusText, style: theme.textTheme.bodySmall),
           const SizedBox(height: 8),
-          Row(
+          Wrap(
+            spacing: 16,
+            runSpacing: 4,
             children: [
               _metricTile(theme, 'Distance', safe.distanceLabel),
-              const SizedBox(width: 16),
               _metricTile(theme, 'ETA', safe.etaLabel),
-              if (comparison.status == SafeRouteStatus.alternativeFound) ...[
-                const SizedBox(width: 16),
+              if (comparison.status == SafeRouteStatus.alternativeFound)
                 _metricTile(
                   theme,
                   'Normal',
                   '${original.distanceLabel} · ${original.etaLabel}',
                 ),
-              ],
             ],
           ),
-          if (safe.isEstimate) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Straight-line estimate (${safe.fallbackReason?.name ?? 'offline'}).',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: Colors.grey.shade700,
-              ),
-            ),
-          ],
         ],
       ),
     );
