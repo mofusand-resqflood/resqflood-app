@@ -54,6 +54,7 @@ class AreaNeed {
     this.blockedRoadCount = 0,
     this.supply = const [],
     this.stockMatchPct,
+    this.shelterStatus = 'open',
   });
 
   /// The shelter id of the area.
@@ -77,6 +78,16 @@ class AreaNeed {
 
   /// Share of the needs that current stock covers, 0 to 100, or null.
   final int? stockMatchPct;
+
+  /// RQF-431: open, nearly_full or full.
+  final String shelterStatus;
+
+  /// RQF-431: the words for the map pin, or null when there is room.
+  String? get fullnessLabel => switch (shelterStatus) {
+    'nearly_full' => 'Nearly Full',
+    'full' => 'Full',
+    _ => null,
+  };
 
   /// Reads one row of the privacy view. Unknown keys are ignored.
   factory AreaNeed.fromRow(Map<String, dynamic> row) {
@@ -110,6 +121,7 @@ class AreaNeed {
       ],
       stockMatchPct:
           row['stock_match_pct'] == null ? null : _toInt(row['stock_match_pct']),
+      shelterStatus: '${row['shelter_status'] ?? 'open'}',
     );
   }
 

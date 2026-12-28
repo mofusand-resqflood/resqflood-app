@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart';
+
 class Shelter {
   final String id;
   final String name;
@@ -22,6 +24,23 @@ class Shelter {
   });
 
   int get freePlaces => capacity - currentOccupancy;
+
+  /// RQF-431: the status in words. The database sets it: nearly_full from 85%
+  /// of capacity and full at 100%.
+  String get statusLabel => switch (status) {
+    'open' => 'Open',
+    'nearly_full' => 'Nearly Full',
+    'full' => 'Full',
+    _ => 'Closed',
+  };
+
+  /// RQF-431: the same colour for a status on every list and map.
+  Color get statusColor => switch (status) {
+    'open' => Colors.green.shade700,
+    'nearly_full' => Colors.orange.shade800,
+    'full' => Colors.red.shade700,
+    _ => Colors.grey.shade700,
+  };
 
   // Notice the {double? distance} here
   factory Shelter.fromJson(Map<String, dynamic> json, {double? distance}) {
