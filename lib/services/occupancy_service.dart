@@ -205,56 +205,33 @@ class OccupancyService {
       hourlyArrivals: hourlyArrivals,
     );
   }
-  /// RQF-439: aggregate vulnerability counts and notes for the manager's
-  /// shelter. Prefers the `shelter_vulnerability_summary` RPC (counts + note
-  /// text only). Falls back to explicit safe columns with no personal data.
+
+  /// RQF-439: counts and notes for the manager's own shelter. The database
+  /// function does the counting, so no household row reaches the phone.
+  /// Throws when it cannot be read, so zeros are never shown by mistake.
   Future<VulnerabilitySummary> getVulnerabilitySummary() async {
-    try {
-      final user = _client.auth.currentUser;
-      if (user == null) return VulnerabilitySummary.empty;
-
-      final manager = await _client
-          .from('shelter_managers')
-          .select('shelter_id')
-          .eq('id', user.id)
-          .eq('is_active', true)
-          .maybeSingle();
-
-      final shelterId = manager?['shelter_id']?.toString();
-      if (shelterId == null || shelterId.isEmpty) {
-        return VulnerabilitySummary.empty;
-      }
-
-      try {
-        final res = await _client.rpc(
-          'shelter_vulnerability_summary',
-          params: {'p_shelter_id': shelterId},
-        );
-        final map = res is Map
-            ? Map<String, dynamic>.from(res)
-            : const <String, dynamic>{};
-        return VulnerabilitySummary.fromJson(map);
-      } catch (_) {
-        const safeColumns = [
-          'num_elderly',
-          'num_children',
-          'num_infants',
-          'num_disabled',
-          'medical_notes',
-          'dietary_notes',
-          'status',
-        ];
-        final rows = await _client
-            .from('households')
-            .select(safeColumns.join(', '))
-            .eq('shelter_id', shelterId);
-        final list = rows
-            .map((r) => Map<String, dynamic>.from(r as Map))
-            .toList();
-        return VulnerabilitySummary.aggregate(list);
-      }
-    } catch (_) {
-      return VulnerabilitySummary.empty;
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      throw Exception('Please sign in again.');
     }
+
+    final manager = await _client
+        .from('shelter_managers')
+        .select('shelter_id')
+        .eq('id', user.id)
+        .eq('is_active', true)
+        .maybeSingle();
+    final shelterId = manager?['shelter_id'] as String?;
+    if (shelterId == null) {
+      throw Exception('No shelter is assigned to this account.');
+    }
+
+    final result = await _client.rpc(
+      'shelter_vulnerability_summary',
+      params: {'p_shelter_id': shelterId},
+    );
+    return VulnerabilitySummary.fromJson(
+      Map<String, dynamic>.from(result as Map),
+    );
   }
 }

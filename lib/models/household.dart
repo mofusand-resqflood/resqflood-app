@@ -107,12 +107,12 @@ class VulnerabilitySummary {
 
   bool get isEmpty =>
       households == 0 &&
-          elderly == 0 &&
-          children == 0 &&
-          infants == 0 &&
-          disabled == 0 &&
-          medicalNotes.isEmpty &&
-          dietaryNotes.isEmpty;
+      elderly == 0 &&
+      children == 0 &&
+      infants == 0 &&
+      disabled == 0 &&
+      medicalNotes.isEmpty &&
+      dietaryNotes.isEmpty;
 
   int get totalVulnerable => elderly + children + infants + disabled;
 
@@ -136,52 +136,6 @@ class VulnerabilitySummary {
       disabled: (json['disabled'] as num?)?.toInt() ?? 0,
       medicalNotes: _readList(json['medical_notes']),
       dietaryNotes: _readList(json['dietary_notes']),
-    );
-  }
-
-  /// Fallback aggregation from safe-column rows (no names or phone numbers).
-  factory VulnerabilitySummary.aggregate(List<Map<String, dynamic>> rows) {
-    var elderly = 0, children = 0, infants = 0, disabled = 0, count = 0;
-    final medical = <String>{};
-    final dietary = <String>{};
-
-    int readInt(Map<String, dynamic> r, List<String> keys) {
-      for (final k in keys) {
-        final v = r[k];
-        if (v is num) return v.toInt();
-        if (v is String) {
-          final p = int.tryParse(v);
-          if (p != null) return p;
-        }
-      }
-      return 0;
-    }
-
-    for (final row in rows) {
-      final status = (row['status']?.toString() ?? 'checked_in').trim();
-      if (status.isNotEmpty && status != 'checked_in') continue;
-
-      count++;
-      elderly += readInt(row, const ['num_elderly', 'elderly']);
-      children += readInt(row, const ['num_children', 'children']);
-      infants += readInt(row, const ['num_infants', 'infants']);
-      disabled += readInt(row, const ['num_disabled', 'disabled']);
-
-      final med = (row['medical_notes']?.toString() ?? '').trim();
-      if (med.isNotEmpty) medical.add(med);
-
-      final die = (row['dietary_notes']?.toString() ?? '').trim();
-      if (die.isNotEmpty) dietary.add(die);
-    }
-
-    return VulnerabilitySummary(
-      households: count,
-      elderly: elderly,
-      children: children,
-      infants: infants,
-      disabled: disabled,
-      medicalNotes: medical.toList(),
-      dietaryNotes: dietary.toList(),
     );
   }
 }

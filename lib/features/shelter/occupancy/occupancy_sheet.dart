@@ -29,6 +29,8 @@ class _OccupancySheetState extends State<OccupancySheet> {
   void _loadSnapshot() {
     _snapshotFuture = _service.getSnapshot();
     _vulnerabilityFuture = _service.getVulnerabilitySummary();
+    // Shown by the FutureBuilder below, which may start listening later.
+    _vulnerabilityFuture.ignore();
   }
 
   Future<void> _refresh() async {
@@ -249,15 +251,22 @@ class _OccupancyContent extends StatelessWidget {
                 return const Padding(
                   padding: EdgeInsets.symmetric(vertical: 24),
                   child: Center(
-                    child: CircularProgressIndicator(
-                      color: Color(0xFF147D70),
-                    ),
+                    child: CircularProgressIndicator(color: Color(0xFF147D70)),
                   ),
                 );
               }
-              return _VulnerabilitySummaryCard(
-                summary: snap.data ?? VulnerabilitySummary.empty,
-              );
+              final summary = snap.data;
+              if (snap.hasError || summary == null) {
+                return const Card(
+                  key: Key('vulnerability_summary_error'),
+                  child: ListTile(
+                    leading: Icon(Icons.error_outline, color: Colors.orange),
+                    title: Text('Vulnerable occupants not available'),
+                    subtitle: Text('Check your connection, then refresh.'),
+                  ),
+                );
+              }
+              return _VulnerabilitySummaryCard(summary: summary);
             },
           ),
 
@@ -315,8 +324,10 @@ class _VulnerabilitySummaryCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.health_and_safety_outlined,
-                  color: Color(0xFF0A3D8A)),
+              const Icon(
+                Icons.health_and_safety_outlined,
+                color: Color(0xFF0A3D8A),
+              ),
               const SizedBox(width: 8),
               const Expanded(
                 child: Text(
@@ -436,13 +447,16 @@ class _VulnerabilitySummaryCard extends StatelessWidget {
             ),
             child: const Row(
               children: [
-                Icon(Icons.privacy_tip_outlined,
-                    size: 16, color: Color(0xFF147D70)),
+                Icon(
+                  Icons.privacy_tip_outlined,
+                  size: 16,
+                  color: Color(0xFF147D70),
+                ),
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Aggregate counts and notes only. No personal names, phone '
-                        'numbers, anonymous codes or resident IDs are shown.',
+                    'Totals and notes only. Phone numbers and the '
+                    'resident\'s own name are removed from notes.',
                     style: TextStyle(fontSize: 11.5, color: Color(0xFF147D70)),
                   ),
                 ),
@@ -546,7 +560,7 @@ class _NotesBlock extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         ...notes.map(
-              (note) => Padding(
+          (note) => Padding(
             padding: const EdgeInsets.only(bottom: 4),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -644,8 +658,8 @@ class _HourlyArrivalChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final maximum = arrivals.fold<int>(
       0,
-          (previous, item) =>
-      item.peopleCount > previous ? item.peopleCount : previous,
+      (previous, item) =>
+          item.peopleCount > previous ? item.peopleCount : previous,
     );
 
     return Container(
@@ -671,7 +685,7 @@ class _HourlyArrivalChart extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 1.5),
                     child: Tooltip(
                       message:
-                      '${item.hour.hour.toString().padLeft(2, '0')}:00 — ${item.peopleCount} people',
+                          '${item.hour.hour.toString().padLeft(2, '0')}:00 — ${item.peopleCount} people',
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
