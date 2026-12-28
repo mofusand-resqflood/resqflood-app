@@ -88,7 +88,7 @@ class Convoy {
   final String id;
   final String code;
 
-  /// One of `planned`, `en_route`, `arrived`, `cancelled`.
+  /// One of `planned`, `en_route`, `arrived`, `delivered`, `cancelled`.
   final String status;
   final int vehicleCount;
   final List<String> driverNames;
@@ -117,6 +117,8 @@ class Convoy {
         return 'En route';
       case 'arrived':
         return 'Arrived';
+      case 'delivered':
+        return 'Delivered';
       case 'cancelled':
         return 'Cancelled';
       default:
@@ -158,6 +160,7 @@ class Convoy {
       case 'en_route':
         return 2;
       case 'arrived':
+      case 'delivered':
         return totalSteps;
       default:
         return 0;
