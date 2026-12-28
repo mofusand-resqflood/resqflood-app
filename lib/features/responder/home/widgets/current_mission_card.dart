@@ -5,8 +5,12 @@
 // RQF-385: with no signal, the cached mission is shown instead, including
 // status updates still waiting in the offline queue.
 // RQF-389: quick ETA delay broadcast button.
+// RQF-446: one-tap tactical alerts to the station Live Alerts feed.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../../../../models/live_alert.dart';
+import '../../../../services/live_alerts_service.dart';
 import '../../../../services/location_broadcast_service.dart';
 import '../../../../services/mission_service.dart';
 import '../../../../services/offline_queue_service.dart';
@@ -20,6 +24,7 @@ class CurrentMissionCard extends StatefulWidget {
     this.missionService,
     this.requestId,
     this.cachedMissionLoader,
+    this.tacticalAlertSender,
   });
 
   final LocationBroadcastService broadcastService;
@@ -34,6 +39,9 @@ class CurrentMissionCard extends StatefulWidget {
   /// reached. Defaults to [SyncService.cachedMissionRow].
   final Future<Map<String, dynamic>?> Function(String? requestId)?
   cachedMissionLoader;
+
+  /// RQF-446: tests pass a fake. The app sends through Supabase.
+  final TacticalAlertSender? tacticalAlertSender;
 
   @override
   State<CurrentMissionCard> createState() => _CurrentMissionCardState();
@@ -341,9 +349,158 @@ class _CurrentMissionCardState extends State<CurrentMissionCard> {
           children: [
             header,
             Padding(padding: const EdgeInsets.only(right: 8), child: body),
+            // RQF-446: always shown, also when the mission cannot be loaded.
+            Padding(
+              padding: const EdgeInsets.only(top: 16, right: 8),
+              child: _TacticalBroadcastBar(sender: widget.tacticalAlertSender),
+            ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// RQF-446: large one-tap buttons for wet hands and heavy rain. One tap sends
+/// the alert, there is no typing and no confirm step.
+class _TacticalBroadcastBar extends StatefulWidget {
+  const _TacticalBroadcastBar({this.sender});
+
+  final TacticalAlertSender? sender;
+
+  @override
+  State<_TacticalBroadcastBar> createState() => _TacticalBroadcastBarState();
+}
+
+class _TacticalBroadcastBarState extends State<_TacticalBroadcastBar> {
+  late final TacticalAlertSender _sender =
+      widget.sender ?? TacticalAlertSender();
+
+  /// The alert being sent. The buttons are off until it finishes, so rain
+  /// drops on the screen cannot send it many times.
+  TacticalAlertPreset? _sending;
+
+  Future<void> _send(TacticalAlertPreset preset) async {
+    if (_sending != null) return;
+    setState(() => _sending = preset);
+    HapticFeedback.heavyImpact();
+
+    String message;
+    var failed = false;
+    try {
+      final result = await _sender.send(preset);
+      message = result.queued
+          ? 'No signal. "${preset.label}" is saved and will be sent when you '
+                'reconnect.'
+          : '"${preset.label}" sent to your station.';
+      if (!result.hasLocation) {
+        message += ' GPS was not available. Give your location by radio.';
+      }
+    } catch (error) {
+      failed = true;
+      message = '"${preset.label}" was not sent. Use your radio. ($error)';
+    }
+
+    if (!mounted) return;
+    setState(() => _sending = null);
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: failed ? Colors.red : null,
+        ),
+      );
+  }
+
+  Widget _button(TacticalAlertPreset preset) {
+    final color = switch (preset) {
+      TacticalAlertPreset.needSecondBoat => Colors.blue.shade800,
+      TacticalAlertPreset.roadCutOff => Colors.deepOrange.shade900,
+      TacticalAlertPreset.medicalEscortNeeded => Colors.red.shade800,
+      TacticalAlertPreset.lzClear => Colors.green.shade800,
+    };
+
+    return Expanded(
+      child: FilledButton(
+        key: Key('tactical_${preset.value}'),
+        style: FilledButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: Colors.white,
+          minimumSize: const Size(0, 80),
+          padding: const EdgeInsets.all(8),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        onPressed: _sending == null ? () => _send(preset) : null,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(preset.icon, size: 28),
+            const SizedBox(height: 4),
+            Text(
+              _sending == preset ? 'Sending...' : preset.label,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buttonRow(TacticalAlertPreset left, TacticalAlertPreset right) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [_button(left), const SizedBox(width: 12), _button(right)],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Column(
+      key: const Key('tactical_broadcast_bar'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Tactical alerts', style: textTheme.titleSmall),
+        Text(
+          'One tap sends your GPS and team to your station.',
+          style: textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
+        _buttonRow(
+          TacticalAlertPreset.needSecondBoat,
+          TacticalAlertPreset.roadCutOff,
+        ),
+        const SizedBox(height: 12),
+        _buttonRow(
+          TacticalAlertPreset.medicalEscortNeeded,
+          TacticalAlertPreset.lzClear,
+        ),
+        // A queued alert that the server refused after reconnect.
+        ValueListenableBuilder<String?>(
+          valueListenable: SyncService.instance.lastConflict,
+          builder: (context, conflict, _) {
+            if (conflict == null ||
+                !conflict.startsWith(TacticalAlertSender.refusedPrefix)) {
+              return const SizedBox.shrink();
+            }
+            return Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                '$conflict Use your radio.',
+                key: const Key('tactical_refused'),
+                style: textTheme.bodySmall?.copyWith(color: Colors.red),
+              ),
+            );
+          },
+        ),
+      ],
     );
   }
 }
