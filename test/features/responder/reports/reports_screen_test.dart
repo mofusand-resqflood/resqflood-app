@@ -5,6 +5,11 @@ import 'package:resqflood_app/features/responder/reports/reports_screen.dart';
 import 'package:resqflood_app/services/analytics_service.dart';
 
 class FakeAnalytics implements AnalyticsService {
+  // RQF-341
+  @override
+  Future<FloodedRoadStats?> getFloodedRoadStats() async =>
+      const FloodedRoadStats();
+
   @override
   Future<StationActivitySummary?> getMyStationActivitySummary() async {
     return const StationActivitySummary(

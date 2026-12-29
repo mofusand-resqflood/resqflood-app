@@ -2,6 +2,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/shift_briefing.dart';
+import 'analytics_service.dart';
 
 class ShiftBriefingException implements Exception {
   const ShiftBriefingException(this.message);
@@ -106,6 +107,64 @@ class ShiftBriefingService {
         'Could not save to the shift log. Check your connection and retry.',
       );
     }
+  }
+
+  /// RQF-341: an empty briefing for the last 24 hours, so a text that was not
+  /// generated can be saved too.
+  ShiftBriefing manualDraft() {
+    final end = _clock();
+    return ShiftBriefing(
+      shiftStart: end.subtract(const Duration(hours: 24)),
+      shiftEnd: end,
+      summaryText: '',
+    );
+  }
+
+  static const String _roadsStart = 'FLOODED ROADS SUMMARY';
+  static const String _roadsEnd = '(end of flooded roads summary)';
+
+  /// RQF-341: the flooded road figures as text for the briefing.
+  static String floodedRoadsText(FloodedRoadStats stats, DateTime time) {
+    String group(String title, List<FloodedRoadGroup> items) {
+      final parts = [
+        for (final g in items)
+          '${FloodedRoadStats.labelOf(g.label)} ${g.active} active / '
+              '${g.reopened} reopened',
+      ];
+      return '- $title: ${parts.isEmpty ? 'none' : parts.join('; ')}';
+    }
+
+    return [
+      '$_roadsStart (${_stamp(time)})',
+      if (stats.isEmpty)
+        '- No flooded roads recorded.'
+      else ...[
+        '- Total: ${stats.active} active, ${stats.reopened} reopened',
+        group('District', stats.byDistrict),
+        group('Road category', stats.byCategory),
+        group('Water depth', stats.byDepth),
+        group('Water trend', stats.byTrend),
+        '- Average time: flooded to receded '
+            '${FloodedRoadStats.durationLabel(stats.floodedToReceded)}, '
+            'receded to reopened '
+            '${FloodedRoadStats.durationLabel(stats.recededToReopened)}, '
+            'flooded to reopened '
+            '${FloodedRoadStats.durationLabel(stats.floodedToReopened)}',
+      ],
+      _roadsEnd,
+    ].join('\n');
+  }
+
+  /// RQF-341: adds [roads] to the end of [draft], or replaces the flooded
+  /// roads summary that is already in it. Other text is not changed.
+  static String insertFloodedRoads(String draft, String roads) {
+    final start = draft.indexOf(_roadsStart);
+    final end = start < 0 ? -1 : draft.indexOf(_roadsEnd, start);
+    if (end >= 0) {
+      return draft.replaceRange(start, end + _roadsEnd.length, roads);
+    }
+    final text = draft.trimRight();
+    return text.isEmpty ? roads : '$text\n\n$roads';
   }
 
   /// Rule-based handover summary made only from logged data.

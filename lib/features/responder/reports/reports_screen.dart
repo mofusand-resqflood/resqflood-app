@@ -1,9 +1,12 @@
 // ResQFlood | First Responder | Reports: Reports tab (RQF-381)
+// RQF-341: flooded roads summary that can be added to the shift briefing.
 import 'package:flutter/material.dart';
 
 import '../../../services/analytics_service.dart';
+import '../../../services/shift_briefing_service.dart';
 import 'widgets/activity_summary_card.dart';
 import 'shift_briefing_screen.dart';
+import 'widgets/flooded_road_stats_card.dart';
 import 'widgets/operational_quality_card.dart';
 
 class ReportsScreen extends StatefulWidget {
@@ -23,6 +26,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
   bool _loading = true;
   String? _error;
 
+  // RQF-341
+  FloodedRoadStats? _roadStats;
+  bool _roadsLoading = true;
+  FloodedRoadsInsert? _roadsInsert;
+
   /// 0 shows the figures, 1 shows the AI shift briefing (RQF-383).
   int _section = 0;
 
@@ -30,6 +38,39 @@ class _ReportsScreenState extends State<ReportsScreen> {
   void initState() {
     super.initState();
     _loadSummary();
+    _loadRoadStats();
+  }
+
+  Future<void> _refresh() => Future.wait([_loadSummary(), _loadRoadStats()]);
+
+  /// Separate from the station figures, so one can fail without the other.
+  Future<void> _loadRoadStats() async {
+    if (mounted) setState(() => _roadsLoading = true);
+    FloodedRoadStats? stats;
+    try {
+      stats = await _analyticsService.getFloodedRoadStats();
+    } catch (_) {
+      // The card shows that the figures are not available.
+    }
+    if (!mounted) return;
+    setState(() {
+      _roadStats = stats;
+      _roadsLoading = false;
+    });
+  }
+
+  void _includeInBriefing(FloodedRoadStats stats) {
+    setState(() {
+      _roadsInsert = FloodedRoadsInsert(
+        ShiftBriefingService.floodedRoadsText(stats, DateTime.now()),
+      );
+      _section = 1;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Flooded roads summary added to the shift briefing.'),
+      ),
+    );
   }
 
   Future<void> _loadSummary() async {
@@ -77,7 +118,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
         Expanded(
           child: IndexedStack(
             index: _section,
-            children: [_buildFigures(context), const ShiftBriefingScreen()],
+            children: [
+              _buildFigures(context),
+              ShiftBriefingScreen(floodedRoads: _roadsInsert),
+            ],
           ),
         ),
       ],
@@ -89,7 +133,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final summary = _summary;
 
     return RefreshIndicator(
-      onRefresh: _loadSummary,
+      onRefresh: _refresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(20),
@@ -106,7 +150,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ),
               IconButton(
                 tooltip: 'Refresh reports',
-                onPressed: _loading ? null : _loadSummary,
+                onPressed: _loading ? null : _refresh,
                 icon: const Icon(Icons.refresh),
               ),
             ],
@@ -148,6 +192,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ),
             ),
           ],
+          const SizedBox(height: 16),
+          FloodedRoadStatsCard(
+            stats: _roadStats,
+            loading: _roadsLoading,
+            onRetry: _loadRoadStats,
+            onInclude: _includeInBriefing,
+          ),
         ],
       ),
     );
