@@ -8,6 +8,8 @@ import '../../../../models/shelter.dart';
 import '../../../../services/blocked_road_service.dart';
 import '../../../../services/nearby_service.dart';
 import '../../../../services/route_service.dart';
+import '../../../../widgets/road_trust_badge.dart';
+import 'flood_labels.dart';
 
 class SafestRouteCard extends StatefulWidget {
   const SafestRouteCard({
@@ -123,7 +125,8 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
             .first
             .timeout(const Duration(seconds: 6));
       } catch (_) {
-        blockedRoads = const [];
+        // RQF-341: closures and detours saved on this phone.
+        blockedRoads = (await BlockedRoadCache.read())?.roads ?? const [];
       }
 
       // Pick nearest shelter based on straight-line distance from origin.
@@ -175,6 +178,44 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
         const SnackBar(content: Text('Could not open Google Maps.')),
       );
     }
+  }
+
+  /// RQF-341: safer vehicle warning, flood cautions and detours.
+  List<Widget> _floodNotes(BuildContext context, SafestRouteResult route) {
+    final t = floodTexts(context);
+    final saferVehicle = route.saferVehicleRoads;
+    final detours = {
+      for (final road in [...route.avoidedBlockedRoads, ...route.cautionRoads])
+        if (t.detourOf(road.flood) != null)
+          '${road.roadName}. ${t.detourOf(road.flood)}',
+    };
+
+    return [
+      if (saferVehicle.isNotEmpty)
+        _StatusBanner(
+          key: const Key('route_safer_vehicle'),
+          icon: Icons.no_crash,
+          color: Colors.deepOrange,
+          text: t.routeSaferVehicle(
+            saferVehicle.map((road) => road.roadName).join(', '),
+          ),
+        ),
+      for (final road in route.cautionRoads)
+        _StatusBanner(
+          icon: Icons.warning_amber_rounded,
+          color: Colors.amber,
+          text: t.routeCautionRoad(
+            road.roadName,
+            [
+              t.tier(road.displayTier),
+              ?t.depthOf(road.flood),
+              if (road.flood.trend != null) t.trend(road.flood.trend!),
+            ].join(' · '),
+          ),
+        ),
+      for (final detour in detours)
+        _StatusBanner(icon: Icons.alt_route, color: Colors.blue, text: detour),
+    ];
   }
 
   @override
@@ -290,13 +331,18 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
                       ..._blockedRoads.map(
                         (road) => Marker(
                           point: LatLng(road.latitude, road.longitude),
-                          width: 28,
-                          height: 28,
-                          child: const Icon(
-                            Icons.warning_amber_rounded,
-                            color: Colors.red,
-                            size: 24,
-                          ),
+                          width: road.isHazard ? 28 : FloodRoadPin.size,
+                          height: road.isHazard ? 28 : FloodRoadPin.size,
+                          child: road.isHazard
+                              ? const Icon(
+                                  Icons.warning_amber_rounded,
+                                  color: Colors.red,
+                                  size: 24,
+                                )
+                              : FloodRoadPin(
+                                  tier: road.displayTier,
+                                  source: road.source,
+                                ),
                         ),
                       ),
                     ],
@@ -374,6 +420,10 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
                       color: Colors.green,
                       text: 'No reported blocked roads along this route.',
                     ),
+                  for (final note in _floodNotes(context, _route!)) ...[
+                    const SizedBox(height: 8),
+                    note,
+                  ],
                   const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
@@ -395,6 +445,7 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
 
 class _StatusBanner extends StatelessWidget {
   const _StatusBanner({
+    super.key,
     required this.icon,
     required this.color,
     required this.text,
