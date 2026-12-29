@@ -3,6 +3,9 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'local_database.dart';
+import 'offline_queue_service.dart';
+
 /// Performs the server-side part of a v2 SOS submission.
 ///
 /// Calls for the same case UUID share one in-flight operation. The durable
@@ -76,51 +79,48 @@ class SosSubmissionTransport {
       throw StateError('Queued SOS photo data is invalid.');
     }
 
-    if (encodedPhoto is String) {
-      final Uint8List bytes;
-      try {
-        bytes = base64Decode(encodedPhoto);
-      } on FormatException {
-        throw StateError('Queued SOS photo data is corrupted.');
-      }
-
-      final expectedPath = '$actor/$caseId/photo.jpg';
-
-      if (bytes.isEmpty || bytes.length > 5242880) {
-        throw StateError('Queued SOS photo must be between 1 byte and 5 MB.');
-      }
-
-      if (payload['photo_path'] != expectedPath) {
-        throw StateError('Queued SOS photo path does not match its case ID.');
-      }
-
-      final bucket = client.storage.from('incident-photos');
-
-      try {
-        await bucket.uploadBinary(
-          expectedPath,
-          bytes,
-          fileOptions: const FileOptions(
-            contentType: 'image/jpeg',
-            upsert: false,
-          ),
-        );
-      } on StorageException {
-        checkActor();
-
-        // A retry is accepted only if the existing object is byte-identical.
-        final existingBytes = await bucket.download(expectedPath);
-        if (!_sameBytes(existingBytes, bytes)) {
-          throw StateError('Stored SOS photo differs from this case.');
-        }
-      }
-    } else if (payload['photo_path'] != null) {
+    if (encodedPhoto == null && payload['photo_path'] != null) {
       throw StateError('SOS photo path exists but photo data is missing.');
     }
 
-    checkActor();
+    // The SOS goes first, without the photo, so a weak signal cannot hold
+    // back the rescue request.
+    final photo = <String, dynamic>{
+      'actor_id': actor,
+      'case_id': caseId,
+      'photo_base64': encodedPhoto,
+      'photo_path': payload['photo_path'],
+    };
 
-    final result = await client.rpc(
+    try {
+      await _submit(caseId, actor, {...payload, 'photo_path': null});
+    } on PostgrestException catch (error) {
+      // An older app version already sent this case with the photo path.
+      if (encodedPhoto == null || !error.message.contains('Case ID reused')) {
+        rethrow;
+      }
+      await uploadPhoto(photo);
+      checkActor();
+      await _submit(caseId, actor, payload);
+      return;
+    }
+
+    if (encodedPhoto != null) {
+      // Saved as its own item: it is retried until the photo arrives.
+      await OfflineQueueService.instance.addToQueue(
+        requestType: LocalDatabase.requestTypeSosPhoto,
+        payload: jsonEncode({...photo, '_rqf_owner_id': actor}),
+        clientId: '$caseId-photo',
+      );
+    }
+  }
+
+  Future<void> _submit(
+    String caseId,
+    String actor,
+    Map<String, dynamic> payload,
+  ) async {
+    final result = await Supabase.instance.client.rpc(
       'submit_resident_sos',
       params: {
         'p_id': caseId,
@@ -134,6 +134,71 @@ class SosSubmissionTransport {
         !const ['applied', 'already_applied'].contains(result['result'])) {
       throw StateError('The server did not return a valid SOS receipt.');
     }
+  }
+
+  /// Uploads the photo of an SOS that was already received, then links it.
+  Future<void> uploadPhoto(Map<String, dynamic> data) async {
+    final actor = data['actor_id'];
+    final caseId = data['case_id'];
+    final encodedPhoto = data['photo_base64'];
+
+    if (actor is! String || caseId is! String || encodedPhoto is! String) {
+      throw StateError('Queued SOS photo data is invalid.');
+    }
+
+    final client = Supabase.instance.client;
+
+    void checkActor() {
+      if (client.auth.currentUser?.id != actor) {
+        throw StateError(
+          'Sign in with the original account to sync this SOS photo.',
+        );
+      }
+    }
+
+    checkActor();
+
+    final Uint8List bytes;
+    try {
+      bytes = base64Decode(encodedPhoto);
+    } on FormatException {
+      throw StateError('Queued SOS photo data is corrupted.');
+    }
+
+    final expectedPath = '$actor/$caseId/photo.jpg';
+
+    if (bytes.isEmpty || bytes.length > 5242880) {
+      throw StateError('Queued SOS photo must be between 1 byte and 5 MB.');
+    }
+
+    if (data['photo_path'] != expectedPath) {
+      throw StateError('Queued SOS photo path does not match its case ID.');
+    }
+
+    final bucket = client.storage.from('incident-photos');
+
+    try {
+      await bucket.uploadBinary(
+        expectedPath,
+        bytes,
+        fileOptions: const FileOptions(
+          contentType: 'image/jpeg',
+          upsert: false,
+        ),
+      );
+    } on StorageException {
+      checkActor();
+
+      // A retry is accepted only if the existing object is byte-identical.
+      final existingBytes = await bucket.download(expectedPath);
+      if (!_sameBytes(existingBytes, bytes)) {
+        throw StateError('Stored SOS photo differs from this case.');
+      }
+    }
+
+    checkActor();
+
+    await client.rpc('attach_sos_photo', params: {'p_id': caseId});
   }
 
   bool _sameBytes(Uint8List first, Uint8List second) {
