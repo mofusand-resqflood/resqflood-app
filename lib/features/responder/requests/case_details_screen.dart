@@ -24,10 +24,13 @@ import '../../../services/case_service.dart';
 import '../../../services/location_broadcast_service.dart';
 import '../../../services/mission_service.dart';
 import '../home/widgets/mission_status_buttons.dart';
+import 'widgets/accept_mission_button.dart';
 import 'widgets/assign_team_sheet.dart';
 import 'widgets/case_timeline.dart';
 import 'widgets/incident_info_section.dart';
 import 'widgets/visual_evidence_gallery.dart';
+
+export '../../../services/mission_accept_service.dart' show CaseAccept;
  
 /// `cases.status` keeps two older words ("in_progress" and "resolved").
 /// The mission buttons use the request words. This maps between them.
@@ -59,19 +62,6 @@ class CaseStatusMap {
     'rescued' => 'COMPLETED',
     final other => other.toUpperCase().replaceAll('_', ' '),
   };
-}
- 
-/// Who a case is assigned to when a responder accepts it.
-class CaseAccept {
-  const CaseAccept._();
- 
-  /// The first team the responder leads, or the responder's own id.
-  static String pickAssignee({
-    required String userId,
-    required List<String> ledTeamIds,
-  }) {
-    return ledTeamIds.isNotEmpty ? ledTeamIds.first : userId;
-  }
 }
  
 /// Lets [MissionStatusButtons] and [MissionService] work on `cases`.
@@ -374,40 +364,8 @@ class CaseDetailsScreen extends StatelessWidget {
                             ),
                             const SizedBox(height: 24),
                             if (rescueCase.assignedTeamId == null) ...[
-                              SizedBox(
-                                width: double.infinity,
-                                height: 60, // Large button for gloves.
-                                child: FilledButton(
-                                  key: const Key('accept_mission_button'),
-                                  onPressed: () =>
-                                      _acceptMission(context, rescueCase),
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: Colors.green.shade600,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                  child: const Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        Icons.check_circle,
-                                        size: 28,
-                                        color: Colors.white,
-                                      ),
-                                      SizedBox(width: 12),
-                                      Text(
-                                        'ACCEPT MISSION',
-                                        style: TextStyle(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.bold,
-                                          letterSpacing: 1.2,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
+                              // RQF-450: one tap, one accept.
+                              AcceptMissionButton(caseId: rescueCase.id),
                               const SizedBox(height: 12),
                               // RQF-365: dispatchers and team leads can still
                               // choose the team themselves.
@@ -627,76 +585,6 @@ class CaseDetailsScreen extends StatelessWidget {
     }
   }
  
-  Future<void> _acceptMission(
-      BuildContext context,
-      RescueCase rescueCase,
-      ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    void say(String text, Color color) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(text), backgroundColor: color),
-      );
-    }
- 
-    final db = Supabase.instance.client;
-    final userId = db.auth.currentUser?.id;
-    if (userId == null) {
-      say('Sign in again to accept a mission.', Colors.red);
-      return;
-    }
- 
-    try {
-      // `teams` only knows its lead, so "my team" is a team I lead.
-      var ledTeamIds = <String>[];
-      try {
-        final rows = await db
-            .from('teams')
-            .select('id')
-            .eq('team_lead_id', userId)
-            .eq('status', 'available');
-        ledTeamIds = [for (final row in rows) row['id'].toString()];
-      } catch (_) {
-        ledTeamIds = <String>[];
-      }
- 
-      final assignee = CaseAccept.pickAssignee(
-        userId: userId,
-        ledTeamIds: ledTeamIds,
-      );
- 
-      // One update: it only matches while the case is still free, so two
-      // responders tapping together cannot both win.
-      final taken = await db
-          .from('cases')
-          .update({'assigned_team_id': assignee, 'status': 'assigned'})
-          .eq('id', rescueCase.id)
-          .isFilter('assigned_team_id', null)
-          .eq('status', 'pending')
-          .select('id')
-          .maybeSingle();
- 
-      if (taken == null) {
-        say('ABORT: Another unit has taken this mission.', Colors.red);
-        return;
-      }
- 
-      if (assignee != userId) {
-        try {
-          await db
-              .from('teams')
-              .update({'status': 'deployed'})
-              .eq('id', assignee);
-        } catch (_) {
-          // The mission is accepted; the team badge can be fixed later.
-        }
-      }
- 
-      say('MISSION ACCEPTED. Proceed to location.', Colors.green);
-    } catch (e) {
-      say('Error: $e', Colors.red);
-    }
-  }
-
   // ---------------------------------------------------------------------
   // RQF-389: Broadcast ETA Delay
   // ---------------------------------------------------------------------
