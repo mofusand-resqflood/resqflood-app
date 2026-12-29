@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../models/shelter.dart';
+import '../../../../services/time_limits.dart';
 
 /// RQF-377: the PPS the responder picked in this sheet. The mission buttons
 /// read it when the responder taps "Transporting to PPS", so the destination
@@ -54,7 +55,10 @@ class _NearbySheltersSheetState extends State<NearbySheltersSheet> {
     double userLat = 3.0738;
     double userLng = 101.5183;
     try {
-      final position = await Geolocator.getCurrentPosition();
+      // RQF-341: give up on a silent GPS instead of loading forever.
+      final position = await Geolocator.getCurrentPosition().timeout(
+        locationTimeLimit,
+      );
       userLat = position.latitude;
       userLng = position.longitude;
     } catch (_) {}

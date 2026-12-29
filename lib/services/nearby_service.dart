@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/shelter.dart';
 import 'session_work.dart';
+import 'time_limits.dart';
 
 class NearbyService {
   static const _cacheKey = 'cached_open_shelters';
@@ -25,7 +26,7 @@ class NearbyService {
         return null;
       }
 
-      return await Geolocator.getCurrentPosition();
+      return await Geolocator.getCurrentPosition().timeout(locationTimeLimit);
     } catch (_) {
       return null;
     }
