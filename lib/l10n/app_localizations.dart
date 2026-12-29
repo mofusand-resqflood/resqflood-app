@@ -3853,6 +3853,360 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No blocked roads in this area.'**
   String get areaNoRoads;
+
+  /// No description provided for @floodTierClosedAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed to All Vehicles'**
+  String get floodTierClosedAll;
+
+  /// No description provided for @floodTierClosedLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed to Light Vehicles / 4WD Only'**
+  String get floodTierClosedLight;
+
+  /// No description provided for @floodTierOneLane.
+  ///
+  /// In en, this message translates to:
+  /// **'One Lane Flooded / Caution'**
+  String get floodTierOneLane;
+
+  /// No description provided for @floodTierPassable.
+  ///
+  /// In en, this message translates to:
+  /// **'Passable / Receded'**
+  String get floodTierPassable;
+
+  /// No description provided for @floodCountClosedAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed to All'**
+  String get floodCountClosedAll;
+
+  /// No description provided for @floodCountClosedLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light Vehicles Blocked'**
+  String get floodCountClosedLight;
+
+  /// No description provided for @floodCountOneLane.
+  ///
+  /// In en, this message translates to:
+  /// **'One Lane'**
+  String get floodCountOneLane;
+
+  /// No description provided for @floodCountReceded.
+  ///
+  /// In en, this message translates to:
+  /// **'Receded'**
+  String get floodCountReceded;
+
+  /// No description provided for @floodTypeFlash.
+  ///
+  /// In en, this message translates to:
+  /// **'Flash Flood'**
+  String get floodTypeFlash;
+
+  /// No description provided for @floodTypeRiver.
+  ///
+  /// In en, this message translates to:
+  /// **'River Overflow'**
+  String get floodTypeRiver;
+
+  /// No description provided for @floodTypeTidal.
+  ///
+  /// In en, this message translates to:
+  /// **'Tidal Flood'**
+  String get floodTypeTidal;
+
+  /// No description provided for @floodTypeStanding.
+  ///
+  /// In en, this message translates to:
+  /// **'Standing/Receding Water'**
+  String get floodTypeStanding;
+
+  /// No description provided for @floodTrendRising.
+  ///
+  /// In en, this message translates to:
+  /// **'Rising'**
+  String get floodTrendRising;
+
+  /// No description provided for @floodTrendStable.
+  ///
+  /// In en, this message translates to:
+  /// **'Stable'**
+  String get floodTrendStable;
+
+  /// No description provided for @floodTrendReceding.
+  ///
+  /// In en, this message translates to:
+  /// **'Receding'**
+  String get floodTrendReceding;
+
+  /// No description provided for @floodDepthAnkle.
+  ///
+  /// In en, this message translates to:
+  /// **'Ankle'**
+  String get floodDepthAnkle;
+
+  /// No description provided for @floodDepthKnee.
+  ///
+  /// In en, this message translates to:
+  /// **'Knee'**
+  String get floodDepthKnee;
+
+  /// No description provided for @floodDepthWaist.
+  ///
+  /// In en, this message translates to:
+  /// **'Waist'**
+  String get floodDepthWaist;
+
+  /// No description provided for @floodDepthAboveWaist.
+  ///
+  /// In en, this message translates to:
+  /// **'Above waist'**
+  String get floodDepthAboveWaist;
+
+  /// No description provided for @floodCategoryFederal.
+  ///
+  /// In en, this message translates to:
+  /// **'Federal (FT)'**
+  String get floodCategoryFederal;
+
+  /// No description provided for @floodCategoryState.
+  ///
+  /// In en, this message translates to:
+  /// **'State (J)'**
+  String get floodCategoryState;
+
+  /// No description provided for @floodStageActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active Flood'**
+  String get floodStageActive;
+
+  /// No description provided for @floodStageMonitoring.
+  ///
+  /// In en, this message translates to:
+  /// **'Monitoring'**
+  String get floodStageMonitoring;
+
+  /// No description provided for @floodStageReceding.
+  ///
+  /// In en, this message translates to:
+  /// **'Receding'**
+  String get floodStageReceding;
+
+  /// No description provided for @floodStageReopened.
+  ///
+  /// In en, this message translates to:
+  /// **'Reopened'**
+  String get floodStageReopened;
+
+  /// No description provided for @floodSourceOfficial.
+  ///
+  /// In en, this message translates to:
+  /// **'Official JKR'**
+  String get floodSourceOfficial;
+
+  /// No description provided for @floodSourceResponder.
+  ///
+  /// In en, this message translates to:
+  /// **'Responder Verified'**
+  String get floodSourceResponder;
+
+  /// No description provided for @floodSourceResident.
+  ///
+  /// In en, this message translates to:
+  /// **'Resident Pending'**
+  String get floodSourceResident;
+
+  /// No description provided for @floodFilterType.
+  ///
+  /// In en, this message translates to:
+  /// **'Flood type'**
+  String get floodFilterType;
+
+  /// No description provided for @floodFilterDistrict.
+  ///
+  /// In en, this message translates to:
+  /// **'District'**
+  String get floodFilterDistrict;
+
+  /// No description provided for @floodFilterTrend.
+  ///
+  /// In en, this message translates to:
+  /// **'Water trend'**
+  String get floodFilterTrend;
+
+  /// No description provided for @floodFilterCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Road category'**
+  String get floodFilterCategory;
+
+  /// No description provided for @floodFilterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get floodFilterAll;
+
+  /// No description provided for @floodFilterClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get floodFilterClear;
+
+  /// No description provided for @floodFilterNoMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'No roads match these filters.'**
+  String get floodFilterNoMatch;
+
+  /// No description provided for @floodWaterDepth.
+  ///
+  /// In en, this message translates to:
+  /// **'Water depth: {depth}'**
+  String floodWaterDepth(String depth);
+
+  /// No description provided for @floodOfficialDetour.
+  ///
+  /// In en, this message translates to:
+  /// **'Official detour: {detour}'**
+  String floodOfficialDetour(String detour);
+
+  /// No description provided for @floodDetour.
+  ///
+  /// In en, this message translates to:
+  /// **'Detour: {detour}'**
+  String floodDetour(String detour);
+
+  /// No description provided for @floodOfflineSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline. Saved {time}.'**
+  String floodOfflineSaved(String time);
+
+  /// No description provided for @floodVoteCounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Residents: {still} still flooded, {receded} water receded'**
+  String floodVoteCounts(String still, String receded);
+
+  /// No description provided for @floodRecheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a responder to check again'**
+  String get floodRecheck;
+
+  /// No description provided for @floodVoteStill.
+  ///
+  /// In en, this message translates to:
+  /// **'Still Flooded'**
+  String get floodVoteStill;
+
+  /// No description provided for @floodVoteReceded.
+  ///
+  /// In en, this message translates to:
+  /// **'Water Receded'**
+  String get floodVoteReceded;
+
+  /// No description provided for @floodVoteThanks.
+  ///
+  /// In en, this message translates to:
+  /// **'Thank you. Your answer was counted.'**
+  String get floodVoteThanks;
+
+  /// No description provided for @floodVoteOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline: your answer is saved and will be sent later.'**
+  String get floodVoteOffline;
+
+  /// No description provided for @floodVoteAlready.
+  ///
+  /// In en, this message translates to:
+  /// **'You already answered for this road update.'**
+  String get floodVoteAlready;
+
+  /// No description provided for @floodVoteUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'This road was just updated. Check the new status first.'**
+  String get floodVoteUpdated;
+
+  /// No description provided for @floodVoteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your answer was not accepted. Sign in as a resident and try again.'**
+  String get floodVoteFailed;
+
+  /// No description provided for @floodFormPassability.
+  ///
+  /// In en, this message translates to:
+  /// **'Who can still pass? (your estimate)'**
+  String get floodFormPassability;
+
+  /// No description provided for @floodFormDepth.
+  ///
+  /// In en, this message translates to:
+  /// **'Water depth'**
+  String get floodFormDepth;
+
+  /// No description provided for @floodFormRouteNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Route number (optional)'**
+  String get floodFormRouteNumber;
+
+  /// No description provided for @floodFormKm.
+  ///
+  /// In en, this message translates to:
+  /// **'KM or landmark (optional)'**
+  String get floodFormKm;
+
+  /// No description provided for @floodFormCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Road category (optional)'**
+  String get floodFormCategory;
+
+  /// No description provided for @floodDuplicateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm Existing Flood Report'**
+  String get floodDuplicateTitle;
+
+  /// No description provided for @floodDuplicateBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{road} is already reported about {metres} m from you. If it is the same road, confirm that report instead of sending a new one.'**
+  String floodDuplicateBody(String road, String metres);
+
+  /// No description provided for @floodDuplicateUnverified.
+  ///
+  /// In en, this message translates to:
+  /// **'A road that is waiting for verification'**
+  String get floodDuplicateUnverified;
+
+  /// No description provided for @floodDuplicateOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Different road, send my report'**
+  String get floodDuplicateOther;
+
+  /// No description provided for @routeCautionRoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Drive with care on {road}: {details}'**
+  String routeCautionRoad(String road, String details);
+
+  /// No description provided for @routeSaferVehicle.
+  ///
+  /// In en, this message translates to:
+  /// **'Light vehicles cannot pass {roads}. Only a 4WD or other high-clearance vehicle can.'**
+  String routeSaferVehicle(String roads);
 }
 
 class _AppLocalizationsDelegate
