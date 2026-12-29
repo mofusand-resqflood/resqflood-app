@@ -6,12 +6,14 @@
 // RQF-363: every saved step is also sent to the team GPS broadcast.
 // RQF-385: with no signal, the step is saved in the offline queue and sent
 // in order when the signal returns.
+// RQF-447: Completed asks for the PPS drop-off and an optional household scan.
 import 'package:flutter/material.dart';
 
 import '../../../../services/location_broadcast_service.dart';
 import '../../../../services/mission_service.dart';
 import '../../../../services/offline_queue_service.dart';
-import '../../maps/widgets/nearby_shelters_sheet.dart' show ChosenPps;
+import '../../maps/widgets/nearby_shelters_sheet.dart'
+    show ChosenPps, PpsDropoffAnswer, PpsDropoffDialog, ShelterLoader;
 
 class MissionStatusButtons extends StatefulWidget {
   const MissionStatusButtons({
@@ -22,6 +24,7 @@ class MissionStatusButtons extends StatefulWidget {
     this.requestStatus,
     this.onStatusUpdated,
     this.queueOffline,
+    this.loadShelters,
   });
 
   final LocationBroadcastService broadcastService;
@@ -40,6 +43,9 @@ class MissionStatusButtons extends StatefulWidget {
   /// RQF-385: saves a step for later. Defaults to the shared offline queue.
   final Future<void> Function(String requestId, MissionStep step)?
   queueOffline;
+
+  /// RQF-447: tests pass fake shelters. The app leaves it empty.
+  final ShelterLoader? loadShelters;
 
   @override
   State<MissionStatusButtons> createState() => _MissionStatusButtonsState();
@@ -84,30 +90,12 @@ class _MissionStatusButtonsState extends State<MissionStatusButtons> {
     };
   }
 
-  Future<bool> _confirmCompleted() async {
-    final confirmed = await showDialog<bool>(
+  /// RQF-447: asks for the PPS drop-off before Completed. Null = cancelled.
+  Future<PpsDropoffAnswer?> _confirmCompleted() {
+    return showDialog<PpsDropoffAnswer>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Complete this mission?'),
-        content: const Text(
-          'The resident will see "Rescue completed" and the mission '
-          'will close. This cannot be undone from the app.',
-        ),
-        actions: [
-          TextButton(
-            key: const Key('mission_complete_cancel'),
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('mission_complete_confirm'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Yes, Completed'),
-          ),
-        ],
-      ),
+      builder: (_) => PpsDropoffDialog(loadShelters: widget.loadShelters),
     );
-    return confirmed ?? false;
   }
 
   /// RQF-385: a request that gets no answer in this time is treated as
@@ -128,7 +116,11 @@ class _MissionStatusButtonsState extends State<MissionStatusButtons> {
   }
 
   /// RQF-385: returns true when the step was saved in the offline queue.
-  Future<bool> _queueStep(String requestId, MissionStep step) async {
+  Future<bool> _queueStep(
+    String requestId,
+    MissionStep step, {
+    String? note,
+  }) async {
     try {
       final queue = widget.queueOffline;
       if (queue != null) {
@@ -137,6 +129,7 @@ class _MissionStatusButtonsState extends State<MissionStatusButtons> {
         await OfflineQueueService.instance.queueMissionStatus(
           requestId: requestId,
           toStatus: step.requestStatus,
+          note: note,
         );
       }
       return true;
@@ -148,7 +141,12 @@ class _MissionStatusButtonsState extends State<MissionStatusButtons> {
   Future<void> _onStepPressed(MissionStep step) async {
     if (_saving || !MissionStatusFlow.canMoveTo(_status, step)) return;
 
-    if (step.needsConfirmation && !await _confirmCompleted()) return;
+    PpsDropoff? dropoff;
+    if (step.needsConfirmation) {
+      final answer = await _confirmCompleted();
+      if (answer == null) return;
+      dropoff = answer.dropoff;
+    }
     if (!mounted) return;
 
     setState(() {
@@ -168,7 +166,7 @@ class _MissionStatusButtonsState extends State<MissionStatusButtons> {
           requestId.isNotEmpty &&
           await _hasQueuedSteps(requestId)) {
         // RQF-385: earlier steps are not sent yet, so this one waits too.
-        queued = await _queueStep(requestId, step);
+        queued = await _queueStep(requestId, step, note: dropoff?.offlineNote);
         if (!queued) throw StateError('Offline queue failed.');
       } else if (service != null) {
         try {
@@ -179,14 +177,18 @@ class _MissionStatusButtonsState extends State<MissionStatusButtons> {
                 // RQF-377: the PPS chosen in Nearby Shelters goes into the
                 // case history with the "Transporting to PPS" step.
                 note: step == MissionStep.transporting ? ChosenPps.note : null,
+                dropoff: dropoff,
               )
               .timeout(saveTimeout);
         } on MissionStatusOrderException {
           rethrow;
+        } on PpsDropoffException {
+          rethrow;
         } catch (_) {
           // RQF-385: no signal or weak signal, the request did not get
           // through. Save the step on the phone instead.
-          if (requestId.isEmpty || !await _queueStep(requestId, step)) {
+          if (requestId.isEmpty ||
+              !await _queueStep(requestId, step, note: dropoff?.offlineNote)) {
             rethrow;
           }
           queued = true;
@@ -201,7 +203,10 @@ class _MissionStatusButtonsState extends State<MissionStatusButtons> {
         if (queued) {
           _warning =
               'No signal. "${step.label}" is saved on this phone and will '
-              'be sent when the signal returns.';
+              'be sent when the signal returns.'
+              '${dropoff == null ? '' : ' The PPS may not know about this '
+                        'drop-off. Ask the Shelter Manager to check the '
+                        'family in.'}';
         } else if (update != null && !update.historySaved) {
           _warning =
               'Status saved, but the case history entry failed. '
@@ -210,6 +215,16 @@ class _MissionStatusButtonsState extends State<MissionStatusButtons> {
       });
 
       if (step == MissionStep.completed) ChosenPps.clear();
+
+      final savedDropoff = update?.dropoff;
+      if (savedDropoff != null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(savedDropoff.message),
+            duration: const Duration(seconds: 8),
+          ),
+        );
+      }
 
       if (update != null) {
         widget.onStatusUpdated?.call(update);
@@ -234,6 +249,12 @@ class _MissionStatusButtonsState extends State<MissionStatusButtons> {
       } catch (_) {}
     } on MissionStatusOrderException catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } on PpsDropoffException catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = '${error.message}. The mission is not completed yet.',
+        );
+      }
     } catch (_) {
       if (mounted) {
         setState(
