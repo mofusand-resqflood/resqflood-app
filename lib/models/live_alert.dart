@@ -10,6 +10,7 @@
 //  * blocked_roads: a verified road closure, or a hazard pin when hazard_type is set.
 //  * panic_alerts: a station member pressed the panic button (RQF-361).
 //  * urgent_needs: a shelter manager flagged an urgent need (RQF-431).
+//  * tactical_alerts: a responder tapped a one-tap tactical alert (RQF-446).
 import 'package:flutter/material.dart';
 
 import 'panic_alert.dart';
@@ -22,6 +23,35 @@ enum LiveAlertType {
   roadClosure,
   panic,
   urgentNeed,
+  tactical,
+}
+
+/// RQF-446: the canned alerts a responder can send with one tap.
+enum TacticalAlertPreset {
+  needSecondBoat('need_second_boat', 'Need 2nd Boat', Icons.directions_boat),
+  roadCutOff('road_cut_off', 'Road Cut Off', Icons.remove_road),
+  medicalEscortNeeded(
+    'medical_escort_needed',
+    'Medical Escort Needed',
+    Icons.medical_services,
+  ),
+  lzClear('lz_clear', 'LZ Clear', Icons.flight_land);
+
+  const TacticalAlertPreset(this.value, this.label, this.icon);
+
+  /// Value saved in `tactical_alerts.alert_type`.
+  final String value;
+
+  /// Text on the button and in the station feed.
+  final String label;
+  final IconData icon;
+
+  static TacticalAlertPreset? fromValue(Object? value) {
+    for (final preset in values) {
+      if (preset.value == value) return preset;
+    }
+    return null;
+  }
 }
 
 @immutable
@@ -80,6 +110,7 @@ class LiveAlert {
       LiveAlertType.roadClosure => Icons.block,
       LiveAlertType.panic => Icons.sos,
       LiveAlertType.urgentNeed => Icons.campaign,
+      LiveAlertType.tactical => Icons.cell_tower,
     };
   }
 
@@ -100,6 +131,7 @@ class LiveAlert {
       LiveAlertType.roadClosure => Colors.deepOrange,
       LiveAlertType.panic => Colors.red.shade900,
       LiveAlertType.urgentNeed => Colors.red.shade700,
+      LiveAlertType.tactical => Colors.indigo,
     };
   }
 
@@ -215,6 +247,41 @@ class LiveAlert {
         '${row['shelter_name'] ?? 'Shelter'}',
         if (people != null) '$people people',
         if (details.isNotEmpty) details,
+      ].join(' · '),
+      timestamp: at,
+    );
+  }
+
+  /// RQF-446: a one-tap tactical alert, a `tactical_alerts` row.
+  /// The time shown is when the responder tapped the button, so an alert
+  /// that waited offline is not shown as new.
+  static LiveAlert? fromTacticalAlert(Map<String, dynamic> row) {
+    final id = row['id']?.toString();
+    final preset = TacticalAlertPreset.fromValue(row['alert_type']);
+    final at =
+        DateTime.tryParse('${row['tapped_at']}') ??
+        DateTime.tryParse('${row['created_at']}');
+    if (id == null || preset == null || at == null) return null;
+
+    final team = '${row['team_name'] ?? ''}'.trim();
+    final member = '${row['member_name'] ?? ''}'.trim();
+    final latitude = row['latitude'];
+    final longitude = row['longitude'];
+    final lastKnown = row['location_is_last_known'] == true;
+
+    return LiveAlert(
+      id: 'tactical:$id',
+      type: LiveAlertType.tactical,
+      title: preset.label,
+      message: [
+        team.isEmpty ? 'No team' : team,
+        if (member.isNotEmpty) member,
+        if (latitude is num && longitude is num)
+          'GPS ${latitude.toStringAsFixed(5)}, '
+              '${longitude.toStringAsFixed(5)}'
+              '${lastKnown ? ' (last known)' : ''}'
+        else
+          'GPS not available',
       ].join(' · '),
       timestamp: at,
     );

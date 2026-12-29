@@ -301,10 +301,12 @@ extension ResponderOfflineQueue on OfflineQueueService {
     required String requestType,
     required Map<String, dynamic> payload,
     DateTime? createdAt,
+    String? clientId,
   }) async {
     final id = await addToQueue(
       requestType: requestType,
       payload: jsonEncode(payload),
+      clientId: clientId,
       createdAt: createdAt,
     );
 
@@ -398,6 +400,18 @@ extension ResponderOfflineQueue on OfflineQueueService {
     );
   }
 
+  /// RQF-446: queues a one-tap tactical alert. [row] is the
+  /// `tactical_alerts` row to insert. Its `client_id` is kept, so an alert
+  /// that already reached the server is not saved twice.
+  Future<OfflineItem> queueTacticalAlert(Map<String, dynamic> row) {
+    return _queueAndRead(
+      requestType: LocalDatabase.requestTypeTacticalAlert,
+      clientId: row['client_id'] as String,
+      createdAt: DateTime.parse(row['tapped_at'] as String),
+      payload: row,
+    );
+  }
+
   /// Unsent mission status items for [requestId], oldest first.
   Future<List<OfflineItem>> missionStatusItems(String requestId) async {
     final items = await getAllItems();
@@ -437,7 +451,8 @@ extension ResponderOfflineQueue on OfflineQueueService {
     return serverStatus;
   }
 
-  /// Unsent responder items (status updates and road reports), oldest first.
+  /// Unsent responder items (status updates, road reports and tactical
+  /// alerts), oldest first.
   Future<List<OfflineItem>> pendingResponderItems() async {
     final items = await getPendingItemsInOrder();
     return items

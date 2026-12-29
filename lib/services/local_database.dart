@@ -68,11 +68,15 @@ class LocalDatabase {
   static const String requestTypeMissionStatus = 'mission_status';
   static const String requestTypeResponderRoadReport = 'responder_road_report';
 
+  // RQF-446: one-tap tactical alert saved while offline.
+  static const String requestTypeTacticalAlert = 'tactical_alert';
+
   /// Queue types used by the first responder role. They are stored in the
   /// same table / browser storage as the resident items.
   static const Set<String> responderRequestTypes = {
     requestTypeMissionStatus,
     requestTypeResponderRoadReport,
+    requestTypeTacticalAlert,
   };
 
   // RQF-339: batch safe check-in / low-battery alert saved while offline.

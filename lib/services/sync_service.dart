@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/offline_item.dart';
 import 'connectivity_service.dart';
+import 'live_alerts_service.dart';
 import 'local_database.dart';
 import '../core/responder_roles.dart';
 import 'mission_service.dart';
@@ -719,6 +720,17 @@ class SyncService with WidgetsBindingObserver {
       case LocalDatabase.requestTypeResponderRoadReport:
         // RQF-385: first responder road report saved while offline.
         await _sendQueuedRoadReport(client, user.id, ref, data);
+        return;
+
+      case LocalDatabase.requestTypeTacticalAlert:
+        // RQF-446: one-tap tactical alert saved while offline.
+        try {
+          await TacticalAlertSender.insertRow(data);
+        } on TacticalAlertException catch (error) {
+          // The server will never accept it. Drop it so it does not block
+          // the items queued after it. The mission card shows this message.
+          _reportConflict('${TacticalAlertSender.refusedPrefix} $error');
+        }
         return;
 
       case 'update':
