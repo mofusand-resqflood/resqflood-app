@@ -786,6 +786,8 @@ class SectorPackService {
     'latitude': road.latitude,
     'longitude': road.longitude,
     'verified_at': road.verifiedAt?.toUtc().toIso8601String(),
+    // RQF-341: without these a closed road could look passable offline.
+    ...road.flood.toJson(),
   };
 
   static Future<T> _guard<T>(

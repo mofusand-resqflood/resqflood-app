@@ -3,6 +3,8 @@
 // RQF-378: verify a resident's road report, or report a new road.
 // RQF-388: tag electrical, swift-water and structural hazards on the map,
 //          with severity/notes and offline queue fallback.
+// RQF-341: flood type, passability, trend, route, detour and stage, with the
+//          same offline queue.
 
 import 'dart:typed_data';
 
@@ -40,13 +42,16 @@ class RoadStatusService {
     Future<void> Function(String roadId, Map<String, dynamic> patch)?
     hazardUpdater,
     Future<void> Function(Map<String, dynamic> payload)? hazardUpdateQueuer,
+    Future<void> Function(String roadId, Map<String, dynamic> patch)?
+    floodUpdater,
   }) : _readUserId = userIdReader,
         _insertRow = rowInserter,
         _verify = verifier,
         _uploadPhoto = photoUploader,
         _queueOffline = offlineQueuer,
         _updateHazardRow = hazardUpdater,
-        _queueHazardUpdate = hazardUpdateQueuer;
+        _queueHazardUpdate = hazardUpdateQueuer,
+        _updateFloodRow = floodUpdater;
 
   final String? Function()? _readUserId;
   final Future<void> Function(Map<String, dynamic> row)? _insertRow;
@@ -57,7 +62,11 @@ class RoadStatusService {
   _updateHazardRow;
   final Future<void> Function(Map<String, dynamic> payload)?
   _queueHazardUpdate;
+  final Future<void> Function(String roadId, Map<String, dynamic> patch)?
+  _updateFloodRow;
 
+  /// RQF-341: imported JKR closures need more room than the first 100 roads.
+  static const int _maxRoads = 500;
   static const Duration _networkTimeout = Duration(seconds: 12);
 
   static final RegExp _uuidPattern = RegExp(
@@ -75,7 +84,7 @@ class RoadStatusService {
         .from('blocked_roads')
         .select()
         .order('created_at', ascending: false)
-        .limit(100)
+        .limit(_maxRoads)
         .timeout(_networkTimeout);
 
     return [for (final row in rows) RoadStatus.fromJson(row)];
@@ -87,7 +96,7 @@ class RoadStatusService {
         .from('blocked_roads')
         .stream(primaryKey: ['id'])
         .order('created_at', ascending: false)
-        .limit(100)
+        .limit(_maxRoads)
         .map((rows) {
       final byId = <String, RoadStatus>{};
       for (final row in rows) {
@@ -130,6 +139,7 @@ class RoadStatusService {
     String obstacle = 'None',
     String note = '',
     XFile? photo,
+    FloodRoadInfo flood = const FloodRoadInfo(),
   }) async {
     final name = roadName.trim();
     if (name.isEmpty) {
@@ -160,6 +170,13 @@ class RoadStatusService {
       note: note,
     );
 
+    // RQF-341: only the flood fields that were filled in. A flooded road that
+    // is also blocked by a tree or landslide is closed to every vehicle.
+    final floodFields = flood.toReportJson();
+    if (flood.passability != null && obstacle != 'None') {
+      floodFields['passability'] = PassabilityTier.closedAll.code;
+    }
+
     final row = <String, dynamic>{
       'reporter_id': userId,
       'road_name': name,
@@ -170,6 +187,7 @@ class RoadStatusService {
       'latitude': latitude,
       'longitude': longitude,
       'photo_path': ?photoPath,
+      ...floodFields,
     };
 
     try {
@@ -187,6 +205,7 @@ class RoadStatusService {
         'latitude': latitude,
         'longitude': longitude,
         'photo_path': ?photoPath,
+        ...floodFields,
       });
       return RoadReportResult(
         outcome: RoadReportOutcome.savedOffline,
@@ -308,6 +327,60 @@ class RoadStatusService {
       throw const RoadStatusException(
         'You are offline. The hazard update was saved to the queue.',
       );
+    }
+  }
+
+  /// RQF-341: saves the flood status of a road that a responder checked.
+  /// Also verifies the road and starts a new round of resident votes.
+  /// With no connection it is saved in the offline queue.
+  Future<RoadReportOutcome> updateFloodStatus({
+    required RoadStatus road,
+    required FloodRoadInfo flood,
+  }) async {
+    if (!_uuidPattern.hasMatch(road.id)) {
+      throw const RoadStatusException(
+        'This is a sample road, so it cannot be updated.',
+      );
+    }
+    if (flood.passability == null) {
+      throw const RoadStatusException('Choose who can still pass this road.');
+    }
+    final userId = (_readUserId ?? _currentUserId)();
+    if (userId == null) {
+      throw const RoadStatusException('Sign in again to update a road.');
+    }
+
+    final now = DateTime.now().toUtc().toIso8601String();
+    final patch = <String, dynamic>{
+      ...flood.toEditableJson(),
+      'flood_updated_at': now,
+      if (!road.isVerified) ...{
+        'status': 'verified',
+        'verified_by': userId,
+        'verified_at': now,
+      },
+    };
+
+    try {
+      await (_updateFloodRow ?? _updateHazardOnServer)(
+        road.id,
+        patch,
+      ).timeout(_networkTimeout);
+      return RoadReportOutcome.sent;
+    } on PostgrestException catch (e) {
+      throw RoadStatusException(
+        e.code == '42501'
+            ? 'Only approved responders can update a road.'
+            : e.message,
+      );
+    } catch (_) {
+      await (_queueHazardUpdate ?? _queueHazardUpdateOnDevice)({
+        'road_id': road.id,
+        'road_name': road.roadName,
+        'flood_update': true,
+        ...patch,
+      });
+      return RoadReportOutcome.savedOffline;
     }
   }
 
