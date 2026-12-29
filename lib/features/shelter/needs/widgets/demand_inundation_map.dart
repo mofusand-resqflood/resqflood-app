@@ -7,6 +7,9 @@
 // The zone shapes and their severity are read from GeoJSON (seed or admin
 // data). The app never calculates them. The stock match comes from the same
 // AreaNeed rows as the area cards.
+//
+// RQF-341: verified flooded roads, coloured by passability, with the same
+// trust badge as in the resident and responder screens.
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -15,6 +18,10 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../../models/area_need.dart';
+import '../../../../models/blocked_road.dart';
+import '../../../../models/road_status.dart';
+import '../../../../services/blocked_road_service.dart';
+import '../../../../widgets/road_trust_badge.dart';
 
 /// How bad the flooding is in a zone. Controls the zone colour.
 enum FloodSeverity {
@@ -119,6 +126,7 @@ class DemandInundationMap extends StatefulWidget {
     required this.onAreaSelected,
     this.selectedAreaId,
     this.loadZones = FloodZoneData.loadSample,
+    this.loadRoads = loadVerifiedRoads,
     this.height = 260,
     this.showTiles = true,
   });
@@ -133,10 +141,22 @@ class DemandInundationMap extends StatefulWidget {
   final String? selectedAreaId;
 
   final Future<FloodZoneData> Function() loadZones;
+  final Future<List<BlockedRoad>> Function() loadRoads;
   final double height;
 
   /// Tests set this to false so no map tiles are downloaded.
   final bool showTiles;
+
+  /// The verified roads, or the list saved on this phone when offline.
+  static Future<List<BlockedRoad>> loadVerifiedRoads() async {
+    try {
+      return await BlockedRoadService().getVerifiedRoads().first.timeout(
+        const Duration(seconds: 8),
+      );
+    } catch (_) {
+      return (await BlockedRoadCache.read())?.roads ?? const [];
+    }
+  }
 
   @override
   State<DemandInundationMap> createState() => _DemandInundationMapState();
@@ -144,6 +164,73 @@ class DemandInundationMap extends StatefulWidget {
 
 class _DemandInundationMapState extends State<DemandInundationMap> {
   late final Future<FloodZoneData> _zones = widget.loadZones();
+  List<BlockedRoad> _roads = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRoads();
+  }
+
+  /// The zones and pins stay usable when the roads cannot be loaded.
+  Future<void> _loadRoads() async {
+    try {
+      final roads = await widget.loadRoads();
+      if (!mounted) return;
+      setState(() {
+        _roads = [
+          for (final road in roads)
+            if (!road.isHazard && !road.flood.isReopened) road,
+        ];
+      });
+    } catch (_) {}
+  }
+
+  void _onRoadTap(BlockedRoad road) {
+    final flood = road.flood;
+    final details = [
+      ?flood.routeLabel,
+      ?flood.district,
+      if (flood.depthLabel != null) 'Water: ${flood.depthLabel}',
+      ?flood.trend?.label,
+    ].join(' · ');
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                road.roadName,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  RoadChip.tier(road.displayTier),
+                  RoadTrustBadge(source: road.source),
+                ],
+              ),
+              if (details.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(details),
+              ],
+              if (flood.detourNote != null) ...[
+                const SizedBox(height: 8),
+                Text('Detour: ${flood.detourNote}'),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   AreaNeed? _areaFor(FloodSector sector) {
     for (final area in widget.areas) {
@@ -263,6 +350,25 @@ class _DemandInundationMapState extends State<DemandInundationMap> {
         ),
         MarkerLayer(
           markers: [
+            for (final road in _roads)
+              Marker(
+                key: ValueKey('demand_road_${road.id}'),
+                point: LatLng(road.latitude, road.longitude),
+                width: FloodRoadPin.size,
+                height: FloodRoadPin.size,
+                child: Tooltip(
+                  message:
+                      '${road.roadName}, ${road.displayTier.label}, '
+                      '${road.source.label}',
+                  child: GestureDetector(
+                    onTap: () => _onRoadTap(road),
+                    child: FloodRoadPin(
+                      tier: road.displayTier,
+                      source: road.source,
+                    ),
+                  ),
+                ),
+              ),
             for (final sector in sectors)
               Marker(
                 key: ValueKey('sector_pin_${sector.id}'),
@@ -320,6 +426,38 @@ class _DemandInundationMapState extends State<DemandInundationMap> {
         ),
         const SizedBox(height: 6),
         Text('Pin % = stock match. Tap a pin to see its area.', style: style),
+        if (_roads.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text('Flooded roads. Tap a road to see its details.', style: style),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              for (final tier in PassabilityTier.values)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(tier.icon, size: 14, color: tier.color),
+                    const SizedBox(width: 4),
+                    Flexible(child: Text(tier.label, style: style)),
+                  ],
+                ),
+              for (final source in const [
+                RoadSourceType.officialJkr,
+                RoadSourceType.responderVerified,
+              ])
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(source.icon, size: 14, color: source.color),
+                    const SizedBox(width: 4),
+                    Text(source.label, style: style),
+                  ],
+                ),
+            ],
+          ),
+        ],
       ],
     );
   }
