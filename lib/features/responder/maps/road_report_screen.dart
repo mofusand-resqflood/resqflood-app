@@ -3,6 +3,7 @@
 // A responder reports a road with its water level, an obstacle, notes and an
 // optional photo. With no connection the report is saved in the offline queue
 // and sent later.
+// RQF-341: flood type, passability, trend, stage, route and detour.
 
 import 'dart:io';
 
@@ -13,6 +14,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../models/road_status.dart';
 import '../../../services/road_status_service.dart';
+import 'widgets/flood_status_fields.dart';
 
 class RoadReportScreen extends StatefulWidget {
   const RoadReportScreen({super.key, this.service});
@@ -36,6 +38,7 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
 
   String _waterLevel = 'None';
   String _obstacle = 'None';
+  FloodRoadInfo _flood = const FloodRoadInfo();
   XFile? _image;
   bool _isLoading = false;
 
@@ -89,6 +92,10 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
     ).showSnackBar(SnackBar(content: Text(text), backgroundColor: color));
   }
 
+  /// RQF-341: the chosen passability, or the guess from the water level.
+  PassabilityTier? get _tier =>
+      _flood.passability ?? RoadStatus.suggestedTier(_waterLevel);
+
   Future<void> _submit() async {
     if (_roadNameController.text.trim().isEmpty) {
       _say('Please enter a road name.', Colors.red);
@@ -106,6 +113,12 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
         latitude: _latitude ?? _fallbackLatitude,
         longitude: _longitude ?? _fallbackLongitude,
         photo: _image,
+        flood: _flood.copyWith(
+          passability: _tier,
+          depthTier:
+              DepthTier.fromCm(_flood.depthCm) ??
+              RoadStatus.depthTierFor(_waterLevel),
+        ),
       );
 
       if (!mounted) return;
@@ -132,10 +145,10 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final isImpassable = RoadStatus.impassableFor(
-      waterLevel: _waterLevel,
-      obstacle: _obstacle,
-    );
+    // An obstacle closes the road for every vehicle.
+    final tier = _obstacle != 'None' ? PassabilityTier.closedAll : _tier;
+    final isImpassable = tier == PassabilityTier.closedAll;
+    final resultColor = (tier ?? PassabilityTier.passable).color;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF0F2F5),
@@ -288,35 +301,51 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
 
             const SizedBox(height: 16),
 
+            // RQF-341: FLOOD STATUS CARD
+            _buildTacticalCard(
+              title: 'FLOOD STATUS',
+              icon: Icons.flood_outlined,
+              child: FloodStatusFields(
+                suggestedPassability: RoadStatus.suggestedTier(_waterLevel),
+                showDepthTier: false,
+                onChanged: (flood) => setState(() => _flood = flood),
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
             // 5. RESULT: what residents and responders will see
             Container(
               key: const Key('road_report_result'),
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
-                color: isImpassable ? Colors.red.shade50 : Colors.green.shade50,
+                color: resultColor.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: isImpassable
-                      ? Colors.red.shade300
-                      : Colors.green.shade300,
+                  color: resultColor,
                   width: 2,
                 ),
               ),
               child: Row(
                 children: [
                   Icon(
-                    isImpassable ? Icons.block : Icons.check_circle,
-                    color: isImpassable ? Colors.red : Colors.green,
+                    tier?.icon ?? Icons.check_circle,
+                    color: resultColor,
                   ),
                   const SizedBox(width: 12),
-                  Text(
-                    isImpassable ? 'IMPASSABLE' : 'PASSABLE',
-                    style: textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: isImpassable
-                          ? Colors.red.shade800
-                          : Colors.green.shade800,
+                  Expanded(
+                    child: Text(
+                      isImpassable
+                          ? 'IMPASSABLE'
+                          : tier?.label.toUpperCase() ?? 'PASSABLE',
+                      style: textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        // Amber text on white is hard to read.
+                        color: tier == PassabilityTier.oneLane
+                            ? Colors.black87
+                            : resultColor,
+                      ),
                     ),
                   ),
                 ],
