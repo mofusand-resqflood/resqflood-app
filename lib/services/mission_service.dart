@@ -5,6 +5,9 @@
 // En Route -> On Scene -> Transporting to PPS -> Completed (in order only),
 // writes the new status to `requests` (which the resident tracking screen
 // already watches) and adds a timestamped row to `case_updates`.
+//
+// RQF-447: Completed can carry a PPS drop-off. It is saved first, with the
+// destination PPS, the server time and the optional anonymous household ID.
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'case_service.dart';
@@ -184,6 +187,97 @@ class CurrentMission {
   }
 }
 
+/// RQF-447: where the responder dropped the family off.
+class PpsDropoff {
+  const PpsDropoff({
+    required this.shelterId,
+    required this.shelterName,
+    this.householdCode,
+  });
+
+  final String shelterId;
+  final String shelterName;
+
+  /// Anonymous household ID from the QR pass, for example `HH-8402`. Null when
+  /// it was not scanned.
+  final String? householdCode;
+
+  /// Case history text when the drop-off itself could not be sent (offline).
+  String get offlineNote =>
+      'Dropped off at PPS: $shelterName. The PPS was not notified (no signal)';
+}
+
+/// RQF-447: what the server did with the drop-off.
+class PpsDropoffResult {
+  const PpsDropoffResult({
+    required this.shelterName,
+    required this.result,
+    required this.managerNotified,
+    this.householdCode,
+    this.peopleCount,
+    this.droppedOffAt,
+  });
+
+  final String shelterName;
+
+  /// checked_in, already_here, at_another_pps, shelter_full, shelter_closed,
+  /// details_missing or not_scanned.
+  final String result;
+
+  /// False when the PPS has no approved Shelter Manager account.
+  final bool managerNotified;
+  final String? householdCode;
+  final int? peopleCount;
+  final DateTime? droppedOffAt;
+
+  factory PpsDropoffResult.fromJson(Map<String, dynamic> json) {
+    return PpsDropoffResult(
+      shelterName: json['shelter_name']?.toString() ?? 'PPS',
+      result: json['result']?.toString() ?? 'not_scanned',
+      managerNotified: json['manager_notified'] == true,
+      householdCode: json['household_code']?.toString(),
+      peopleCount: (json['people_count'] as num?)?.toInt(),
+      droppedOffAt: DateTime.tryParse('${json['dropped_off_at'] ?? ''}'),
+    );
+  }
+
+  /// Message for the responder after the mission is completed.
+  String get message {
+    final code = householdCode ?? 'The household';
+    final arrival = switch (result) {
+      'checked_in' => '$code is checked in ($peopleCount people).',
+      'already_here' => '$code was already checked in here.',
+      'at_another_pps' =>
+        '$code is still checked in at another PPS, so the count was not '
+            'changed.',
+      'shelter_full' => '$code is not checked in: the PPS is full.',
+      'shelter_closed' => '$code is not checked in: the PPS is closed.',
+      'details_missing' =>
+        '$code is not checked in: the household details are not complete.',
+      _ => 'No household was scanned, so the PPS must check the family in.',
+    };
+    final notice = managerNotified
+        ? 'The Shelter Manager was notified.'
+        : 'This PPS has no Shelter Manager in the app. Tell the PPS yourself.';
+    return 'Drop-off saved at $shelterName. $arrival $notice';
+  }
+}
+
+/// RQF-447: the server refused the drop-off, for example because the household
+/// ID does not exist. The mission is not completed yet.
+class PpsDropoffException implements Exception {
+  const PpsDropoffException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Saves the drop-off of one mission. Tests replace this with a fake.
+typedef PpsDropoffRecorder =
+    Future<PpsDropoffResult> Function(String missionId, PpsDropoff dropoff);
+
 /// Result of one saved status change.
 class MissionStatusUpdate {
   const MissionStatusUpdate({
@@ -192,6 +286,7 @@ class MissionStatusUpdate {
     required this.previousStatus,
     required this.timestamp,
     required this.historySaved,
+    this.dropoff,
   });
 
   final String requestId;
@@ -204,6 +299,9 @@ class MissionStatusUpdate {
 
   /// False when `requests` was updated but the `case_updates` row failed.
   final bool historySaved;
+
+  /// RQF-447: the saved PPS drop-off, or null when there was none.
+  final PpsDropoffResult? dropoff;
 }
 
 /// Thrown when a step is tapped out of order, or another device already
@@ -337,10 +435,56 @@ class SupabaseMissionStatusBackend implements MissionStatusBackend {
 }
 
 class MissionService {
-  MissionService({MissionStatusBackend? backend})
-    : _backend = backend ?? SupabaseMissionStatusBackend();
+  MissionService({
+    MissionStatusBackend? backend,
+    PpsDropoffRecorder? recordDropoff,
+  }) : _backend = backend ?? SupabaseMissionStatusBackend(),
+       _recordDropoff = recordDropoff ?? recordRequestDropoff;
 
   final MissionStatusBackend _backend;
+  final PpsDropoffRecorder _recordDropoff;
+
+  /// RQF-447: saves the drop-off of a mission in `requests`.
+  static Future<PpsDropoffResult> recordRequestDropoff(
+    String requestId,
+    PpsDropoff dropoff,
+  ) => _confirmDropoff({'p_request_id': requestId}, dropoff);
+
+  /// RQF-447: saves the drop-off of a mission in `cases`.
+  static Future<PpsDropoffResult> recordCaseDropoff(
+    String caseId,
+    PpsDropoff dropoff,
+  ) => _confirmDropoff({'p_case_id': caseId}, dropoff);
+
+  /// The database saves the drop-off, the arrival and the check-in together.
+  /// Sending the same mission again returns the drop-off that is saved.
+  static Future<PpsDropoffResult> _confirmDropoff(
+    Map<String, dynamic> mission,
+    PpsDropoff dropoff,
+  ) async {
+    try {
+      final result = await Supabase.instance.client.rpc(
+        'confirm_pps_dropoff',
+        params: {
+          ...mission,
+          'p_shelter_id': dropoff.shelterId,
+          'p_household_code': dropoff.householdCode,
+        },
+      );
+      return PpsDropoffResult.fromJson(
+        Map<String, dynamic>.from(result as Map),
+      );
+    } on PostgrestException catch (error) {
+      // P0001 = a rule in the database function, with a clear message.
+      if (error.code == 'P0001') throw PpsDropoffException(error.message);
+      if (error.code == 'PGRST202') {
+        throw const PpsDropoffException(
+          'PPS drop-off is not set up on the server yet',
+        );
+      }
+      rethrow;
+    }
+  }
 
   /// The open mission assigned to this responder or their team, or null.
   /// Pass [requestId] to load one specific mission.
@@ -356,11 +500,15 @@ class MissionService {
   ///    `updated_at` time on the Active Request screen.
   /// 2. Inserts a `case_updates` row (server timestamp) for the case history.
   ///
-  /// Throws [MissionStatusOrderException] if the step is out of order.
+  /// RQF-447: with [dropoff], the PPS drop-off is saved before Completed.
+  ///
+  /// Throws [MissionStatusOrderException] if the step is out of order, and
+  /// [PpsDropoffException] if the server refuses the drop-off.
   Future<MissionStatusUpdate> updateStatus({
     required String requestId,
     required MissionStep step,
     String? note,
+    PpsDropoff? dropoff,
   }) async {
     if (requestId.trim().isEmpty) {
       throw const MissionStatusOrderException('No active mission selected.');
@@ -380,6 +528,13 @@ class MissionService {
             ? 'This mission is already closed.'
             : 'Update "${next.label}" first.',
       );
+    }
+
+    // RQF-447: if this fails, the mission stays on Transporting to PPS and
+    // the responder can try again.
+    PpsDropoffResult? savedDropoff;
+    if (dropoff != null && step == MissionStep.completed) {
+      savedDropoff = await _recordDropoff(requestId, dropoff);
     }
 
     // The status filter makes the order rule safe even if two devices tap
@@ -424,6 +579,7 @@ class MissionService {
       previousStatus: current,
       timestamp: timestamp,
       historySaved: history != null,
+      dropoff: savedDropoff,
     );
   }
 
