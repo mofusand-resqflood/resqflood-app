@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/last_updated_label.dart';
 import '../../../../services/dashboard_metrics_service.dart';
 
 enum ShelterMetricType { pledges, families, space, lowStock }
@@ -56,7 +57,7 @@ class _SummaryMetricsGridState extends State<SummaryMetricsGrid> {
       builder: (context, snapshot) {
         final metrics = snapshot.data ?? const DashboardMetrics();
 
-        return GridView.builder(
+        final grid = GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: 4,
@@ -116,6 +117,15 @@ class _SummaryMetricsGridState extends State<SummaryMetricsGrid> {
                 );
             }
           },
+        );
+
+        // RQF-450: Shelter Space is old while the phone is offline.
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            grid,
+            LastUpdatedLabel(updatedAt: metrics.shelterUpdatedAt),
+          ],
         );
       },
     );

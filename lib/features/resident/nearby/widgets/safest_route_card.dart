@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../core/last_updated_label.dart';
 import '../../../../models/blocked_road.dart';
 import '../../../../models/shelter.dart';
 import '../../../../services/blocked_road_service.dart';
@@ -41,6 +42,10 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
   LatLng _origin = _fallbackOrigin;
   bool _usingFallbackOrigin = false;
   List<BlockedRoad> _blockedRoads = const [];
+
+  // RQF-450: how old the capacity, roads and ETA on this card are.
+  DateTime? _updatedAt;
+  bool _usesSavedData = false;
 
   @override
   void initState() {
@@ -92,6 +97,8 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
 
     try {
       final origin = await _resolveOrigin();
+      DateTime? updatedAt = DateTime.now();
+      var usesSavedData = false;
 
       List<Shelter> shelters = const [];
       try {
@@ -100,6 +107,8 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
         );
       } catch (_) {
         shelters = await _nearbyService.getCachedShelters();
+        updatedAt = await _nearbyService.getCachedSheltersTime();
+        usesSavedData = true;
       }
 
       // RQF-431: never send a resident to a shelter that is full.
@@ -123,7 +132,15 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
             .first
             .timeout(const Duration(seconds: 6));
       } catch (_) {
-        blockedRoads = const [];
+        // RQF-450: use the saved roads. The card shows the oldest time.
+        final saved = await BlockedRoadCache.read();
+        blockedRoads = saved?.roads ?? const [];
+        usesSavedData = true;
+        if (saved == null) {
+          updatedAt = null;
+        } else if (updatedAt != null && saved.updatedAt.isBefore(updatedAt)) {
+          updatedAt = saved.updatedAt;
+        }
       }
 
       // Pick nearest shelter based on straight-line distance from origin.
@@ -155,6 +172,8 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
         _origin = origin;
         _blockedRoads = blockedRoads;
         _route = result;
+        _updatedAt = updatedAt;
+        _usesSavedData = usesSavedData;
         _loading = false;
       });
     } catch (e) {
@@ -331,6 +350,11 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: Colors.grey.shade700,
                     ),
+                  ),
+                  LastUpdatedLabel(
+                    updatedAt: _updatedAt,
+                    isOffline: _usesSavedData || _route!.isOfflineFallback,
+                    staleAfter: const Duration(minutes: 10),
                   ),
                   const SizedBox(height: 8),
                   if (_usingFallbackOrigin) ...[

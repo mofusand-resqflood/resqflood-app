@@ -10,6 +10,10 @@ import 'session_work.dart';
 class NearbyService {
   static const _cacheKey = 'cached_open_shelters';
 
+  /// RQF-450: when the saved list came from the server. Keys that start with
+  /// "resident_last_" are deleted at sign-out.
+  static const _cacheTimeKey = 'resident_last_shelters_at';
+
   Future<Position?> _getCurrentLocation() async {
     try {
       if (!await Geolocator.isLocationServiceEnabled()) return null;
@@ -91,6 +95,10 @@ class NearbyService {
               if (!await preferences.setString(_cacheKey, encoded)) {
                 throw StateError('Shelter cache write failed.');
               }
+              await preferences.setString(
+                _cacheTimeKey,
+                DateTime.now().toUtc().toIso8601String(),
+              );
             });
           } catch (_) {
             // Live data remains usable if caching fails.
@@ -100,6 +108,16 @@ class NearbyService {
               ? shelters
               : <Shelter>[];
         });
+  }
+
+  /// RQF-450: the time of [getCachedShelters], or null when it is not known.
+  Future<DateTime?> getCachedSheltersTime() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      return DateTime.tryParse(preferences.getString(_cacheTimeKey) ?? '');
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<List<Shelter>> getCachedShelters() async {

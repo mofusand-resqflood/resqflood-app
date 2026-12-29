@@ -1,20 +1,41 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/last_updated_label.dart';
 import '../../../../models/shelter.dart';
 import '../../../../services/nearby_service.dart';
 
-class OpenSheltersList extends StatelessWidget {
+class OpenSheltersList extends StatefulWidget {
   const OpenSheltersList({super.key, this.nearbyService});
 
   /// Tests pass a fake service. The app uses the real one.
   final NearbyService? nearbyService;
 
   @override
-  Widget build(BuildContext context) {
-    final service = nearbyService ?? NearbyService();
+  State<OpenSheltersList> createState() => _OpenSheltersListState();
+}
 
+class _OpenSheltersListState extends State<OpenSheltersList> {
+  late final NearbyService _service = widget.nearbyService ?? NearbyService();
+
+  /// RQF-450: when the live list last arrived.
+  DateTime? _updatedAt;
+  late final Stream<List<Shelter>> _shelters = _service.getOpenShelters().map((
+    shelters,
+  ) {
+    _updatedAt = DateTime.now();
+    return shelters;
+  });
+
+  Future<({List<Shelter> shelters, DateTime? updatedAt})> _loadSaved() async =>
+      (
+        shelters: await _service.getCachedShelters(),
+        updatedAt: await _service.getCachedSheltersTime(),
+      );
+
+  @override
+  Widget build(BuildContext context) {
     return StreamBuilder<List<Shelter>>(
-      stream: service.getOpenShelters(),
+      stream: _shelters,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting &&
             !snapshot.hasData) {
@@ -23,14 +44,16 @@ class OpenSheltersList extends StatelessWidget {
 
         if (snapshot.hasError || !snapshot.hasData) {
           // Offline Fallback
-          return FutureBuilder<List<Shelter>>(
-            future: service.getCachedShelters(),
+          return FutureBuilder(
+            future: _loadSaved(),
             builder: (context, cacheSnapshot) {
-              if (cacheSnapshot.hasData && cacheSnapshot.data!.isNotEmpty) {
+              final saved = cacheSnapshot.data;
+              if (saved != null && saved.shelters.isNotEmpty) {
                 return _buildList(
                   context,
-                  cacheSnapshot.data!,
+                  saved.shelters,
                   isOffline: true,
+                  updatedAt: saved.updatedAt,
                 );
               }
               return const Text('No shelters available offline.');
@@ -38,7 +61,12 @@ class OpenSheltersList extends StatelessWidget {
           );
         }
 
-        return _buildList(context, snapshot.data!, isOffline: false);
+        return _buildList(
+          context,
+          snapshot.data!,
+          isOffline: false,
+          updatedAt: _updatedAt,
+        );
       },
     );
   }
@@ -47,6 +75,7 @@ class OpenSheltersList extends StatelessWidget {
     BuildContext context,
     List<Shelter> shelters, {
     required bool isOffline,
+    required DateTime? updatedAt,
   }) {
     if (shelters.isEmpty) return const Text('No open shelters found nearby.');
 
@@ -75,6 +104,8 @@ class OpenSheltersList extends StatelessWidget {
             ],
           ],
         ),
+        // RQF-450: capacities change fast, so show how old they are.
+        LastUpdatedLabel(updatedAt: updatedAt, isOffline: isOffline),
         const SizedBox(height: 8),
         ListView.builder(
           shrinkWrap: true,

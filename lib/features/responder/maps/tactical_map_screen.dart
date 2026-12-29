@@ -16,6 +16,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/last_updated_label.dart';
 import '../../../models/blocked_road.dart';
 import '../../../models/rescue_case.dart';
 import '../../../models/road_status.dart';
@@ -66,6 +67,9 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
 
   List<RoadStatus>? _roads;
 
+  /// RQF-450: when the road status last arrived.
+  DateTime? _roadsUpdatedAt;
+
   List<RescueCase> _cases = const [];
   List<Hotspot> _hotspots = const [];
   bool _casesLoaded = false;
@@ -106,16 +110,22 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
   Future<void> _loadRoads() async {
     try {
       final roads = await _roadService.loadRoads();
-      if (mounted) setState(() => _roads = roads);
+      _setRoads(roads);
     } catch (_) {}
+  }
+
+  void _setRoads(List<RoadStatus> roads) {
+    if (!mounted) return;
+    setState(() {
+      _roads = roads;
+      _roadsUpdatedAt = DateTime.now();
+    });
   }
 
   void _listenToRoads() {
     try {
       _roadsSub = _roadService.watchRoads().listen(
-            (roads) {
-          if (mounted) setState(() => _roads = roads);
-        },
+        _setRoads,
         onError: (_) => _loadRoads(),
       );
     } catch (_) {
@@ -600,6 +610,12 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
                   ),
               ],
             ),
+            // RQF-450: only shown when the road status can be old.
+            if (_roadsUpdatedAt != null)
+              LastUpdatedLabel(
+                key: const Key('roads_last_updated'),
+                updatedAt: _roadsUpdatedAt,
+              ),
             const SizedBox(height: 6),
             Wrap(
               spacing: 8,
