@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../core/last_updated_label.dart';
 import '../../../../models/sos_request.dart';
 import '../../../../services/team_location_service.dart';
 import '../../../../services/tracking_service.dart';
@@ -269,7 +270,10 @@ class _LiveEtaMapState extends State<LiveEtaMap> {
 
       return savedAt == null
           ? 'Offline. Showing the last saved information.'
-          : 'Offline. Last updated ${_clock(savedAt)}.';
+          // RQF-450: the same relative time as on the other cards.
+          : 'Offline. Last updated '
+                '${relativeTime(savedAt, now: widget.now)} '
+                '(${_clock(savedAt)}).';
     }
 
     if (eta.isEstimate) {

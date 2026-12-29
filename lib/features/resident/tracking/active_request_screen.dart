@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/app_routes.dart';
+import '../../../core/last_updated_label.dart';
 import '../../../models/sos_request.dart';
 import '../../../services/case_update_service.dart';
 import '../../../services/sos_service.dart';
@@ -242,9 +243,17 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
                       ),
                       const Divider(height: 28),
 
-                      Text(
-                        'Last updated: ${lastUpdated.toLocal()}',
-                        style: Theme.of(context).textTheme.bodySmall,
+                      // RQF-450: how old the status and the ETA are.
+                      LastUpdatedLabel(
+                        updatedAt: request.isCached
+                            ? request.lastConfirmedAt ?? lastUpdated
+                            : lastUpdated,
+                        isOffline: request.isCached,
+                        // Without an ETA nothing here goes out of date.
+                        staleAfter: request.lastKnownEtaMinutes == null
+                            ? null
+                            : const Duration(minutes: 15),
+                        alwaysShow: true,
                       ),
 
                       if (request.isCached) ...[

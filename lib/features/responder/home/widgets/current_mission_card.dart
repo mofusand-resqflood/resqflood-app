@@ -9,8 +9,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../core/last_updated_label.dart';
 import '../../../../models/live_alert.dart';
 import '../../../../services/live_alerts_service.dart';
+import '../../../../services/local_database.dart';
 import '../../../../services/location_broadcast_service.dart';
 import '../../../../services/mission_service.dart';
 import '../../../../services/offline_queue_service.dart';
@@ -54,6 +56,9 @@ class _CurrentMissionCardState extends State<CurrentMissionCard> {
   String? _loadError;
   bool _fromCache = false;
 
+  /// RQF-450: when this phone got the mission and its ETA.
+  DateTime? _updatedAt;
+
   @override
   void initState() {
     super.initState();
@@ -83,6 +88,7 @@ class _CurrentMissionCardState extends State<CurrentMissionCard> {
       setState(() {
         _mission = mission;
         _fromCache = false;
+        _updatedAt = DateTime.now();
       });
     } catch (_) {
       // RQF-385: no signal, fall back to the cached mission.
@@ -102,6 +108,9 @@ class _CurrentMissionCardState extends State<CurrentMissionCard> {
         if (row != null) {
           _mission = CurrentMission.fromRow(row);
           _fromCache = true;
+          _updatedAt = DateTime.tryParse(
+            '${row[LocalDatabase.caseCachedAtKey] ?? ''}',
+          );
         } else {
           _loadError = 'Could not load your mission. Check your connection.';
         }
@@ -285,7 +294,6 @@ class _CurrentMissionCardState extends State<CurrentMissionCard> {
         key: Key('current_mission_empty'),
       );
     } else {
-      final lastUpdate = mission.updatedAt?.toLocal();
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -307,14 +315,13 @@ class _CurrentMissionCardState extends State<CurrentMissionCard> {
                 style: textTheme.bodySmall?.copyWith(color: Colors.deepOrange),
               ),
             ),
-          if (lastUpdate != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                'Last update: ${lastUpdate.toString().substring(0, 16)}',
-                style: textTheme.bodySmall,
-              ),
-            ),
+          // RQF-450: how old the ETA and the status are.
+          LastUpdatedLabel(
+            updatedAt: _updatedAt,
+            isOffline: _fromCache,
+            staleAfter: const Duration(minutes: 10),
+            alwaysShow: true,
+          ),
           const SizedBox(height: 12),
           // RQF-389: quick ETA delay broadcast
           Align(
