@@ -1080,15 +1080,23 @@ class SyncService with WidgetsBindingObserver {
     final data = item.decodedPayload;
     final code = data['household_code'] as String?;
 
+    // RQF-450: every retry of this item sends the same key, so the server
+    // never saves it twice. Items queued by an older app version have no key
+    // and use their own queue ID.
+    final move = {
+      'p_code': code,
+      'p_idempotency_key': data['idempotency_key'] ?? item.clientId,
+    };
+
     // The list on the phone must be downloaded again after this item.
     _lastCaseCacheRefresh = null;
 
     try {
       switch (item.requestType) {
         case LocalDatabase.requestTypeShelterCheckIn:
-          await _callShelter('check_in_household', {'p_code': code});
+          await _callShelter('check_in_household', move);
         case LocalDatabase.requestTypeShelterCheckOut:
-          await _callShelter('check_out_household', {'p_code': code});
+          await _callShelter('check_out_household', move);
         case LocalDatabase.requestTypeShelterManualHousehold:
           await _callShelter('check_in_manual_household', {
             'p_id': data['household_id'],

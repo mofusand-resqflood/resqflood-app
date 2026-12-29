@@ -3,6 +3,8 @@
 
 import 'package:flutter/material.dart';
 
+import '../../../core/app_error.dart';
+import '../../../core/last_updated_label.dart';
 import '../../../models/household.dart';
 import '../../../services/occupancy_service.dart';
 
@@ -99,7 +101,10 @@ class _OccupancySheetState extends State<OccupancySheet> {
 
                   if (snapshot.hasError) {
                     return _ErrorView(
-                      message: snapshot.error.toString(),
+                      message: AppError.from(
+                        snapshot.error!,
+                        fallback: snapshot.error.toString(),
+                      ).message,
                       onRetry: () {
                         setState(_loadSnapshot);
                       },
@@ -237,6 +242,12 @@ class _OccupancyContent extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+                // RQF-450: how old these numbers are.
+                LastUpdatedLabel(
+                  updatedAt: data.updatedAt,
+                  isOffline: data.isCached,
+                  staleAfter: const Duration(minutes: 5),
                 ),
               ],
             ),

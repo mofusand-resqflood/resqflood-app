@@ -1,11 +1,13 @@
 // ResQFlood | Shelter Manager | Check-in: Scan and check in (RQF-430)
 // RQF-431: check in, check out, live occupancy and flag need.
 // RQF-437: works with a weak signal. See _queueMove and _OfflineQueueCard.
+// RQF-450: idempotency keys, last known occupancy and the error banner.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/app_error.dart';
 import '../../../models/household.dart';
 import '../../../models/offline_item.dart';
 import '../../../models/shelter.dart';
@@ -50,6 +52,10 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
   Shelter? _shelter;
   Household? _household;
   String? _message;
+
+  // RQF-450
+  AppError? _error;
+  ({Shelter shelter, DateTime updatedAt})? _lastKnown;
   bool _loading = false;
   bool _completed = false;
   List<String> _pendingScans = [];
@@ -85,14 +91,27 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
         setState(() {
           _shelter = shelter;
           // RQF-437: a live count means that the signal is back.
-          if (shelter != null) _offline = false;
+          if (shelter != null) {
+            _offline = false;
+            _lastKnown = (shelter: shelter, updatedAt: DateTime.now());
+          }
         });
       },
-      // An old count could be wrong, so none is shown until it is live again.
+      // An old count could be wrong. RQF-450: it is shown as "Last known"
+      // with its time, until it is live again.
       onError: (_) {
         if (mounted) setState(() => _shelter = null);
       },
     );
+    _loadLastKnown();
+  }
+
+  /// RQF-450: the occupancy saved on this phone, for a start without signal.
+  Future<void> _loadLastKnown() async {
+    final saved = await _occupancy.lastKnownShelter();
+    if (mounted && saved != null && _lastKnown == null) {
+      setState(() => _lastKnown = saved);
+    }
   }
 
   @override
@@ -202,6 +221,7 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
     setState(() {
       _loading = true;
       _household = null;
+      _error = null;
       _message = 'Looking up household $code...';
       _completed = false;
     });
@@ -241,20 +261,22 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
           _household = _withWaiting(offline.household);
           _detailsMissing = !offline.saved;
         }
+        _error = networkFailure
+            ? null
+            : _errorOf(error).withPrefix('Household lookup failed: ');
         _message = networkFailure
             ? 'Network unavailable. Scan saved for later verification. '
                   'The household has NOT been checked in or out yet. '
                   'Use the buttons above to save it on this phone. It is sent '
                   'when the signal is back.'
-            : 'Household lookup failed: ${_errorText(error)}';
+            : null;
       });
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  String _errorText(Object error) =>
-      error is PostgrestException ? error.message : '$error';
+  AppError _errorOf(Object error) => AppError.from(error, fallback: '$error');
 
   bool _isLikelyNetworkError(Object error) {
     if (error is TimeoutException) return true;
@@ -286,6 +308,7 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
 
     setState(() {
       _loading = true;
+      _error = null;
       _message = 'Looking up household $code again...';
       _household = null;
     });
@@ -321,9 +344,11 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
       }
 
       setState(() {
-        _message = _isLikelyNetworkError(error)
-            ? 'Still offline. This scan remains pending.'
-            : 'Saved scan rejected and removed: ${_errorText(error)}';
+        final offline = _isLikelyNetworkError(error);
+        _message = offline ? 'Still offline. This scan remains pending.' : null;
+        _error = offline
+            ? null
+            : _errorOf(error).withPrefix('Saved scan rejected and removed: ');
       });
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -338,6 +363,7 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
 
     setState(() {
       _loading = true;
+      _error = null;
       _message = '$action in progress...';
     });
 
@@ -377,7 +403,8 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _message = '$action was not completed: ${_errorText(error)}';
+        _message = null;
+        _error = _errorOf(error).withPrefix('$action was not completed: ');
       });
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -391,17 +418,21 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
 
     final code = household.code;
     final people = household.peopleCount;
+    // RQF-450: when an online try got no answer, this is the same key.
+    final key = _occupancy.takeIdempotencyKey(code, checkIn: checkIn);
     if (checkIn) {
       await _queue.queueShelterCheckIn(
         userId: userId,
         code: code,
         peopleCount: people,
+        idempotencyKey: key,
       );
     } else {
       await _queue.queueShelterCheckOut(
         userId: userId,
         code: code,
         peopleCount: people,
+        idempotencyKey: key,
       );
     }
     await _service.removePendingScan(code);
@@ -423,7 +454,9 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
       await _sync.retryShelterConflict(conflict);
     } catch (error) {
       if (!mounted) return;
-      setState(() => _message = 'Could not try again: ${_errorText(error)}');
+      setState(
+        () => _error = _errorOf(error).withPrefix('Could not try again: '),
+      );
     }
   }
 
@@ -432,7 +465,9 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
       await _sync.dismissShelterConflict(conflict);
     } catch (error) {
       if (!mounted) return;
-      setState(() => _message = 'Could not remove it: ${_errorText(error)}');
+      setState(
+        () => _error = _errorOf(error).withPrefix('Could not remove it: '),
+      );
     }
   }
 
@@ -448,6 +483,7 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
     setState(() {
       _household = null;
       _message = null;
+      _error = null;
       _completed = false;
     });
   }
@@ -554,12 +590,17 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
             CheckinActionsBar(
               // Offline, the last count can be old. It is checked on sync.
               shelter: _offline ? null : _shelter,
+              lastKnown: _lastKnown,
               household: household,
               busy: _loading,
               onCheckIn: () => _checkInOrOut(checkIn: true),
               onCheckOut: () => _checkInOrOut(checkIn: false),
               onFlagNeed: _flagNeed,
             ),
+            if (_error != null) ...[
+              const SizedBox(height: 16),
+              AppErrorBanner(error: _error!),
+            ],
             if (_message != null) ...[
               const SizedBox(height: 16),
               Card(

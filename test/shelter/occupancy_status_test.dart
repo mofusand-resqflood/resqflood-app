@@ -161,7 +161,11 @@ void main() {
       var occupancy = service(() => saved(85, 'nearly_full'));
       var change = await occupancy.checkIn('HH-8402');
       expect(requests.single.$1, 'check_in_household');
-      expect(requests.single.$2, {'p_code': 'HH-8402'});
+      // RQF-450: every call also has an idempotency key.
+      expect(requests.single.$2, {
+        'p_code': 'HH-8402',
+        'p_idempotency_key': isA<String>(),
+      });
       expect(change.currentOccupancy, 85);
       expect(change.status, 'nearly_full');
 

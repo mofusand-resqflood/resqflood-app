@@ -1,10 +1,16 @@
 // ResQFlood | Shelter Manager | Occupancy
 
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../core/app_error.dart';
+import '../core/submit_guard.dart';
 import '../models/shelter.dart';
 import '../models/urgent_need.dart';
 import '../models/household.dart';
+import 'session_work.dart';
 
 class HourlyArrival {
   const HourlyArrival({required this.hour, required this.peopleCount});
@@ -20,6 +26,8 @@ class OccupancySnapshot {
     required this.currentOccupancy,
     required this.arrivalsLast24Hours,
     required this.hourlyArrivals,
+    this.updatedAt,
+    this.isCached = false,
   });
 
   final String shelterName;
@@ -27,6 +35,44 @@ class OccupancySnapshot {
   final int currentOccupancy;
   final int arrivalsLast24Hours;
   final List<HourlyArrival> hourlyArrivals;
+
+  /// RQF-450: when this phone got the numbers from the server.
+  final DateTime? updatedAt;
+
+  /// RQF-450: true for the copy saved on this phone.
+  final bool isCached;
+
+  Map<String, dynamic> toJson() => {
+    'shelter_name': shelterName,
+    'capacity': capacity,
+    'current_occupancy': currentOccupancy,
+    'arrivals_24h': arrivalsLast24Hours,
+    'hourly': [
+      for (final arrival in hourlyArrivals)
+        {
+          'hour': arrival.hour.toUtc().toIso8601String(),
+          'people_count': arrival.peopleCount,
+        },
+    ],
+    'updated_at': updatedAt?.toUtc().toIso8601String(),
+  };
+
+  factory OccupancySnapshot.fromCache(Map<String, dynamic> json) =>
+      OccupancySnapshot(
+        shelterName: json['shelter_name'] as String,
+        capacity: (json['capacity'] as num).toInt(),
+        currentOccupancy: (json['current_occupancy'] as num).toInt(),
+        arrivalsLast24Hours: (json['arrivals_24h'] as num).toInt(),
+        hourlyArrivals: [
+          for (final row in json['hourly'] as List)
+            HourlyArrival(
+              hour: DateTime.parse(row['hour'] as String).toLocal(),
+              peopleCount: (row['people_count'] as num).toInt(),
+            ),
+        ],
+        updatedAt: DateTime.tryParse('${json['updated_at']}'),
+        isCached: true,
+      );
 
   double get occupancyPercentage =>
       capacity <= 0 ? 0 : currentOccupancy / capacity * 100;
@@ -69,6 +115,13 @@ class OccupancyService {
 
   SupabaseClient get _client => _override ?? Supabase.instance.client;
 
+  /// RQF-450: with a weak signal a request can hang. Then it is stopped.
+  static const Duration requestTimeout = Duration(seconds: 12);
+
+  // RQF-450: one tap is one check-in, also when the answer is lost.
+  final SubmitGuard _guard = SubmitGuard();
+  final IdempotencyKeys _keys = IdempotencyKeys();
+
   /// RQF-431: checks a household in at the manager's own shelter.
   ///
   /// The database saves the check-in, the occupancy and the status in one
@@ -80,13 +133,81 @@ class OccupancyService {
   Future<OccupancyChange> checkOut(String householdCode) =>
       _changeOccupancy('check_out_household', householdCode);
 
-  Future<OccupancyChange> _changeOccupancy(String function, String code) async {
-    final result = await _client.rpc(function, params: {'p_code': code});
-    return OccupancyChange.fromJson(Map<String, dynamic>.from(result as Map));
+  Future<OccupancyChange> _changeOccupancy(String function, String code) {
+    final action = '$function:$code';
+    return _guard.run(action, () async {
+      final result = await _client
+          .rpc(
+            function,
+            params: {
+              'p_code': code,
+              'p_idempotency_key': _keys.keyFor(action),
+            },
+          )
+          .timeout(requestTimeout);
+      // Saved, so the next check-in or check-out of this household is new.
+      _keys.finish('check_in_household:$code');
+      _keys.finish('check_out_household:$code');
+      return OccupancyChange.fromJson(Map<String, dynamic>.from(result as Map));
+    });
+  }
+
+  /// RQF-450: the key of a check-in or check-out that got no answer. The
+  /// offline queue sends it again with this key, so it is never saved twice.
+  String takeIdempotencyKey(String householdCode, {required bool checkIn}) =>
+      _keys.take(
+        '${checkIn ? 'check_in' : 'check_out'}_household:$householdCode',
+      );
+
+  // -----------------------------------------------------------------------
+  // RQF-450: the last known occupancy, saved for each manager. The keys start
+  // with "rqf.shelter.", so they are deleted at sign-out.
+  // -----------------------------------------------------------------------
+
+  static String _shelterKey(String userId) => 'rqf.shelter.occupancy.$userId';
+  static String _snapshotKey(String userId) => 'rqf.shelter.snapshot.$userId';
+
+  Future<void> _save(
+    int generation,
+    String userId,
+    String key,
+    Map<String, dynamic> value,
+  ) async {
+    try {
+      await SessionWork.write(generation, () async {
+        final preferences = await SharedPreferences.getInstance();
+        await preferences.setString(key, jsonEncode(value));
+      }, userId: userId);
+    } catch (_) {
+      // Live information stays usable when it cannot be saved.
+    }
+  }
+
+  Future<Map<String, dynamic>?> _read(String Function(String) keyOf) async {
+    try {
+      final userId = _client.auth.currentUser?.id;
+      if (userId == null) return null;
+      final preferences = await SharedPreferences.getInstance();
+      final raw = preferences.getString(keyOf(userId));
+      return raw == null
+          ? null
+          : Map<String, dynamic>.from(jsonDecode(raw) as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The manager's shelter as last seen on this phone, or null.
+  Future<({Shelter shelter, DateTime updatedAt})?> lastKnownShelter() async {
+    final saved = await _read(_shelterKey);
+    final updatedAt = DateTime.tryParse('${saved?['updated_at']}');
+    if (saved == null || updatedAt == null) return null;
+    return (shelter: Shelter.fromJson(saved), updatedAt: updatedAt);
   }
 
   /// RQF-431: the manager's own shelter, updated live. Null when there is none.
   Stream<Shelter?> watchMyShelter() async* {
+    final generation = SessionWork.generation;
     final user = _client.auth.currentUser;
     if (user == null) {
       yield null;
@@ -109,7 +230,15 @@ class OccupancyService {
         .from('shelters')
         .stream(primaryKey: ['id'])
         .eq('id', shelterId)
-        .map((rows) => rows.isEmpty ? null : Shelter.fromJson(rows.first));
+        .map((rows) {
+          if (rows.isEmpty) return null;
+          final shelter = Shelter.fromJson(rows.first);
+          _save(generation, user.id, _shelterKey(user.id), {
+            ...shelter.toJson(),
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          });
+          return shelter;
+        });
   }
 
   /// RQF-431: sends "Broadcast Urgent Need" to Command (Live Alerts).
@@ -128,7 +257,34 @@ class OccupancyService {
     );
   }
 
+  /// RQF-450: without a signal this is the last saved copy, marked with
+  /// [OccupancySnapshot.isCached] and its time.
   Future<OccupancySnapshot> getSnapshot() async {
+    final generation = SessionWork.generation;
+    try {
+      final snapshot = await _loadSnapshot().timeout(requestTimeout);
+      final userId = _client.auth.currentUser?.id;
+      if (userId != null) {
+        await _save(
+          generation,
+          userId,
+          _snapshotKey(userId),
+          snapshot.toJson(),
+        );
+      }
+      return snapshot;
+    } catch (error) {
+      final kind = AppError.from(error).kind;
+      if (kind != AppErrorKind.offline && kind != AppErrorKind.timeout) {
+        rethrow;
+      }
+      final saved = await _read(_snapshotKey);
+      if (saved == null) rethrow;
+      return OccupancySnapshot.fromCache(saved);
+    }
+  }
+
+  Future<OccupancySnapshot> _loadSnapshot() async {
     final user = _client.auth.currentUser;
 
     if (user == null) {
@@ -203,6 +359,7 @@ class OccupancyService {
       currentOccupancy: (shelter['current_occupancy'] as num?)?.toInt() ?? 0,
       arrivalsLast24Hours: arrivalsLast24Hours,
       hourlyArrivals: hourlyArrivals,
+      updatedAt: now,
     );
   }
 
