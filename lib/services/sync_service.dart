@@ -502,20 +502,40 @@ class SyncService with WidgetsBindingObserver {
 
     if (!connected || !_maySync) return false;
 
-    final items = await _queueService.getPendingItemsInOrder();
+    final pending = await _queueService.getPendingItemsInOrder();
+    // A rescue request (SOS) always goes first.
+    final items = [
+      ...pending.where((item) => item.requestType == 'sos'),
+      ...pending.where((item) => item.requestType != 'sos'),
+    ];
     final now = nowOverride ?? DateTime.now();
+
+    // A failed item only holds back later items that depend on its order.
+    final blocked = <String>{};
+    DateTime? nextRetry;
+    var clean = true;
+
+    void hold(OfflineItem item, DateTime? retryAt) {
+      clean = false;
+      final group = _orderGroup(item);
+      if (group != null) blocked.add(group);
+      if (retryAt != null &&
+          (nextRetry == null || retryAt.isBefore(nextRetry!))) {
+        nextRetry = retryAt;
+        _scheduleRetryTimer(retryAt);
+      }
+    }
 
     for (final item in items) {
       if (!_maySync) return false;
 
       final id = item.id;
       if (id == null || _parkForAccount(item)) continue;
+      if (blocked.contains(_orderGroup(item))) continue;
 
       if (!item.isReadyToSync(now)) {
-        if (item.nextRetryAt != null) {
-          _scheduleRetryTimer(item.nextRetryAt!);
-        }
-        return false;
+        hold(item, item.nextRetryAt);
+        continue;
       }
 
       if (!await _connectivityService.checkConnection()) {
@@ -548,12 +568,19 @@ class SyncService with WidgetsBindingObserver {
           errorMessage: error.toString(),
         );
 
-        _scheduleRetryTimer(retryAt);
-        return false;
+        hold(item, retryAt);
       }
     }
 
-    return true;
+    return clean;
+  }
+
+  /// Items in the same group must be sent in the order they were saved.
+  /// Null means the item depends on no other item.
+  static String? _orderGroup(OfflineItem item) {
+    if (item.requestType == 'sos') return null;
+    if (LocalDatabase.isShelterRequestType(item.requestType)) return 'shelter';
+    return item.requestType;
   }
 
   void _scheduleRetryTimer(DateTime retryAt) {
@@ -596,6 +623,10 @@ class SyncService with WidgetsBindingObserver {
     final ref = '[ref:${item.clientId}]';
 
     switch (item.requestType) {
+      case LocalDatabase.requestTypeSosPhoto:
+        await SosSubmissionTransport.instance.uploadPhoto(data);
+        return;
+
       case 'sos':
         if (data['version'] == 2) {
           final actor = data['actor_id'];
@@ -993,22 +1024,11 @@ class SyncService with WidgetsBindingObserver {
     try {
       final client = Supabase.instance.client;
 
-      // Same lookup as MissionService: team is optional.
-      String? teamId;
-      try {
-        final member = await client
-            .from('members')
-            .select('team_id')
-            .eq('id', userId)
-            .maybeSingle();
-        teamId = member?['team_id']?.toString();
-      } catch (_) {
-        teamId = null;
-      }
-
-      final assignedTo = teamId == null || teamId.isEmpty
-          ? 'assigned_responder_id.eq.$userId'
-          : 'assigned_responder_id.eq.$userId,assigned_team.eq."$teamId"';
+      // Same lookup as MissionService.
+      final assignedTo = missionFilter(
+        userId,
+        await fetchTeamIds(client, userId),
+      );
 
       final open = MissionStatusFlow.openStatuses.toList();
 
@@ -1269,7 +1289,7 @@ class SyncService with WidgetsBindingObserver {
     'longitude',
     'priority',
     'assigned_responder_id',
-    'assigned_team',
+    'assigned_team_id',
     'last_known_eta_minutes',
     'water_depth_category',
     'station_id',

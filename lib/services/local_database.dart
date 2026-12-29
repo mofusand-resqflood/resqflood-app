@@ -80,6 +80,9 @@ class LocalDatabase {
   };
 
   // RQF-339: batch safe check-in / low-battery alert saved while offline.
+  /// The SOS photo, sent after the SOS itself.
+  static const String requestTypeSosPhoto = 'sos_photo';
+
   static const String requestTypeEmergencyAlert = 'emergency_alert';
 
   // RQF-437: shelter manager items in the same offline queue.
@@ -255,6 +258,7 @@ class LocalDatabase {
     // must still be a resident OfflineItemType (unchanged behaviour).
     if (isResponderRequestType(requestType)) return;
     if (requestType == requestTypeEmergencyAlert) return;
+    if (requestType == requestTypeSosPhoto) return;
     if (isShelterRequestType(requestType)) return;
     OfflineItemType.fromString(requestType);
   }

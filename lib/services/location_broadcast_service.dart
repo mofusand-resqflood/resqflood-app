@@ -492,9 +492,11 @@ class LocationBroadcastService extends ChangeNotifier {
       return;
     }
 
-    await (_client ?? Supabase.instance.client)
-        .from('team_locations')
-        .upsert(row, onConflict: 'team_id');
+    // The database saves it under the responder's real team.
+    await (_client ?? Supabase.instance.client).rpc(
+      'upsert_team_location',
+      params: {'p_row': row},
+    );
   }
 
   String? _resolveCurrentUserId() {

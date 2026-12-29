@@ -9,7 +9,10 @@ typedef SmsLauncher = Future<bool> Function(Uri uri);
 
 class SmsService {
   SmsService({
-    this.recipient = const String.fromEnvironment('RESCUE_SMS_NUMBER'),
+    this.recipient = const String.fromEnvironment(
+      'RESCUE_SMS_NUMBER',
+      defaultValue: coordinatorNumberFromConfig,
+    ),
     this.launcher,
   });
 
