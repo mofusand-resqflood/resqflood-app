@@ -5,6 +5,7 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../../core/app_error.dart';
 import '../../../../core/app_routes.dart';
 import '../../../../models/sos_request.dart';
 import '../../../../services/connectivity_service.dart';
@@ -48,6 +49,9 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
   bool _smsOpened = false;
 
   String? _message;
+
+  /// RQF-450: why the last send failed. Shown in the standard error banner.
+  AppError? _error;
   Uint8List? _photo;
 
   double? _latitude;
@@ -186,9 +190,14 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
   }
 
   Future<void> _sendOnline() async {
+    // RQF-450: a second tap before the button is redrawn would prepare a
+    // second case with its own case ID, so it is ignored here.
+    if (_busy) return;
+
     setState(() {
       _busy = true;
       _message = null;
+      _error = null;
     });
 
     try {
@@ -204,13 +213,15 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
         AppRoutes.sosConfirmation,
         arguments: result,
       );
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(() {
-          _message =
-          'Could not confirm that this request was saved locally. '
-              'Keep this screen open and retry. Do not assume rescue '
-              'services received it.';
+          _error = AppError(
+            AppError.from(error).kind,
+            'Could not confirm that this request was saved locally. '
+            'Keep this screen open and retry. Do not assume rescue '
+            'services received it.',
+          );
         });
       }
     } finally {
@@ -251,6 +262,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
     setState(() {
       _busy = true;
       _message = null;
+      _error = null;
     });
 
     try {
@@ -453,6 +465,10 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
                 'No network connection detected. SMS still requires '
                     'cellular service and a configured agency recipient.',
               ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              AppErrorBanner(error: _error!),
             ],
             if (_message != null) ...[
               const SizedBox(height: 12),

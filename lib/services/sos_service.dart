@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../core/submit_guard.dart';
 import '../models/offline_item.dart';
 import '../models/sos_request.dart';
 import 'offline_queue_service.dart';
@@ -129,6 +130,9 @@ class SosService {
   final SosQueueAdd _addToQueue;
   final SosQueueRead _getAllItems;
   final SosSyncPending _syncPendingItems;
+
+  /// RQF-450: a second tap on the same case joins the first one.
+  final SubmitGuard _guard = SubmitGuard();
 
   PreparedSos prepare(
     SosRequest request, {
@@ -324,9 +328,19 @@ class SosService {
     return null;
   }
 
+  /// RQF-450: the case ID is the idempotency key. The queue and the server
+  /// both refuse a second row with the same case ID, so a retry is safe.
   Future<SosSubmissionResult> submit(
     PreparedSos prepared, {
     bool queueOnly = false,
+  }) => _guard.run(
+    '${prepared.id}:$queueOnly',
+    () => _submitOnce(prepared, queueOnly: queueOnly),
+  );
+
+  Future<SosSubmissionResult> _submitOnce(
+    PreparedSos prepared, {
+    required bool queueOnly,
   }) async {
     if (prepared.serverConfirmed) {
       return SosSubmissionResult(id: prepared.id, isQueued: false);
