@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:resqflood_app/features/resident/nearby/report_blocked_road_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _userId = '11111111-1111-4111-8111-111111111111';
@@ -85,9 +86,17 @@ Future<void> _fillAndSubmit(
     'Flood water 1m high',
   );
   if (takePhoto) {
+    // RQF-341: the form is longer than the screen.
+    await tester.ensureVisible(find.byIcon(Icons.camera_alt));
+    await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.camera_alt));
     await tester.pumpAndSettle();
   }
+  // RQF-341: a message at the bottom can cover the button of the longer form.
+  tester
+      .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+      .removeCurrentSnackBar();
+  await tester.pumpAndSettle();
   await tester.ensureVisible(find.text('Submit Report'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Submit Report'));
@@ -96,6 +105,9 @@ Future<void> _fillAndSubmit(
 
 void main() {
   group('RQF-324 report a blocked road', () {
+    // RQF-341: the duplicate check reads the saved roads.
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
     testWidgets('shows the GPS location when it is captured', (tester) async {
       await _open(tester);
       expect(find.textContaining('Location captured: 3.0738'), findsOneWidget);
