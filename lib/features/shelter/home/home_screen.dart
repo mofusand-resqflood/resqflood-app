@@ -9,6 +9,7 @@ import '../../../services/pledge_service.dart';
 import 'widgets/active_delivery_card.dart';
 import 'widgets/alert_banner.dart';
 import 'widgets/quick_launchpad.dart';
+import 'widgets/responder_arrivals_card.dart';
 import 'widgets/summary_metrics_grid.dart';
 import 'widgets/top_need_card.dart';
 
@@ -73,6 +74,8 @@ class HomeScreen extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
           child: AlertBanner(onTap: onOpenNeedsTab),
         ),
+        // RQF-447: families dropped off by responders
+        ResponderArrivalsCard(onTap: onOpenHouseholds),
         // RQF-410: live summary numbers
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
