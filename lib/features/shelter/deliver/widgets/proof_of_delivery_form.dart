@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:signature/signature.dart';
 
+import '../../../../core/app_error.dart';
 import '../../../../models/convoy_cargo_item.dart';
 import '../../../../services/convoy_service.dart';
 import '../../../../services/pod_service.dart';
@@ -53,6 +54,9 @@ class _ProofOfDeliveryFormState extends State<ProofOfDeliveryForm> {
   bool _submitting = false;
   bool _done = false;
   String? _error;
+
+  /// RQF-450: why the server did not save it.
+  AppError? _failure;
 
   Future<List<PledgeOption>> _loadPledges() =>
       _podService.openPledges(widget.convoyId);
@@ -111,6 +115,7 @@ class _ProofOfDeliveryFormState extends State<ProofOfDeliveryForm> {
     setState(() {
       _submitting = true;
       _error = null;
+      _failure = null;
     });
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
@@ -142,7 +147,9 @@ class _ProofOfDeliveryFormState extends State<ProofOfDeliveryForm> {
       if (mounted) {
         setState(() {
           _submitting = false;
-          _error = e.toString();
+          _failure = e is PodException
+              ? e.error
+              : AppError.from(e, fallback: e.toString());
         });
       }
     }
@@ -324,6 +331,10 @@ class _ProofOfDeliveryFormState extends State<ProofOfDeliveryForm> {
         if (_error != null) ...[
           const SizedBox(height: 12),
           Text(_error!, style: const TextStyle(color: Colors.red)),
+        ],
+        if (_failure != null) ...[
+          const SizedBox(height: 12),
+          AppErrorBanner(error: _failure!),
         ],
         const SizedBox(height: 24),
         SizedBox(
