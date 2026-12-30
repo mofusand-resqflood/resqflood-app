@@ -15,6 +15,9 @@
 //
 // RQF-389: Quick Actions card with Broadcast ETA Delay and Link Duplicate
 // Case. A linked duplicate keeps its record and shows a badge.
+//
+// RQF-447: Completed asks for the destination PPS and an optional household QR
+// scan. The drop-off is saved on this case.
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -969,6 +972,7 @@ class _CasePhaseControlsState extends State<_CasePhaseControls> {
   late final LocationBroadcastService _broadcast = _CaseBroadcast();
   late final MissionService _service = MissionService(
     backend: CaseMissionBackend(),
+    recordDropoff: MissionService.recordCaseDropoff, // RQF-447
   );
  
   @override
