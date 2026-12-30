@@ -241,6 +241,36 @@ abstract class MissionStatusBackend {
   });
 }
 
+/// The teams this responder belongs to or leads. Empty when there is none or
+/// the list cannot be read.
+Future<List<String>> fetchTeamIds(SupabaseClient db, String userId) async {
+  final ids = <String>{};
+  try {
+    final rows = await db
+        .from('team_memberships')
+        .select('team_id')
+        .eq('profile_id', userId);
+    ids.addAll(rows.map((row) => '${row['team_id']}'));
+  } catch (_) {
+    // Fall back to the teams this responder leads.
+  }
+  try {
+    final rows = await db.from('teams').select('id').eq('team_lead_id', userId);
+    ids.addAll(rows.map((row) => '${row['id']}'));
+  } catch (_) {
+    // Fall back to the directly assigned mission.
+  }
+  return ids.toList();
+}
+
+/// Missions given to this responder directly or to one of their teams.
+String missionFilter(String userId, List<String> teamIds) {
+  final direct = 'assigned_responder_id.eq.$userId';
+  return teamIds.isEmpty
+      ? direct
+      : '$direct,assigned_team_id.in.(${teamIds.join(',')})';
+}
+
 class SupabaseMissionStatusBackend implements MissionStatusBackend {
   SupabaseMissionStatusBackend([SupabaseClient? client]) : _client = client;
 
@@ -267,23 +297,7 @@ class SupabaseMissionStatusBackend implements MissionStatusBackend {
           .maybeSingle();
     }
 
-    // Team lookup is optional. If the project has no members table (or no
-    // team for this responder), fall back to the directly assigned mission.
-    String? teamId;
-    try {
-      final member = await _db
-          .from('members')
-          .select('team_id')
-          .eq('id', userId)
-          .maybeSingle();
-      teamId = member?['team_id']?.toString();
-    } catch (_) {
-      teamId = null;
-    }
-
-    final assignedTo = teamId == null || teamId.isEmpty
-        ? 'assigned_responder_id.eq.$userId'
-        : 'assigned_responder_id.eq.$userId,assigned_team.eq."$teamId"';
+    final assignedTo = missionFilter(userId, await fetchTeamIds(_db, userId));
 
     return _db
         .from('requests')

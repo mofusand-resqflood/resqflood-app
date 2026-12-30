@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../models/household_profile.dart';
+import '../../../../core/tr.dart';
 
 /// RQF-309: "Who needs help?" chips on the SOS form.
 ///
@@ -84,7 +85,7 @@ class VictimCategoryChips extends StatelessWidget {
           FilterChip(
             key: Key('victim_chip_$key'),
             avatar: Icon(icons[key], size: 18),
-            label: Text(labels[key]!),
+            label: TrText(labels[key]!),
             selected: selected.contains(key),
             showCheckmark: true,
             onSelected: enabled

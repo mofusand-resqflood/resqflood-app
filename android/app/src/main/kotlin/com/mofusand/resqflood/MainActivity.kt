@@ -1,4 +1,4 @@
-package com.example.resqflood_app
+package com.mofusand.resqflood
 
 import io.flutter.embedding.android.FlutterFragmentActivity
 

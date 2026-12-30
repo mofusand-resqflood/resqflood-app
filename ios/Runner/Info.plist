@@ -26,6 +26,18 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>ResQFlood uses your location to send rescuers to you.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>ResQFlood uses the camera for flood photos and household QR codes.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>ResQFlood uses your photos when you attach a flood photo.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>ResQFlood uses the microphone so you can speak your SOS.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>ResQFlood turns your speech into text for your SOS.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>ResQFlood uses Face ID to unlock the responder account.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

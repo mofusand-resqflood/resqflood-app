@@ -12,6 +12,7 @@ import '../../../../services/connectivity_service.dart';
 import '../../../../services/location_service.dart';
 import '../../../../services/sms_service.dart';
 import '../../../../services/sos_service.dart';
+import '../../../../core/tr.dart';
 
 class SendOptionsBar extends StatefulWidget {
   const SendOptionsBar({
@@ -229,33 +230,6 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
     }
   }
 
-  Future<bool> _confirmOfflineForSms() async {
-    try {
-      final online = await ConnectivityService().checkConnection();
-      if (!mounted) return false;
-
-      if (online) {
-        setState(() {
-          _message =
-          'A network connection is now available. Use Send Rescue '
-              'Request instead. No SMS application was opened.';
-        });
-        return false;
-      }
-
-      return true;
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _message =
-          'Could not check connectivity. Retry after the connection '
-              'status is known. No SMS application was opened.';
-        });
-      }
-      return false;
-    }
-  }
-
   Future<void> _sendSms() async {
     if (_busy) return;
 
@@ -266,8 +240,6 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
     });
 
     try {
-      if (!await _confirmOfflineForSms()) return;
-
       final prepared = await _prepare();
       if (prepared == null || !mounted) return;
 
@@ -317,7 +289,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('Open SMS application?'),
+          title: const TrText('Open SMS application?'),
           content: Text(
             '$localStatus\n\n'
                 'You must press Send in your SMS app. SMS charges may apply. '
@@ -327,20 +299,17 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
+              child: const TrText('Cancel'),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Open SMS'),
+              child: const TrText('Open SMS'),
             ),
           ],
         ),
       );
 
       if (confirmed != true || !mounted) return;
-
-      // Connectivity may have changed while the dialog was open.
-      if (!await _confirmOfflineForSms()) return;
 
       await _sms.openComposer(
         caseId: prepared.id,
@@ -397,7 +366,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
                 OutlinedButton.icon(
                   onPressed: _busy || _locked ? null : _getGps,
                   icon: const Icon(Icons.my_location),
-                  label: Text(hasGps ? 'GPS attached' : 'Add GPS'),
+                  label: TrText(hasGps ? 'GPS attached' : 'Add GPS'),
                 ),
                 if (!widget.useExternalPhoto) ...[
                   OutlinedButton.icon(
@@ -444,7 +413,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
             FilledButton.icon(
               onPressed: _busy ? null : _sendOnline,
               icon: const Icon(Icons.sos),
-              label: Text(
+              label: TrText(
                 _busy
                     ? 'Saving / sending...'
                     : offline
@@ -452,20 +421,25 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
                     : 'Send Rescue Request',
               ),
             ),
-            if (offline) ...[
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _sendSms,
-                icon: const Icon(Icons.sms_outlined),
-                label: Text(
-                  _smsOpened ? 'Open SMS Again' : 'Send by SMS Instead',
-                ),
+            // Always offered: a phone can show a network that has no
+            // working internet.
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _sendSms,
+              icon: const Icon(Icons.sms_outlined),
+              label: TrText(
+                _smsOpened ? 'Open SMS Again' : 'Send by SMS Instead',
               ),
-              const Text(
+            ),
+            if (offline)
+              const TrText(
                 'No network connection detected. SMS still requires '
-                    'cellular service and a configured agency recipient.',
+                'cellular service and a configured agency recipient.',
+              )
+            else
+              const TrText(
+                'SMS needs a mobile signal. You must press Send in your SMS app.',
               ),
-            ],
             if (_error != null) ...[
               const SizedBox(height: 12),
               AppErrorBanner(error: _error!),

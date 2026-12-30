@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../core/app_routes.dart';
 import '../../../models/aid_pledge.dart';
 import '../../../services/dashboard_metrics_service.dart';
+import '../../../services/dispatch_match_service.dart';
 import '../../../services/pledge_service.dart';
 import 'widgets/active_delivery_card.dart';
 import 'widgets/alert_banner.dart';
@@ -14,6 +15,7 @@ import 'widgets/top_need_card.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
+    this.topNeedSectors,
     super.key,
     this.onOpenLiveTracking,
     this.onOpenNeedsTab,
@@ -36,6 +38,9 @@ class HomeScreen extends StatelessWidget {
   final VoidCallback? onOpenPledges;
   final PledgeService? pledgeService;
   final DashboardMetricsService? dashboardMetricsService;
+
+  /// Fixed needs for the Top Need card. When null the real needs are read.
+  final List<SectorNeed>? topNeedSectors;
 
   /// Optional. Without it the grid uses the signed-in manager's shelter.
   final String? shelterId;
@@ -92,6 +97,7 @@ class HomeScreen extends StatelessWidget {
           pledgeService: service,
         ),
         TopNeedCard(
+          sectors: topNeedSectors,
           pledgeService: service,
         ),
         ValueListenableBuilder<List<AidPledge>>(
