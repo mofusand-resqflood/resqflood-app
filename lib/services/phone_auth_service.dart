@@ -134,6 +134,12 @@ class PhoneAuthService {
               'phone': formatMalaysianPhone(phone),
               'address': homeAddress!.trim(),
             });
+            // Sign up needs the privacy box ticked, so record the consent.
+            try {
+              await _supabase.rpc('accept_privacy_notice');
+            } catch (_) {
+              // The account is created; consent can be recorded later.
+            }
           }
 
           AuthProfileCreationGate.notifyProfileCreated();

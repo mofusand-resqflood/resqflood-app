@@ -11,7 +11,15 @@ class ManagerPendingApprovalScreen extends StatelessWidget {
     this.organisation,
     this.rejectionReason,
     this.isChecking = false,
+    this.onSos,
+    this.onUseAsResident,
   });
+
+  /// Opens the person's own rescue request form.
+  final VoidCallback? onSos;
+
+  /// Cancels the application and returns to a Resident account.
+  final Future<void> Function()? onUseAsResident;
 
   final VoidCallback onCheckStatus;
   final Future<void> Function() onSignOut;
@@ -179,6 +187,29 @@ class ManagerPendingApprovalScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
+              if (onSos != null) ...[
+                FilledButton.icon(
+                  key: const Key('pending_sos_button'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 52),
+                    backgroundColor: Colors.red,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: onSos,
+                  icon: const Icon(Icons.sos),
+                  label: const Text('I need rescue (SOS)'),
+                ),
+                const SizedBox(height: 4),
+              ],
+              if (onUseAsResident != null) ...[
+                OutlinedButton.icon(
+                  key: const Key('pending_use_resident_button'),
+                  onPressed: onUseAsResident,
+                  icon: const Icon(Icons.person_outline),
+                  label: const Text('Use this number as Resident instead'),
+                ),
+                const SizedBox(height: 4),
+              ],
               OutlinedButton.icon(
                 key: const Key('pending_sign_out_button'),
                 style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),

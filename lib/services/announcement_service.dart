@@ -17,7 +17,8 @@ class AnnouncementService {
         .from('announcements')
         .stream(primaryKey: ['id'])
         .order('published_at', ascending: false)
-        .limit(3)
+        .limit(20)
+        .map((rows) => rows.where(isVisible).take(3).toList())
         .asyncMap((data) async {
           if (!SessionWork.allows(generation)) {
             return <Announcement>[];
@@ -42,6 +43,16 @@ class AnnouncementService {
               ? announcements
               : <Announcement>[];
         });
+  }
+
+  /// Only published announcements that have not expired.
+  static bool isVisible(Map<String, dynamic> row, [DateTime? at]) {
+    final now = at ?? DateTime.now();
+    final published = DateTime.tryParse('${row['published_at'] ?? ''}');
+    final expires = DateTime.tryParse('${row['expires_at'] ?? ''}');
+    return row['is_published'] != false &&
+        (published == null || !published.isAfter(now)) &&
+        (expires == null || expires.isAfter(now));
   }
 
   Future<void> _cacheLatestAnnouncement(
