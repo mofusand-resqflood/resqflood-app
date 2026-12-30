@@ -68,10 +68,16 @@ void main() {
   tearDown(() => ConnectivityPlatform.instance = original);
 
   group('RQF-314 send options', () {
-    testWidgets('online: only Send Rescue Request is offered', (tester) async {
+    testWidgets('online: SMS is offered too, for a network with no internet', (
+      tester,
+    ) async {
       await _open(tester, _FakeConnectivity([_online]));
       expect(find.text('Send Rescue Request'), findsOneWidget);
-      expect(find.text('Send by SMS Instead'), findsNothing);
+      expect(find.text('Send by SMS Instead'), findsOneWidget);
+      expect(
+        find.textContaining('No network connection detected'),
+        findsNothing,
+      );
     });
 
     testWidgets('offline: the request is saved for sync and SMS is offered', (
@@ -89,7 +95,10 @@ void main() {
     testWidgets('unknown connection is not called offline', (tester) async {
       await _open(tester, _PendingConnectivity());
       expect(find.text('Send Rescue Request'), findsOneWidget);
-      expect(find.text('Send by SMS Instead'), findsNothing);
+      expect(
+        find.textContaining('No network connection detected'),
+        findsNothing,
+      );
     });
 
     testWidgets('GPS and photo buttons are there', (tester) async {
@@ -118,19 +127,21 @@ void main() {
       expect(find.textContaining('Case ID:'), findsNothing);
     });
 
-    testWidgets('SMS is refused when the network came back', (tester) async {
+    testWidgets('SMS can be chosen while the phone shows a network', (
+      tester,
+    ) async {
+      var asked = 0;
       await _open(
         tester,
-        // First check: offline (button shows). Next check, on tap: online.
-        _FakeConnectivity([_offline, _online]),
+        _FakeConnectivity([_online]),
+        buildRequest: () async {
+          asked++;
+          return null; // the form says it is not valid
+        },
       );
       await tester.tap(find.text('Send by SMS Instead'));
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining('A network connection is now available'),
-        findsOneWidget,
-      );
-      expect(find.text('Open SMS application?'), findsNothing);
+      expect(asked, 1);
     });
   });
 }

@@ -325,6 +325,11 @@ class SyncService with WidgetsBindingObserver {
           // RQF-437: only active, admin approved managers may sync.
           _authorizedResident = userId;
           _authorizedRole = SyncAccountRole.shelterManager;
+        } else if (role == 'shelter_manager' &&
+            account['is_active'] == true) {
+          // Waiting for approval: only their own resident items are sent.
+          _authorizedResident = userId;
+          _authorizedRole = SyncAccountRole.resident;
         } else {
           _authorizedResident = null;
           _authorizedRole = null;

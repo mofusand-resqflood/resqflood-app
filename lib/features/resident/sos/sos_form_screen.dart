@@ -16,6 +16,9 @@ import 'widgets/victim_category_chips.dart';
 import 'widgets/voice_text_input.dart';
 import 'widgets/send_options_bar.dart';
 import 'widgets/gps_location_tile.dart';
+import '../../../core/app_routes.dart';
+import '../../../core/tr.dart';
+import '../../../services/sos_service.dart';
 
 class SosFormScreen extends StatefulWidget {
   const SosFormScreen({super.key, this.recoveredFile});
@@ -44,6 +47,8 @@ class _SosFormScreenState extends State<SosFormScreen> {
 
   String _emergencyType = 'Evacuation';
   bool _medicalEmergency = false;
+
+  bool _sendingQuick = false;
 
   // GPS result shared with SendOptionsBar.
   LocationResult? _gpsResult;
@@ -254,13 +259,92 @@ class _SosFormScreenState extends State<SosFormScreen> {
     return SosRequest(
       emergencyType: _emergencyType,
       description: finalDescription,
-      location: _locationController.text.trim(),
+      location: _locationController.text.trim().isEmpty
+          ? 'GPS location attached'
+          : _locationController.text.trim(),
       peopleAffected: int.parse(_peopleController.text.trim()),
       medicalEmergency: _medicalEmergency,
       victimCategories: List<String>.from(_victimCategories),
       waterDepth: _waterDepth?.value,
       createdAt: DateTime.now(),
     );
+  }
+
+  /// One tap: sends the GPS point with the household details.
+  Future<void> _sendQuickSos() async {
+    if (_sendingQuick) return;
+    final location = _gpsResult?.location;
+    if (location == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: TrText(
+            'GPS is not ready. Wait a moment, or fill in the form below.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const TrText('Send Quick SOS?'),
+        content: const TrText(
+          'Your GPS location will be sent to rescuers now.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const TrText('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('quick_sos_confirm'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const TrText('Send now'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _sendingQuick = true);
+    try {
+      final household = _profileHousehold;
+      final count = household == null
+          ? 0
+          : ProfileService.householdPeopleCount(household);
+      final prepared = SosService.instance.prepare(
+        SosRequest(
+          emergencyType: 'Evacuation',
+          description: 'Quick SOS',
+          location: 'GPS location attached',
+          peopleAffected: count > 0 ? count : 1,
+          medicalEmergency: false,
+          victimCategories: List<String>.from(_victimCategories),
+          createdAt: DateTime.now(),
+        ),
+        latitude: location.latitude,
+        longitude: location.longitude,
+      );
+      final result = await SosService.instance.submit(prepared);
+      if (!mounted) return;
+      Navigator.pushReplacementNamed(
+        context,
+        AppRoutes.sosConfirmation,
+        arguments: result,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not send. Try again, or use the form and SMS below.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _sendingQuick = false);
+    }
   }
 
   void _handleLocationChanged(LocationResult result) {
@@ -280,7 +364,8 @@ class _SosFormScreenState extends State<SosFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Request Emergency Help')),
+      appBar: AppBar(title: const TrText(
+'Request Emergency Help')),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -289,12 +374,27 @@ class _SosFormScreenState extends State<SosFormScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Tell us what is happening',
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    key: const Key('quick_sos_button'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.red,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                    ),
+                    onPressed: _sendingQuick ? null : _sendQuickSos,
+                    icon: const Icon(Icons.sos),
+                    label: const TrText('Quick SOS (send my GPS now)'),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                const TrText(
+'Tell us what is happening',
                   style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                const TrText(
                   'Describe your situation in Bahasa Melayu or English. '
                   'AI can auto-fill the help type and number of people for you.',
                 ),
@@ -302,7 +402,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
 
                 VoiceTextInput(
                   controller: _descriptionController,
-                  labelText: 'Describe your situation',
+                  labelText: tr(context, 'Describe your situation'),
                   hintText:
                       'e.g. Air naik paras pinggang, ada 4 orang termasuk '
                       'warga emas perlukan bantuan pindah',
@@ -370,8 +470,8 @@ class _SosFormScreenState extends State<SosFormScreen> {
 
                 const SizedBox(height: 20),
 
-                const Text(
-                  'Your location',
+                const TrText(
+'Your location',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
@@ -389,8 +489,10 @@ class _SosFormScreenState extends State<SosFormScreen> {
                   ),
                   textInputAction: TextInputAction.next,
                   validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Please enter your location.';
+                    // Attached GPS is enough on its own.
+                    if (_gpsResult?.location == null &&
+                        (value == null || value.trim().isEmpty)) {
+                      return tr(context, 'Please enter your location.');
                     }
                     return null;
                   },
@@ -398,8 +500,8 @@ class _SosFormScreenState extends State<SosFormScreen> {
 
                 if (_showManualFields) ...[
                   const SizedBox(height: 20),
-                  const Text(
-                    'Help / Emergency type',
+                  const TrText(
+'Help / Emergency type',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
@@ -411,7 +513,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
                     items: _helpTypes
                         .map(
                           (type) =>
-                              DropdownMenuItem(value: type, child: Text(type)),
+                              DropdownMenuItem(value: type, child: TrText(type)),
                         )
                         .toList(),
                     onChanged: (value) {
@@ -423,8 +525,8 @@ class _SosFormScreenState extends State<SosFormScreen> {
                     },
                   ),
                   const SizedBox(height: 20),
-                  const Text(
-                    'Number of people affected',
+                  const TrText(
+'Number of people affected',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
@@ -449,12 +551,12 @@ class _SosFormScreenState extends State<SosFormScreen> {
                 ],
 
                 const SizedBox(height: 20),
-                const Text(
-                  'Who needs help?',
+                const TrText(
+'Who needs help?',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
-                const Text(
+                const TrText(
                   'Select everyone who needs help. Some chips may be '
                   'selected from your household profile. You can change them.',
                 ),
@@ -472,8 +574,8 @@ class _SosFormScreenState extends State<SosFormScreen> {
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
-                  title: const Text(
-                    'Medical assistance is needed',
+                  title: const TrText(
+'Medical assistance is needed',
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   value: _medicalEmergency,

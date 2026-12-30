@@ -180,9 +180,35 @@ class LocationBroadcastService extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  StreamSubscription<Position>? _keepAlive;
+
+  /// Android stops timers when the screen is locked. A foreground location
+  /// service, with its notification, keeps the app running while it shares.
+  void _startForegroundService() {
+    if (_positionReader != null ||
+        _keepAlive != null ||
+        kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+    _keepAlive = Geolocator.getPositionStream(
+      locationSettings: AndroidSettings(
+        accuracy: LocationAccuracy.medium,
+        intervalDuration: _broadcastInterval,
+        foregroundNotificationConfig: const ForegroundNotificationConfig(
+          notificationTitle: 'ResQFlood is sharing your location',
+          notificationText: 'Your team can be seen until the mission ends.',
+          enableWakeLock: true,
+        ),
+      ),
+    ).listen((_) {}, onError: (Object _) {});
+  }
+
   void _stopTimer() {
     _periodicTimer?.cancel();
     _periodicTimer = null;
+    unawaited(_keepAlive?.cancel());
+    _keepAlive = null;
   }
 
   static void stopAllForLogout() {
@@ -361,6 +387,8 @@ class LocationBroadcastService extends ChangeNotifier {
     if (_disposed || _periodicTimer?.isActive == true) {
       return;
     }
+
+    _startForegroundService();
 
     _periodicTimer = Timer.periodic(_broadcastInterval, (_) {
       if (!_isOnDuty ||

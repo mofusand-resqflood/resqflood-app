@@ -12,6 +12,7 @@ import '../../../../services/connectivity_service.dart';
 import '../../../../services/local_database.dart';
 import '../../../../services/offline_queue_service.dart';
 import '../../../../services/sms_service.dart';
+import '../../../../core/tr.dart';
 
 /// RQF-318: the four one-tap updates a resident can send to the rescue team.
 enum QuickUpdateType {
@@ -432,7 +433,8 @@ class _QuickUpdateButtonsState extends State<QuickUpdateButtons> {
                 key: const ValueKey('quick_update_sms'),
                 onPressed: () => _sendBySms(result),
                 icon: const Icon(Icons.sms_outlined),
-                label: const Text('Send by SMS now'),
+                label: const TrText(
+'Send by SMS now'),
               ),
             ],
           ],
@@ -456,8 +458,8 @@ class _QuickUpdateButtonsState extends State<QuickUpdateButtons> {
                 Icon(Icons.campaign_outlined, color: Colors.blue),
                 SizedBox(width: 10),
                 Expanded(
-                  child: Text(
-                    'QUICK UPDATES',
+                  child: TrText(
+'QUICK UPDATES',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 15,
@@ -468,8 +470,8 @@ class _QuickUpdateButtonsState extends State<QuickUpdateButtons> {
               ],
             ),
             const SizedBox(height: 8),
-            Text(
-              'Tap once to tell your rescue team what has changed.',
+            TrText(
+'Tap once to tell your rescue team what has changed.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 14),

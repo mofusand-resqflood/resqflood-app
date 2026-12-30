@@ -70,12 +70,25 @@ void main() {
       expect(prefill.notes, contains('Infant Nutrition (45 packs)'));
     });
 
+    testWidgets('with no reported needs it does not invent one', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: TopNeedCard(sectors: [])),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('top_need_card_empty')), findsOneWidget);
+      expect(find.text('Sector 4'), findsNothing);
+    });
+
     testWidgets('Pledge This Aid Now opens the pledge form with area and items pre-filled', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: SingleChildScrollView(
               child: TopNeedCard(
+                sectors: kSampleSectors,
                 service: DispatchMatchService(
                   invoker: (_) async => throw Exception('offline'),
                 ),

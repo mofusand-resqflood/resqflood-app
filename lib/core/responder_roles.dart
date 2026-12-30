@@ -7,6 +7,7 @@ const Set<String> responderRoles = {
   'first_responder',
   'dispatcher',
   'team_lead',
+  'field_responder',
 };
 
 bool isResponderRole(Object? role) =>
