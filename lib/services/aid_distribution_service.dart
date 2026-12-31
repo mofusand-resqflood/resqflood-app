@@ -98,7 +98,7 @@ class AidDistributionService {
       'household_code': code,
       'item_name': trimmedName,
       'quantity': quantity,
-      if (shelterId != null) 'shelter_id': ?shelterId,
+      'shelter_id': ?shelterId,
       if (stockItem != null) 'stock_item_id': stockItem.id,
       if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
       if (_client.auth.currentUser?.id != null)
