@@ -22,8 +22,6 @@ class StationActivitySummary {
   final int offlineOriginCount;
   final int smsCount;
   final int offlineSyncCount;
-
-  /// Requests that no station or team has yet, so no station counts them.
   final int unlinkedCount;
 
   factory StationActivitySummary.fromJson(Map<String, dynamic> json) {
@@ -47,7 +45,60 @@ class StationActivitySummary {
   }
 }
 
-/// Retrieves station-scoped aggregate figures through the protected RPC.
+class AreaPerformance {
+  const AreaPerformance({
+    required this.zone,
+    required this.received,
+    required this.active,
+    required this.resolved,
+    this.medianAckMinutes,
+  });
+
+  final String zone;
+  final int received;
+  final int active;
+  final int resolved;
+  final double? medianAckMinutes;
+
+  factory AreaPerformance.fromJson(Map<String, dynamic> json) {
+    return AreaPerformance(
+      zone: json['zone']?.toString() ?? 'Unspecified zone',
+      received: (json['received'] as num?)?.toInt() ?? 0,
+      active: (json['active'] as num?)?.toInt() ?? 0,
+      resolved: (json['resolved'] as num?)?.toInt() ?? 0,
+      medianAckMinutes: (json['median_ack_minutes'] as num?)?.toDouble(),
+    );
+  }
+}
+
+class TeamPerformance {
+  const TeamPerformance({
+    required this.teamId,
+    required this.teamName,
+    required this.resolvedCases,
+    this.medianArrivalMinutes,
+    required this.currentLoad,
+  });
+
+  final String teamId;
+  final String teamName;
+  final int resolvedCases;
+  final double? medianArrivalMinutes;
+  final int currentLoad;
+
+  factory TeamPerformance.fromJson(Map<String, dynamic> json) {
+    return TeamPerformance(
+      teamId: json['team_id']?.toString() ?? '',
+      teamName: json['team_name']?.toString() ?? 'Unnamed team',
+      resolvedCases: (json['resolved_cases'] as num?)?.toInt() ?? 0,
+      medianArrivalMinutes: (json['median_arrival_minutes'] as num?)
+          ?.toDouble(),
+      currentLoad: (json['current_load'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+/// Retrieves station-scoped aggregate figures through protected RPCs.
 class AnalyticsService {
   AnalyticsService({SupabaseClient? client})
     : _client = client ?? Supabase.instance.client;
@@ -81,5 +132,62 @@ class AnalyticsService {
     throw const FormatException(
       'The station activity response has an invalid format.',
     );
+  }
+
+  Future<List<AreaPerformance>> getMyStationAreaPerformance({
+    String range = 'today',
+  }) async {
+    _validateRange(range);
+
+    final result = await _client.rpc(
+      'get_my_station_area_performance',
+      params: {'p_range': range},
+    );
+
+    return _parseRows(result, AreaPerformance.fromJson);
+  }
+
+  Future<List<TeamPerformance>> getMyStationTeamPerformance({
+    String range = 'today',
+  }) async {
+    _validateRange(range);
+
+    final result = await _client.rpc(
+      'get_my_station_team_performance',
+      params: {'p_range': range},
+    );
+
+    return _parseRows(result, TeamPerformance.fromJson);
+  }
+
+  void _validateRange(String range) {
+    if (range != 'today' && range != 'this_shift') {
+      throw ArgumentError.value(
+        range,
+        'range',
+        'Expected today or this_shift.',
+      );
+    }
+  }
+
+  List<T> _parseRows<T>(
+    dynamic result,
+    T Function(Map<String, dynamic>) fromJson,
+  ) {
+    if (result is! List) {
+      throw const FormatException(
+        'The analytics RPC returned an unexpected response.',
+      );
+    }
+
+    return result.map((row) {
+      if (row is! Map) {
+        throw const FormatException(
+          'The analytics RPC returned an invalid row.',
+        );
+      }
+
+      return fromJson(Map<String, dynamic>.from(row));
+    }).toList();
   }
 }
