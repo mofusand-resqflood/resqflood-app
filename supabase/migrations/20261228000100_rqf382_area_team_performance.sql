@@ -2,7 +2,10 @@
 -- Reporting timezone: Asia/Kuala_Lumpur.
 -- Today: local midnight to now.
 -- This Shift: 06:00-14:00, 14:00-22:00, or 22:00-06:00.
--- Medians use the first recorded acknowledgement/on-scene event.
+-- Medians use the first recorded acknowledgement/on-scene event. The app has
+-- no separate "acknowledge" button, so assigning a team or any later mission
+-- step also counts as the acknowledgement.
+-- Zone: the request's zone, else the zone of its assigned team.
 -- Requests without a matching event are excluded from the relevant median.
 
 CREATE OR REPLACE VIEW private.request_response_events AS
@@ -12,7 +15,10 @@ SELECT
         SELECT MIN(cu.created_at)
         FROM public.case_updates AS cu
         WHERE cu.request_id = r.id
-          AND cu.status = 'acknowledged'
+          AND cu.status IN (
+              'acknowledged', 'assigned', 'on_the_way',
+              'on_scene', 'transporting', 'rescued'
+          )
           AND cu.created_at >= r.created_at
     ) AS first_acknowledged_at,
     (
@@ -97,10 +103,15 @@ BEGIN
     WITH range_requests AS (
         SELECT
             r.id,
-            r.zone,
+            COALESCE(
+                NULLIF(btrim(r.zone), ''),
+                NULLIF(btrim(t.zone_name), '')
+            ) AS zone,
             r.status,
             r.created_at
         FROM public.requests AS r
+        LEFT JOIN public.teams AS t
+            ON t.id = r.assigned_team_id
         WHERE r.station_id = v_station_id
           AND r.created_at >= v_range_start
           AND r.created_at <= now()
