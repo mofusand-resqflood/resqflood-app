@@ -1,9 +1,11 @@
-// ResQFlood | Shelter Manager | RQF-440: Aid distribution log sheet
-import 'package:flutter/material.dart';
+import 'dart:async';
 
-import '../../../../models/stock_item.dart';
-import '../../../../services/aid_distribution_service.dart';
-import '../../../../services/stock_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
+import 'package:resqflood_app/models/stock_item.dart';
+import 'package:resqflood_app/services/aid_distribution_service.dart';
+import 'package:resqflood_app/services/stock_service.dart';
 
 class AidDistributionSheet extends StatefulWidget {
   const AidDistributionSheet({
@@ -19,17 +21,20 @@ class AidDistributionSheet extends StatefulWidget {
   final AidDistributionService? distributionService;
   final StockService? stockService;
 
-  static Future<bool?> show(
+  static Future<void> show(
       BuildContext context, {
         required String householdCode,
         String? shelterId,
         AidDistributionService? distributionService,
         StockService? stockService,
       }) {
-    return showModalBottomSheet<bool>(
+    return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (_) => AidDistributionSheet(
         householdCode: householdCode,
         shelterId: shelterId,
@@ -44,261 +49,379 @@ class AidDistributionSheet extends StatefulWidget {
 }
 
 class _AidDistributionSheetState extends State<AidDistributionSheet> {
-  late final AidDistributionService _distributions;
-  late final StockService _stock;
-
-  final _itemController = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+  final _itemNameController = TextEditingController();
   final _quantityController = TextEditingController(text: '1');
   final _notesController = TextEditingController();
 
-  StockItem? _selectedStockItem;
-  bool _submitting = false;
-  String? _error;
-  late Future<List<AidDistribution>> _historyFuture;
+  late final AidDistributionService _aidService;
+  late final StockService _stockService;
+  StreamSubscription<List<StockItem>>? _stockSubscription;
+
+  String? _selectedStockItemId;
+  List<StockItem> _stockItems = [];
+  List<AidDistribution> _recentHandouts = [];
+
+  bool _isLoadingStock = true;
+  bool _isLoadingHistory = true;
+  bool _isSubmitting = false;
+  String? _historyError;
+  String? _submitError;
 
   @override
   void initState() {
     super.initState();
-    _stock = widget.stockService ?? StockService();
-    _distributions =
-        widget.distributionService ?? AidDistributionService(stockService: _stock);
-    _historyFuture = _distributions.getRecentForHousehold(widget.householdCode);
+    _aidService = widget.distributionService ?? AidDistributionService();
+    _stockService = widget.stockService ?? StockService();
+    _subscribeToStock();
+    _loadRecentHandouts();
   }
 
   @override
   void dispose() {
-    _itemController.dispose();
+    _stockSubscription?.cancel();
+    _itemNameController.dispose();
     _quantityController.dispose();
     _notesController.dispose();
     super.dispose();
   }
 
-  void _reloadHistory() {
+  void _subscribeToStock() {
+    _stockSubscription = _stockService.getStockStream().listen(
+          (items) {
+        if (!mounted) return;
+        setState(() {
+          _stockItems = items;
+          if (_selectedStockItemId != null &&
+              !_stockItems.any((s) => s.id == _selectedStockItemId)) {
+            _selectedStockItemId = null;
+          }
+          _isLoadingStock = false;
+        });
+      },
+      onError: (_) {
+        if (!mounted) return;
+        setState(() {
+          _stockItems = [];
+          _selectedStockItemId = null;
+          _isLoadingStock = false;
+        });
+      },
+    );
+  }
+
+  Future<void> _loadRecentHandouts() async {
+    if (!mounted) return;
     setState(() {
-      _historyFuture = _distributions.getRecentForHousehold(widget.householdCode);
+      _isLoadingHistory = true;
+      _historyError = null;
+    });
+    try {
+      final handouts = await _aidService.getRecentForHousehold(
+        widget.householdCode,
+      );
+      if (!mounted) return;
+      setState(() {
+        _recentHandouts = handouts;
+        _isLoadingHistory = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _historyError = 'Could not load recent handouts.';
+        _isLoadingHistory = false;
+      });
+    }
+  }
+
+  StockItem? get _selectedStockItem {
+    if (_selectedStockItemId == null) return null;
+    for (final item in _stockItems) {
+      if (item.id == _selectedStockItemId) return item;
+    }
+    return null;
+  }
+
+  void _onStockItemChanged(String? newId) {
+    setState(() {
+      _selectedStockItemId = newId;
+      final selected = _selectedStockItem;
+      if (selected != null) {
+        _itemNameController.text = selected.name;
+      } else {
+        _itemNameController.clear();
+      }
+      _submitError = null;
     });
   }
 
-  Future<void> _submit() async {
-    final qty = int.tryParse(_quantityController.text.trim());
-    if (qty == null || qty <= 0) {
-      setState(() => _error = 'Enter a valid quantity (1 or more).');
-      return;
-    }
+  Future<void> _handleSubmit() async {
+    if (!_formKey.currentState!.validate()) return;
 
-    final itemName = _selectedStockItem?.name ?? _itemController.text.trim();
-    if (itemName.isEmpty) {
-      setState(() => _error = 'Select a stock item or enter an item name.');
+    final selectedItem = _selectedStockItem;
+    final quantity = int.tryParse(_quantityController.text.trim()) ?? 0;
+    final itemName = _itemNameController.text.trim();
+    final notes = _notesController.text.trim();
+
+    if (selectedItem != null && quantity > selectedItem.quantity) {
+      setState(() {
+        _submitError =
+        'Only ${selectedItem.quantity} left in stock for ${selectedItem.name}.';
+      });
       return;
     }
 
     setState(() {
-      _submitting = true;
-      _error = null;
+      _isSubmitting = true;
+      _submitError = null;
     });
 
     try {
-      await _distributions.logDistribution(
+      final created = await _aidService.logDistribution(
         householdCode: widget.householdCode,
         itemName: itemName,
-        quantity: qty,
+        quantity: quantity,
         shelterId: widget.shelterId,
-        stockItem: _selectedStockItem,
-        notes: _notesController.text.trim(),
+        stockItem: selectedItem,
+        notes: notes.isEmpty ? null : notes,
       );
+
       if (!mounted) return;
-      _itemController.clear();
-      _quantityController.text = '1';
-      _notesController.clear();
-      setState(() => _selectedStockItem = null);
-      _reloadHistory();
+      setState(() {
+        _recentHandouts = [created, ..._recentHandouts];
+        _selectedStockItemId = null;
+        _itemNameController.clear();
+        _quantityController.text = '1';
+        _notesController.clear();
+        _isSubmitting = false;
+      });
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Logged $qty × $itemName for ${widget.householdCode}.'),
+          content:
+          Text('Logged $quantity × $itemName for ${widget.householdCode}'),
         ),
       );
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
-    } finally {
-      if (mounted) setState(() => _submitting = false);
+      setState(() {
+        _submitError = 'Failed to log handout. Please try again.';
+        _isSubmitting = false;
+      });
     }
-  }
-
-  String _formatTime(DateTime dt) {
-    final local = dt.toLocal();
-    final hh = local.hour.toString().padLeft(2, '0');
-    final mm = local.minute.toString().padLeft(2, '0');
-    return '${local.day}/${local.month} $hh:$mm';
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
+    final safeDropdownValue =
+    (_selectedStockItemId != null &&
+        _stockItems.any((item) => item.id == _selectedStockItemId))
+        ? _selectedStockItemId
+        : null;
+
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottomInset),
+      padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + bottomInset),
       child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.inventory_2_outlined),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Aid Distribution · ${widget.householdCode}',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.bold),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            StreamBuilder<List<StockItem>>(
-              stream: _stock.getStockStream(),
-              builder: (context, snapshot) {
-                final items = snapshot.data ?? const <StockItem>[];
-                if (items.isEmpty) return const SizedBox.shrink();
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: DropdownButtonFormField<StockItem?>(
-                    initialValue: _selectedStockItem,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Deduct from stock (optional)',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: [
-                      const DropdownMenuItem<StockItem?>(
-                        value: null,
-                        child: Text('Custom item (no stock deduction)'),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Header
+              Row(
+                children: [
+                  const Icon(Icons.inventory_2_outlined),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Aid Distribution · ${widget.householdCode}',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
-                      for (final item in items)
-                        DropdownMenuItem<StockItem?>(
-                          value: item,
-                          child: Text('${item.name} (${item.quantity} left)'),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      setState(() {
-                        _selectedStockItem = value;
-                        if (value != null) _itemController.text = value.name;
-                      });
-                    },
+                    ),
                   ),
-                );
-              },
-            ),
-            if (_selectedStockItem == null) ...[
-              TextField(
-                controller: _itemController,
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              // Stock item dropdown (keyed by String? id)
+              DropdownButtonFormField<String?>(
+                initialValue: safeDropdownValue,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Deduct from stock (optional)',
+                  border: OutlineInputBorder(),
+                ),
+                items: [
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text('Custom item (no stock deduction)'),
+                  ),
+                  ..._stockItems.map(
+                        (item) => DropdownMenuItem<String?>(
+                      value: item.id,
+                      child: Text(
+                        '${item.name} (${item.quantity} left)',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
+                onChanged: _isLoadingStock || _isSubmitting
+                    ? null
+                    : _onStockItemChanged,
+              ),
+              const SizedBox(height: 12),
+
+              // Item name
+              TextFormField(
+                controller: _itemNameController,
+                enabled: !_isSubmitting,
                 decoration: const InputDecoration(
                   labelText: 'Aid item name',
                   hintText: 'e.g. Hygiene kit, Baby formula',
                   border: OutlineInputBorder(),
                 ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Please enter an item name.';
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: 12),
-            ],
-            Row(
-              children: [
-                SizedBox(
-                  width: 120,
-                  child: TextField(
-                    controller: _quantityController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Quantity',
-                      border: OutlineInputBorder(),
+
+              // Quantity + Notes
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 100,
+                    child: TextFormField(
+                      controller: _quantityController,
+                      enabled: !_isSubmitting,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(
+                        labelText: 'Quantity',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        final qty = int.tryParse((value ?? '').trim());
+                        if (qty == null || qty <= 0) {
+                          return 'Enter a valid quantity (1 or more).';
+                        }
+                        return null;
+                      },
                     ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: _notesController,
-                    decoration: const InputDecoration(
-                      labelText: 'Notes (optional)',
-                      border: OutlineInputBorder(),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _notesController,
+                      enabled: !_isSubmitting,
+                      decoration: const InputDecoration(
+                        labelText: 'Notes (optional)',
+                        border: OutlineInputBorder(),
+                      ),
                     ),
                   ),
+                ],
+              ),
+
+              if (_submitError != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  _submitError!,
+                  style: TextStyle(color: theme.colorScheme.error),
                 ),
               ],
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ],
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: _submitting ? null : _submit,
-                icon: _submitting
+              const SizedBox(height: 16),
+
+              // Submit button
+              FilledButton.icon(
+                onPressed: _isSubmitting ? null : _handleSubmit,
+                icon: _isSubmitting
                     ? const SizedBox(
-                  width: 16,
-                  height: 16,
+                  width: 18,
+                  height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-                    : const Icon(Icons.add_task),
-                label: const Text('Log Aid Handout'),
+                    : const Icon(Icons.playlist_add_check),
+                label: Text(_isSubmitting ? 'Logging...' : 'Log Aid Handout'),
               ),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              'Recent handouts for ${widget.householdCode}',
-              style: Theme.of(context)
-                  .textTheme
-                  .titleSmall
-                  ?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            FutureBuilder<List<AidDistribution>>(
-              future: _historyFuture,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: Center(child: CircularProgressIndicator()),
-                  );
-                }
-                if (snapshot.hasError) {
-                  return const Text('Could not load recent handouts.');
-                }
-                final history = snapshot.data ?? const <AidDistribution>[];
-                if (history.isEmpty) {
-                  return const Text('No aid items logged for this household yet.');
-                }
-                return Column(
-                  children: [
-                    for (final entry in history)
-                      ListTile(
+              const SizedBox(height: 20),
+
+              // Recent handouts
+              Text(
+                'Recent handouts for ${widget.householdCode}',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+
+              if (_isLoadingHistory)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_historyError != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    _historyError!,
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                )
+              else if (_recentHandouts.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      'No aid items logged for this household yet.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                else
+                  ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: _recentHandouts.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (_, index) {
+                      final handout = _recentHandouts[index];
+                      final formattedDate = DateFormat('dd/MM HH:mm')
+                          .format(handout.distributedAt.toLocal());
+                      return ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.check_circle_outline),
-                        title: Text('${entry.quantity} × ${entry.itemName}'),
-                        subtitle: entry.notes != null && entry.notes!.isNotEmpty
-                            ? Text(entry.notes!)
+                        leading: const Icon(Icons.check_circle_outline, size: 20),
+                        title: Text('${handout.quantity} × ${handout.itemName}'),
+                        subtitle: (handout.notes != null &&
+                            handout.notes!.trim().isNotEmpty)
+                            ? Text(handout.notes!)
                             : null,
-                        trailing: Text(_formatTime(entry.distributedAt)),
-                      ),
-                  ],
-                );
-              },
-            ),
-          ],
+                        trailing: Text(
+                          formattedDate,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+            ],
+          ),
         ),
       ),
     );
