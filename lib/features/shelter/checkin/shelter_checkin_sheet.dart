@@ -1,6 +1,7 @@
 // ResQFlood | Shelter Manager | Check-in: Scan and check in (RQF-430)
 // RQF-431: check in, check out, live occupancy and flag need.
 // RQF-437: works with a weak signal. See _queueMove and _OfflineQueueCard.
+// RQF-440: manual household ID lookup and aid distribution log.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -14,6 +15,7 @@ import '../../../services/local_database.dart';
 import '../../../services/occupancy_service.dart';
 import '../../../services/offline_queue_service.dart';
 import '../../../services/sync_service.dart';
+import 'widgets/aid_distribution_sheet.dart';
 import 'widgets/checkin_actions_bar.dart';
 import 'widgets/flag_need_sheet.dart';
 import 'widgets/household_result_card.dart';
@@ -44,6 +46,8 @@ class ShelterCheckinSheet extends StatefulWidget {
 }
 
 class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
+  final _manualCodeController = TextEditingController();
+
   late final HouseholdService _service;
   late final OccupancyService _occupancy;
   StreamSubscription<Shelter?>? _shelterSubscription;
@@ -80,7 +84,7 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
     _loadWaiting();
     _refreshPendingCount();
     _shelterSubscription = _occupancy.watchMyShelter().listen(
-      (shelter) {
+          (shelter) {
         if (!mounted) return;
         setState(() {
           _shelter = shelter;
@@ -97,6 +101,7 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
 
   @override
   void dispose() {
+    _manualCodeController.dispose();
     _shelterSubscription?.cancel();
     _queueSubscription?.cancel();
     super.dispose();
@@ -158,8 +163,8 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
       household = null;
     }
     return (
-      household: household ?? Household(code: code, peopleCount: 0),
-      saved: household != null,
+    household: household ?? Household(code: code, peopleCount: 0),
+    saved: household != null,
     );
   }
 
@@ -243,9 +248,9 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
         }
         _message = networkFailure
             ? 'Network unavailable. Scan saved for later verification. '
-                  'The household has NOT been checked in or out yet. '
-                  'Use the buttons above to save it on this phone. It is sent '
-                  'when the signal is back.'
+            'The household has NOT been checked in or out yet. '
+            'Use the buttons above to save it on this phone. It is sent '
+            'when the signal is back.'
             : 'Household lookup failed: ${_errorText(error)}';
       });
     } finally {
@@ -351,10 +356,10 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
       final OccupancyChange change;
       try {
         change =
-            await (checkIn
-                    ? _occupancy.checkIn(code)
-                    : _occupancy.checkOut(code))
-                .timeout(_requestTimeout);
+        await (checkIn
+            ? _occupancy.checkIn(code)
+            : _occupancy.checkOut(code))
+            .timeout(_requestTimeout);
       } catch (error) {
         if (!_isLikelyNetworkError(error)) rethrow;
         // If the server did save it, sending it again changes nothing.
@@ -371,7 +376,7 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
         _completed = true;
         _household = null;
         _message =
-            '$action completed successfully. Household ID: $code\n'
+        '$action completed successfully. Household ID: $code\n'
             'People in the shelter now: ${change.currentOccupancy}';
       });
     } catch (error) {
@@ -412,7 +417,7 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
       _completed = true;
       _household = null;
       _message =
-          '${checkIn ? 'Check-in' : 'Check-out'} of $code is saved on this '
+      '${checkIn ? 'Check-in' : 'Check-out'} of $code is saved on this '
           'phone and waits for the signal.'
           '${checkIn ? ' The capacity is checked again when it is sent.' : ''}';
     });
@@ -533,6 +538,37 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
               ),
               const SizedBox(height: 12),
               QrScannerView(onScanned: _onScanned, enabled: !_loading),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _manualCodeController,
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: const InputDecoration(
+                        labelText: 'Or enter household ID',
+                        hintText: 'e.g. HH-8402',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      onSubmitted: (value) {
+                        final code = value.trim();
+                        if (code.isNotEmpty) _onScanned(code);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: _loading
+                        ? null
+                        : () {
+                      final code = _manualCodeController.text.trim();
+                      if (code.isNotEmpty) _onScanned(code);
+                    },
+                    child: const Text('Find'),
+                  ),
+                ],
+              ),
             ],
             if (_loading) ...[
               const SizedBox(height: 20),
@@ -544,6 +580,18 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
                 _DetailsMissingCard(code: household.code)
               else
                 HouseholdResultCard(household: household),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _loading
+                    ? null
+                    : () => AidDistributionSheet.show(
+                  context,
+                  householdCode: household.code,
+                  shelterId: _shelter?.id,
+                ),
+                icon: const Icon(Icons.inventory_2_outlined),
+                label: const Text('Log Aid Handout'),
+              ),
               const SizedBox(height: 8),
               OutlinedButton(
                 onPressed: _loading ? null : _scanAnother,
@@ -649,9 +697,9 @@ class _OfflineQueueCard extends StatelessWidget {
     final data = item.decodedPayload;
     return switch (item.requestType) {
       LocalDatabase.requestTypeShelterCheckIn =>
-        'Check-in ${data['household_code']}',
+      'Check-in ${data['household_code']}',
       LocalDatabase.requestTypeShelterCheckOut =>
-        'Check-out ${data['household_code']}',
+      'Check-out ${data['household_code']}',
       _ => 'Household without QR, ${data['people_count']} people',
     };
   }
@@ -671,7 +719,7 @@ class _OfflineQueueCard extends StatelessWidget {
               title: Text('${items.length} waiting to be sent'),
               subtitle: const Text(
                 'Saved on this phone. Sent in this order when the signal is '
-                'back.',
+                    'back.',
               ),
             ),
             for (final (index, item) in items.indexed)
@@ -701,7 +749,7 @@ class _DetailsMissingCard extends StatelessWidget {
         title: Text(code),
         subtitle: const Text(
           'The details of this household are not on this phone. Ask the '
-          'family for the number of people and any medical needs.',
+              'family for the number of people and any medical needs.',
         ),
       ),
     );
