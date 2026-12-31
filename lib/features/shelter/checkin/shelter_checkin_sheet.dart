@@ -1,14 +1,19 @@
 // ResQFlood | Shelter Manager | Check-in: Scan and check in (RQF-430)
 // RQF-431: check in, check out, live occupancy and flag need.
+// RQF-437: works with a weak signal. See _queueMove and _OfflineQueueCard.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../models/household.dart';
+import '../../../models/offline_item.dart';
 import '../../../models/shelter.dart';
 import '../../../services/household_service.dart';
+import '../../../services/local_database.dart';
 import '../../../services/occupancy_service.dart';
+import '../../../services/offline_queue_service.dart';
+import '../../../services/sync_service.dart';
 import 'widgets/checkin_actions_bar.dart';
 import 'widgets/flag_need_sheet.dart';
 import 'widgets/household_result_card.dart';
@@ -19,12 +24,20 @@ class ShelterCheckinSheet extends StatefulWidget {
     super.key,
     HouseholdService? householdService,
     this.occupancyService,
+    this.queueService,
+    this.syncService,
+    this.currentUserId,
   }) : _householdService = householdService;
 
   final HouseholdService? _householdService;
 
   /// Tests pass a fake service. The app uses the real one.
   final OccupancyService? occupancyService;
+
+  // RQF-437: tests pass their own. The app uses the shared ones.
+  final OfflineQueueService? queueService;
+  final SyncService? syncService;
+  final String? Function()? currentUserId;
 
   @override
   State<ShelterCheckinSheet> createState() => _ShelterCheckinSheetState();
@@ -41,15 +54,39 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
   bool _completed = false;
   List<String> _pendingScans = [];
 
+  // RQF-437
+  static const Duration _requestTimeout = Duration(seconds: 12);
+  late final OfflineQueueService _queue;
+  late final SyncService _sync;
+  StreamSubscription<List<OfflineItem>>? _queueSubscription;
+
+  /// Check-ins and check-outs that are not sent yet, oldest first.
+  List<OfflineItem> _waiting = [];
+
+  /// The last request did not reach the server.
+  bool _offline = false;
+
+  /// The household was scanned offline and its details are not on this phone.
+  bool _detailsMissing = false;
+
   @override
   void initState() {
     super.initState();
     _service = widget._householdService ?? HouseholdService();
     _occupancy = widget.occupancyService ?? OccupancyService();
+    _queue = widget.queueService ?? OfflineQueueService.instance;
+    _sync = widget.syncService ?? SyncService.instance;
+    _queueSubscription = _queue.itemsStream.listen(_showWaiting);
+    _loadWaiting();
     _refreshPendingCount();
     _shelterSubscription = _occupancy.watchMyShelter().listen(
       (shelter) {
-        if (mounted) setState(() => _shelter = shelter);
+        if (!mounted) return;
+        setState(() {
+          _shelter = shelter;
+          // RQF-437: a live count means that the signal is back.
+          if (shelter != null) _offline = false;
+        });
       },
       // An old count could be wrong, so none is shown until it is live again.
       onError: (_) {
@@ -61,7 +98,90 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
   @override
   void dispose() {
     _shelterSubscription?.cancel();
+    _queueSubscription?.cancel();
     super.dispose();
+  }
+
+  String? get _userId {
+    try {
+      final currentUserId = widget.currentUserId;
+      return currentUserId != null
+          ? currentUserId()
+          : Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _showWaiting(List<OfflineItem> items) {
+    final userId = _userId;
+    if (!mounted || userId == null) return;
+    setState(() {
+      _waiting = items
+          .where((item) => ShelterOfflineQueue.isWaiting(item, userId))
+          .toList();
+    });
+  }
+
+  Future<void> _loadWaiting() async {
+    try {
+      _showWaiting(await _queue.getAllItems());
+    } catch (_) {
+      // The queue sends its items again after the next change.
+    }
+  }
+
+  /// Keeps the household on this phone for the next offline scan.
+  Future<void> _remember(Household household, {required bool checkedIn}) async {
+    final userId = _userId;
+    if (userId == null) return;
+    try {
+      await LocalDatabase.instance.rememberShelterHousehold(
+        userId,
+        household,
+        checkedIn: checkedIn,
+      );
+    } catch (_) {
+      // Only the offline copy is missing. The check-in itself is not changed.
+    }
+  }
+
+  /// The household from this phone, or only its ID when it is not saved here.
+  Future<({Household household, bool saved})> _findOffline(String code) async {
+    Household? household;
+    try {
+      final snapshot = await LocalDatabase.instance.readShelterHouseholds(
+        _userId ?? '',
+      );
+      household = snapshot.households[code];
+    } catch (_) {
+      household = null;
+    }
+    return (
+      household: household ?? Household(code: code, peopleCount: 0),
+      saved: household != null,
+    );
+  }
+
+  /// A waiting check-in or check-out is newer than the saved details.
+  Household _withWaiting(Household household) {
+    final inside = ShelterOfflineQueue.queuedPresence(_waiting, household.code);
+    if (inside == null || inside == household.alreadyCheckedIn) {
+      return household;
+    }
+    return Household(
+      code: household.code,
+      peopleCount: household.peopleCount,
+      residentName: household.residentName,
+      elderly: household.elderly,
+      adults: household.adults,
+      children: household.children,
+      infants: household.infants,
+      disabled: household.disabled,
+      medicalNotes: household.medicalNotes,
+      mobilityNotes: household.mobilityNotes,
+      alreadyCheckedIn: inside,
+    );
   }
 
   Future<void> _refreshPendingCount() async {
@@ -87,10 +207,14 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
     });
 
     try {
-      final household = await _service.findByCode(code);
+      final found = await _service.findByCode(code).timeout(_requestTimeout);
+      unawaited(_remember(found, checkedIn: found.alreadyCheckedIn));
 
       if (!mounted) return;
+      final household = _withWaiting(found);
       setState(() {
+        _offline = false;
+        _detailsMissing = false;
         _household = household;
         _message = household.alreadyCheckedIn
             ? null
@@ -108,11 +232,20 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
         }
       }
 
+      final offline = networkFailure ? await _findOffline(code) : null;
+
       if (!mounted) return;
       setState(() {
+        _offline = networkFailure;
+        if (offline != null) {
+          _household = _withWaiting(offline.household);
+          _detailsMissing = !offline.saved;
+        }
         _message = networkFailure
             ? 'Network unavailable. Scan saved for later verification. '
-                  'The household has NOT been checked in.'
+                  'The household has NOT been checked in or out yet. '
+                  'Use the buttons above to save it on this phone. It is sent '
+                  'when the signal is back.'
             : 'Household lookup failed: ${_errorText(error)}';
       });
     } finally {
@@ -124,6 +257,8 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
       error is PostgrestException ? error.message : '$error';
 
   bool _isLikelyNetworkError(Object error) {
+    if (error is TimeoutException) return true;
+
     final type = error.runtimeType.toString().toLowerCase();
     final message = error.toString().toLowerCase();
 
@@ -156,9 +291,11 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
     });
 
     try {
-      final household = await _service.findByCode(code);
+      final found = await _service.findByCode(code).timeout(_requestTimeout);
+      unawaited(_remember(found, checkedIn: found.alreadyCheckedIn));
 
       if (!mounted) return;
+      final household = _withWaiting(found);
 
       if (household.alreadyCheckedIn) {
         await _service.removePendingScan(code);
@@ -167,6 +304,8 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
 
       if (!mounted) return;
       setState(() {
+        _offline = false;
+        _detailsMissing = false;
         _household = household;
         _message = household.alreadyCheckedIn
             ? null
@@ -203,9 +342,27 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
     });
 
     try {
-      final change = checkIn
-          ? await _occupancy.checkIn(code)
-          : await _occupancy.checkOut(code);
+      // RQF-437: when others are waiting, this one waits behind them.
+      if (_offline || _waiting.isNotEmpty) {
+        await _queueMove(household, checkIn: checkIn);
+        return;
+      }
+
+      final OccupancyChange change;
+      try {
+        change =
+            await (checkIn
+                    ? _occupancy.checkIn(code)
+                    : _occupancy.checkOut(code))
+                .timeout(_requestTimeout);
+      } catch (error) {
+        if (!_isLikelyNetworkError(error)) rethrow;
+        // If the server did save it, sending it again changes nothing.
+        await _queueMove(household, checkIn: checkIn);
+        return;
+      }
+      unawaited(_remember(household, checkedIn: checkIn));
+      unawaited(_sync.clearShelterConflicts(code).catchError((Object _) {}));
       await _service.removePendingScan(code);
       await _refreshPendingCount();
 
@@ -224,6 +381,58 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
       });
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  /// RQF-437: saves the check-in or check-out in the offline queue.
+  Future<void> _queueMove(Household household, {required bool checkIn}) async {
+    final userId = _userId;
+    if (userId == null) throw StateError('Please sign in again.');
+
+    final code = household.code;
+    final people = household.peopleCount;
+    if (checkIn) {
+      await _queue.queueShelterCheckIn(
+        userId: userId,
+        code: code,
+        peopleCount: people,
+      );
+    } else {
+      await _queue.queueShelterCheckOut(
+        userId: userId,
+        code: code,
+        peopleCount: people,
+      );
+    }
+    await _service.removePendingScan(code);
+    await _refreshPendingCount();
+
+    if (!mounted) return;
+    setState(() {
+      _completed = true;
+      _household = null;
+      _message =
+          '${checkIn ? 'Check-in' : 'Check-out'} of $code is saved on this '
+          'phone and waits for the signal.'
+          '${checkIn ? ' The capacity is checked again when it is sent.' : ''}';
+    });
+  }
+
+  Future<void> _retryConflict(ShelterSyncConflict conflict) async {
+    try {
+      await _sync.retryShelterConflict(conflict);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _message = 'Could not try again: ${_errorText(error)}');
+    }
+  }
+
+  Future<void> _dismissConflict(ShelterSyncConflict conflict) async {
+    try {
+      await _sync.dismissShelterConflict(conflict);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _message = 'Could not remove it: ${_errorText(error)}');
     }
   }
 
@@ -269,6 +478,20 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
           // Room at the bottom, so the + button never covers the last button.
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
           children: [
+            ValueListenableBuilder<List<ShelterSyncConflict>>(
+              valueListenable: _sync.shelterConflicts,
+              builder: (context, conflicts, _) => Column(
+                children: [
+                  for (final conflict in conflicts)
+                    _ConflictCard(
+                      conflict: conflict,
+                      onRetry: () => _retryConflict(conflict),
+                      onDismiss: () => _dismissConflict(conflict),
+                    ),
+                ],
+              ),
+            ),
+            if (_waiting.isNotEmpty) _OfflineQueueCard(items: _waiting),
             if (pendingCount > 0)
               Card(
                 color: Colors.orange.withValues(alpha: 0.12),
@@ -317,7 +540,10 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
             ],
             if (household != null) ...[
               const SizedBox(height: 20),
-              HouseholdResultCard(household: household),
+              if (_detailsMissing)
+                _DetailsMissingCard(code: household.code)
+              else
+                HouseholdResultCard(household: household),
               const SizedBox(height: 8),
               OutlinedButton(
                 onPressed: _loading ? null : _scanAnother,
@@ -326,7 +552,8 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
             ],
             const SizedBox(height: 16),
             CheckinActionsBar(
-              shelter: _shelter,
+              // Offline, the last count can be old. It is checked on sync.
+              shelter: _offline ? null : _shelter,
               household: household,
               busy: _loading,
               onCheckIn: () => _checkInOrOut(checkIn: true),
@@ -340,7 +567,9 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
                   padding: const EdgeInsets.all(16),
                   child: Text(
                     _message!,
-                    style: TextStyle(color: _completed ? Colors.green : null),
+                    style: TextStyle(
+                      color: _completed && !_offline ? Colors.green : null,
+                    ),
                   ),
                 ),
               ),
@@ -354,6 +583,125 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// RQF-437: a queued item that the server refused, for example because the
+/// shelter became full.
+class _ConflictCard extends StatelessWidget {
+  const _ConflictCard({
+    required this.conflict,
+    required this.onRetry,
+    required this.onDismiss,
+  });
+
+  final ShelterSyncConflict conflict;
+  final VoidCallback onRetry;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Card(
+      key: Key('shelter_conflict_${conflict.clientId}'),
+      color: colors.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+        child: DefaultTextStyle.merge(
+          style: TextStyle(color: colors.onErrorContainer),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                conflict.title,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              Text(conflict.reason),
+              OverflowBar(
+                children: [
+                  TextButton(
+                    onPressed: onRetry,
+                    child: const Text('Try again'),
+                  ),
+                  TextButton(onPressed: onDismiss, child: const Text('Remove')),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// RQF-437: check-ins and check-outs that wait for the signal.
+class _OfflineQueueCard extends StatelessWidget {
+  const _OfflineQueueCard({required this.items});
+
+  final List<OfflineItem> items;
+
+  static String _label(OfflineItem item) {
+    final data = item.decodedPayload;
+    return switch (item.requestType) {
+      LocalDatabase.requestTypeShelterCheckIn =>
+        'Check-in ${data['household_code']}',
+      LocalDatabase.requestTypeShelterCheckOut =>
+        'Check-out ${data['household_code']}',
+      _ => 'Household without QR, ${data['people_count']} people',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      key: const Key('shelter_offline_queue'),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.schedule_send),
+              title: Text('${items.length} waiting to be sent'),
+              subtitle: const Text(
+                'Saved on this phone. Sent in this order when the signal is '
+                'back.',
+              ),
+            ),
+            for (final (index, item) in items.indexed)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Text('${index + 1}. ${_label(item)}'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// RQF-437: no counts and no alerts are shown, because they are not known.
+class _DetailsMissingCard extends StatelessWidget {
+  const _DetailsMissingCard({required this.code});
+
+  final String code;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      key: const Key('household_details_missing'),
+      child: ListTile(
+        leading: const Icon(Icons.help_outline),
+        title: Text(code),
+        subtitle: const Text(
+          'The details of this household are not on this phone. Ask the '
+          'family for the number of people and any medical needs.',
         ),
       ),
     );

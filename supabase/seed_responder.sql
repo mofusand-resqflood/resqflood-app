@@ -24,19 +24,18 @@ VALUES
 ('66000000-0000-4000-8000-000000000006','00000000-0000-0000-0000-000000000000','authenticated','authenticated','+601111111116', now(), now(), now())  -- Field 2
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO public.profiles (id, role, full_name, member_id, pin, station_id)
+INSERT INTO public.profiles (id, role, full_name, member_id, station_id)
 VALUES
-('66000000-0000-4000-8000-000000000001', 'dispatcher', 'Disp Sarah', 'DISP-001', '1234', '55000000-0000-4000-8000-000000000001'),
-('66000000-0000-4000-8000-000000000002', 'dispatcher', 'Disp Ahmad', 'DISP-002', '1234', '55000000-0000-4000-8000-000000000002'),
-('66000000-0000-4000-8000-000000000003', 'team_lead', 'Lead Ravi', 'LEAD-001', '1234', '55000000-0000-4000-8000-000000000001'),
-('66000000-0000-4000-8000-000000000004', 'team_lead', 'Lead Mei', 'LEAD-002', '1234', '55000000-0000-4000-8000-000000000002'),
-('66000000-0000-4000-8000-000000000005', 'field_responder', 'Field John', 'FLD-001', '1234', '55000000-0000-4000-8000-000000000001'),
-('66000000-0000-4000-8000-000000000006', 'field_responder', 'Field Ali', 'FLD-002', '1234', '55000000-0000-4000-8000-000000000002')
+('66000000-0000-4000-8000-000000000001', 'dispatcher', 'Disp Sarah', 'DISP-001', '55000000-0000-4000-8000-000000000001'),
+('66000000-0000-4000-8000-000000000002', 'dispatcher', 'Disp Ahmad', 'DISP-002', '55000000-0000-4000-8000-000000000002'),
+('66000000-0000-4000-8000-000000000003', 'team_lead', 'Lead Ravi', 'LEAD-001', '55000000-0000-4000-8000-000000000001'),
+('66000000-0000-4000-8000-000000000004', 'team_lead', 'Lead Mei', 'LEAD-002', '55000000-0000-4000-8000-000000000002'),
+('66000000-0000-4000-8000-000000000005', 'field_responder', 'Field John', 'FLD-001', '55000000-0000-4000-8000-000000000001'),
+('66000000-0000-4000-8000-000000000006', 'field_responder', 'Field Ali', 'FLD-002', '55000000-0000-4000-8000-000000000002')
 ON CONFLICT (id) DO UPDATE SET
 role = excluded.role,
 full_name = excluded.full_name,
 member_id = excluded.member_id,
-pin = excluded.pin,
 station_id = excluded.station_id;
 
 -- 3. ADD 3 TEAMS WITH ZONES
@@ -87,9 +86,8 @@ ON CONFLICT (id) DO NOTHING;
 
 -- 7. MAKE THE 6 MEMBERS ABLE TO SIGN IN (RQF-353 + RQF-355)
 -- The real login (member_login Edge Function) checks public.responder_members,
--- not profiles.pin. Test PIN for every member: 123456 (6 digits, stored hashed
+-- Ask the project owner for the test PIN (6 digits, stored hashed
 -- with PBKDF2-HMAC-SHA256, 100,000 rounds, same as admin_create_member).
--- The plain 4-digit PIN in profiles.pin above is not used by the app.
 WITH seeded(id, station_id, member_id, email) AS (
 VALUES
 ('66000000-0000-4000-8000-000000000001', 'STN-ALPHA', 'DISP-001', 'disp-001.stn-alpha@members.resqflood.internal'),

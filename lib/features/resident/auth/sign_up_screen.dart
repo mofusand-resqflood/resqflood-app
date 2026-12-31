@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/app_routes.dart';
 import '../../../services/phone_auth_service.dart';
 import 'otp_verify_screen.dart';
+import '../profile/privacy_notice_screen.dart';
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key, this.authService});
@@ -23,6 +24,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
   late final PhoneAuthService _authService;
 
   bool _isLoading = false;
+  bool _acceptedPrivacy = false;
 
   @override
   void initState() {
@@ -60,6 +62,14 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   Future<void> _handleSignUp() async {
     if (!_formKey.currentState!.validate()) return;
+    if (!_acceptedPrivacy) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please agree to the privacy notice first.'),
+        ),
+      );
+      return;
+    }
 
     setState(() => _isLoading = true);
 
@@ -174,7 +184,28 @@ class _SignUpScreenState extends State<SignUpScreen> {
                   ),
                   validator: _validateAddress,
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 16),
+                CheckboxListTile(
+                  key: const Key('privacy_consent'),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: _acceptedPrivacy,
+                  onChanged: (value) =>
+                      setState(() => _acceptedPrivacy = value ?? false),
+                  title: const Text('I agree to the privacy notice.'),
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const PrivacyNoticeScreen(),
+                      ),
+                    ),
+                    child: const Text('Read the privacy notice'),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 FilledButton(
                   style: FilledButton.styleFrom(minimumSize: const Size(0, 56)),
                   onPressed: _isLoading ? null : _handleSignUp,

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../../../../services/dispatch_match_service.dart';
 import '../../../../services/pledge_service.dart';
 import '../../pledge/new_aid_pledge_sheet.dart';
+import '../../../../models/area_need.dart';
+import '../../../../services/needs_service.dart';
 
 /// Callback fired when the manager taps "Pledge This Aid Now" with the
 /// pre-filled area and items.
@@ -16,7 +18,8 @@ class TopNeedCard extends StatefulWidget {
     super.key,
     this.recommendation,
     this.service,
-    this.sectors = kSampleSectors,
+    this.sectors,
+    this.needsService = const NeedsService(),
     this.onPledge,
     this.pledgeService,
   });
@@ -27,8 +30,10 @@ class TopNeedCard extends StatefulWidget {
   /// Optional service override (used in tests).
   final DispatchMatchService? service;
 
-  /// Candidate sectors to rank.
-  final List<SectorNeed> sectors;
+  /// Candidate sectors to rank. When null, the real shelter needs are read.
+  final List<SectorNeed>? sectors;
+
+  final NeedsService needsService;
 
   /// Called when "Pledge This Aid Now" is tapped. When null (the normal case)
   /// the pledge form opens with the area and items pre-filled.
@@ -42,15 +47,29 @@ class TopNeedCard extends StatefulWidget {
 }
 
 class _TopNeedCardState extends State<TopNeedCard> {
-  Future<TopNeedRecommendation>? _future;
+  Future<TopNeedRecommendation?>? _future;
 
   @override
   void initState() {
     super.initState();
     if (widget.recommendation == null) {
-      final svc = widget.service ?? const DispatchMatchService();
-      _future = svc.getTopNeed(sectors: widget.sectors);
+      _future = _load();
     }
+  }
+
+  /// Null when no shelter has an unmet need, or the needs cannot be read.
+  Future<TopNeedRecommendation?> _load() async {
+    var sectors = widget.sectors;
+    if (sectors == null) {
+      try {
+        sectors = sectorsFromNeeds(await widget.needsService.getAreaNeeds());
+      } catch (_) {
+        return null;
+      }
+    }
+    if (sectors.isEmpty) return null;
+    final service = widget.service ?? const DispatchMatchService();
+    return service.getTopNeed(sectors: sectors);
   }
 
   Future<void> _handlePledge(
@@ -77,9 +96,20 @@ class _TopNeedCardState extends State<TopNeedCard> {
       );
     }
 
-    return FutureBuilder<TopNeedRecommendation>(
+    return FutureBuilder<TopNeedRecommendation?>(
       future: _future,
       builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.done &&
+            snapshot.data == null) {
+          return const Card(
+            key: Key('top_need_card_empty'),
+            margin: EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: ListTile(
+              leading: Icon(Icons.check_circle_outline),
+              title: Text('No unmet shelter needs to show.'),
+            ),
+          );
+        }
         if (!snapshot.hasData) {
           return const Card(
             key: Key('top_need_card_loading'),
@@ -98,6 +128,32 @@ class _TopNeedCardState extends State<TopNeedCard> {
       },
     );
   }
+}
+
+/// One ranking entry per area that still has an unmet need.
+List<SectorNeed> sectorsFromNeeds(List<AreaNeed> needs) {
+  final sectors = <SectorNeed>[];
+  for (final need in needs) {
+    final items = [
+      for (final supply in need.supply)
+        if (supply.needed > supply.supplied)
+          SectorNeedItem(
+            name: supply.category,
+            unmetQuantity: (supply.needed - supply.supplied).ceil(),
+            unit: 'units',
+            availableStock: supply.supplied.floor(),
+          ),
+    ];
+    if (items.isEmpty) continue;
+    sectors.add(
+      SectorNeed(
+        area: need.targetArea,
+        severity: need.severityRank + 1,
+        items: items,
+      ),
+    );
+  }
+  return sectors;
 }
 
 class _TopNeedCardContent extends StatelessWidget {

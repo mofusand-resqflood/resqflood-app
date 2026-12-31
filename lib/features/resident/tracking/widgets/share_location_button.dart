@@ -3,6 +3,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../../models/sos_request.dart';
 import '../../../../services/share_link_service.dart';
+import '../../../../core/tr.dart';
 
 /// RQF-320: lets the resident share a live location link with family
 /// through any app on the phone (WhatsApp, Telegram, SMS, email...).
@@ -138,7 +139,7 @@ class _ShareLocationButtonState extends State<ShareLocationButton> {
                       ? Icons.location_off_outlined
                       : Icons.share_location_outlined,
                 ),
-          label: Text(
+          label: TrText(
             _sharing ? 'Getting your location...' : 'Share My Location',
           ),
           style: OutlinedButton.styleFrom(

@@ -1,5 +1,6 @@
 // RQF-438: unloading checklist and proof of delivery gate.
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -115,9 +116,15 @@ class _FakePodService extends PodService {
   Object? failWith;
 
   @override
+  Future<List<PledgeOption>> openPledges(String convoyId) async => const [];
+
+  @override
   Future<void> submitProofOfDelivery({
     required String convoyId,
     required String receivedBy,
+    required Uint8List photoBytes,
+    required Uint8List signatureBytes,
+    String? aidPledgeId,
     String? notes,
   }) async {
     if (failWith != null) throw failWith!;
@@ -319,6 +326,8 @@ void main() {
       }
       addTearDown(convoyService.dispose);
       final podService = _FakePodService();
+      await tester.binding.setSurfaceSize(const Size(800, 2000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
 
       await tester.pumpWidget(
         MaterialApp(
@@ -326,6 +335,8 @@ void main() {
             convoyId: _convoyId,
             convoyService: convoyService,
             podService: podService,
+            photoPicker: (_) async => Uint8List.fromList([1, 2, 3]),
+            signatureExporter: () async => Uint8List.fromList([4, 5, 6]),
           ),
         ),
       );
@@ -359,6 +370,8 @@ void main() {
       expect(find.byKey(const Key('pod_checklist_gate_warning')), findsNothing);
       expect(submitButton(tester).onPressed, isNotNull);
 
+      await tester.tap(find.byKey(const Key('pod_camera_button')));
+      await tester.pump();
       await tester.enterText(
         find.byKey(const Key('pod_received_by_field')),
         'Aini binti Ali',
@@ -379,10 +392,12 @@ void main() {
     ) async {
       final (_, pod) = await openForm(tester, confirmed: true);
 
+      await tester.tap(find.byKey(const Key('pod_camera_button')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('pod_submit_button')));
       await tester.pump();
       expect(
-        find.text('Please enter the name of the person receiving.'),
+        find.text('Please enter the receiving officer name.'),
         findsOneWidget,
       );
 
