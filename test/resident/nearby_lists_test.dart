@@ -1,4 +1,5 @@
 // RQF-322 open shelters and RQF-323 verified blocked roads (Nearby tab).
+import 'package:geolocator/geolocator.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -95,7 +96,7 @@ void main() {
 
   group('RQF-322 saved shelter list', () {
     test('is sorted nearest first', () async {
-      // Without a GPS fix the service measures from Shah Alam (3.0738, 101.5183).
+      // The phone is in Shah Alam.
       final rows = [
         {
           'id': 'far',
@@ -129,7 +130,20 @@ void main() {
         'cached_open_shelters': jsonEncode(rows),
       });
 
-      final shelters = await NearbyService().getCachedShelters();
+      final shelters = await NearbyService(
+        positionReader: () async => Position(
+          latitude: 3.0738,
+          longitude: 101.5183,
+          timestamp: DateTime(2027),
+          accuracy: 5,
+          altitude: 0,
+          altitudeAccuracy: 0,
+          heading: 0,
+          headingAccuracy: 0,
+          speed: 0,
+          speedAccuracy: 0,
+        ),
+      ).getCachedShelters();
 
       expect(shelters.map((s) => s.name).toList(), ['Near', 'Mid', 'Far']);
       expect(shelters.every((s) => s.distance != null), isTrue);

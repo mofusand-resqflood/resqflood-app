@@ -52,10 +52,15 @@ function fakeNetwork(options: {
   authStatus?: number;
   gemini?: unknown;
   geminiStatus?: number;
+  withinQuota?: boolean;
 }) {
   const calls: string[] = [];
   const fetchFn = ((input: string | URL | Request) => {
     const url = String(input instanceof Request ? input.url : input);
+    if (url.includes("/rpc/consume_ai_quota")) {
+      calls.push("quota");
+      return Promise.resolve(jsonResponse(options.withinQuota ?? true));
+    }
     calls.push(url.includes("/auth/v1/user") ? "auth" : "gemini");
     if (url.includes("/auth/v1/user")) {
       return Promise.resolve(
@@ -141,7 +146,7 @@ Deno.test("a signed-in resident gets the extracted details", withEnv(ENV, async 
     help_type: "Water Inside House",
     summary: "Water in the house, 4 people",
   });
-  assert.deepStrictEqual(net.calls, ["auth", "gemini"]);
+  assert.deepStrictEqual(net.calls, ["auth", "quota", "gemini"]);
 }));
 
 Deno.test("odd AI output is made safe: count at least 1, help type Evacuation", withEnv(
@@ -163,7 +168,7 @@ Deno.test("a signed-in resident with an empty message gets 400", withEnv(ENV, as
   const net = fakeNetwork({});
   const res = await handleRequest(post({ message: "   " }), net.fetchFn);
   assert.deepStrictEqual(res.status, 400);
-  assert.deepStrictEqual(net.calls, ["auth"]);
+  assert.deepStrictEqual(net.calls, ["auth", "quota"]);
 }));
 
 Deno.test("no Gemini key gives 500", withEnv({ ...ENV, GEMINI_API_KEY: undefined }, async () => {
@@ -179,6 +184,20 @@ Deno.test("both Gemini models failing gives 502 so the app uses the manual form"
     const res = await handleRequest(post({ message: "tolong" }), net.fetchFn);
     assert.deepStrictEqual(res.status, 502);
     assert.match((await res.json()).error, /Gemini/);
-    assert.deepStrictEqual(net.calls, ["auth", "gemini", "gemini"]);
+    assert.deepStrictEqual(net.calls, ["auth", "quota", "gemini", "gemini"]);
   },
 ));
+
+Deno.test("over the hourly limit gives 429 and Gemini is not called", withEnv(ENV, async () => {
+  const net = fakeNetwork({ withinQuota: false });
+  const res = await handleRequest(post({ message: "tolong" }), net.fetchFn);
+  assert.deepStrictEqual(res.status, 429);
+  assert.deepStrictEqual(net.calls, ["auth", "quota"]);
+}));
+
+Deno.test("a very long message is refused before Gemini", withEnv(ENV, async () => {
+  const net = fakeNetwork({});
+  const res = await handleRequest(post({ message: "a".repeat(2001) }), net.fetchFn);
+  assert.deepStrictEqual(res.status, 413);
+  assert.deepStrictEqual(net.calls, ["auth", "quota"]);
+}));
