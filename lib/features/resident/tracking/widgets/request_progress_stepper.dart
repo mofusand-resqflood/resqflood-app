@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/tr.dart';
 
 class RequestProgressStepper extends StatelessWidget {
   const RequestProgressStepper({
@@ -77,7 +78,7 @@ class RequestProgressStepper extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            TrText(
               'Request Progress',
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
@@ -160,7 +161,7 @@ class RequestProgressStepper extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  TrText(
                     milestone.title,
                     style: theme.textTheme.bodyLarge?.copyWith(
                       fontWeight: FontWeight.w600,

@@ -69,6 +69,12 @@ void main() {
     }
 
     Future<void> submit(WidgetTester tester) async {
+      final consent = find.byKey(const Key('privacy_consent'));
+      await tester.ensureVisible(consent);
+      if (tester.widget<CheckboxListTile>(consent).value != true) {
+        await tester.tap(consent);
+        await tester.pump();
+      }
       await tester.ensureVisible(find.text('Send Verification Code'));
       await tester.tap(find.text('Send Verification Code'));
       await tester.pump();

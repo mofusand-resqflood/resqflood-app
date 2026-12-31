@@ -12,6 +12,7 @@ import 'widgets/quick_update_buttons.dart';
 import 'widgets/request_progress_stepper.dart';
 import 'widgets/safety_guidance_card.dart';
 import 'widgets/share_location_button.dart';
+import '../../../core/tr.dart';
 
 class ActiveRequestScreen extends StatefulWidget {
   const ActiveRequestScreen({super.key, this.trackingService});
@@ -147,7 +148,8 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Active Request')),
+      appBar: AppBar(title: const TrText(
+'Active Request')),
       body: StreamBuilder<SosRequest?>(
         stream: _requestStream,
         builder: (context, snapshot) {
@@ -174,8 +176,8 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
             return const Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
-                child: Text(
-                  'You do not have an active emergency request.',
+                child: TrText(
+'You do not have an active emergency request.',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -190,8 +192,8 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
               const Icon(Icons.emergency, size: 48, color: Colors.red),
               const SizedBox(height: 12),
 
-              const Text(
-                'Your request is being tracked',
+              const TrText(
+'Your request is being tracked',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
               ),
@@ -204,8 +206,8 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'CURRENT STATUS',
+                      const TrText(
+'CURRENT STATUS',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -223,8 +225,8 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
                       ),
                       const Divider(height: 28),
 
-                      const Text(
-                        'LAST-KNOWN ETA',
+                      const TrText(
+'LAST-KNOWN ETA',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -263,8 +265,8 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
               const SizedBox(height: 20),
 
               // RQF-315: Live ETA map showing resident, team and ETA.
-              const Text(
-                'LIVE ETA MAP',
+              const TrText(
+'LIVE ETA MAP',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.bold,
@@ -308,8 +310,8 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
               ),
 
               // Four-stage rescue progress tracker.
-              const Text(
-                'RESCUE PROGRESS',
+              const TrText(
+'RESCUE PROGRESS',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.bold,

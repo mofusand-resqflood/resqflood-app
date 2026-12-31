@@ -3,7 +3,7 @@
 This document contains the test accounts for local development and testing.
 **Do not use real service phone numbers.**
 
-All test numbers use the fixed OTP: **`123456`** (configured in `supabase/config.toml`).
+Ask the project owner for the test OTP and PINs. They are not written here because this repository is public.
 
 ## Resident Accounts
 | Role | Phone Number | Name |
@@ -12,7 +12,7 @@ All test numbers use the fixed OTP: **`123456`** (configured in `supabase/config
 | Resident | +60123450002 | Lim Wei Jie |
 
 ## Responder Accounts (RQF-353)
-*Login Method: Station ID, Member ID, PIN (Use PIN: `123456` for all test accounts; the login needs exactly 6 digits)*
+*Login Method: Station ID, Member ID, PIN (Ask the project owner for the PIN; the login needs exactly 6 digits)*
 
 | Role | Station ID | Member ID | Name |
 |------|------------|-----------|------|
@@ -24,7 +24,7 @@ All test numbers use the fixed OTP: **`123456`** (configured in `supabase/config
 | Field Responder | STN-BETA | FLD-002 | Field Ali |
 
 ## Shelter Manager Accounts (RQF-404)
-*Login Method: Phone Number / OTP (Use OTP: `123456`)*
+*Login Method: Phone Number / OTP (Ask the project owner for the OTP)*
 
 | Role | Phone Number | Name | Organization |
 |------|-------------|------|--------------|

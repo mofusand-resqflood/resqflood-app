@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'privacy_notice_screen.dart';
+import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/app_routes.dart';
@@ -400,6 +401,40 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Future<void> _requestAccountDeletion() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete your account?'),
+        content: const Text(
+          'An administrator will delete your account and personal details.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Send request'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    var message = 'Your deletion request was sent.';
+    try {
+      await Supabase.instance.client.rpc('request_account_deletion');
+    } catch (_) {
+      message = 'Could not send the request. Check your connection.';
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
@@ -511,6 +546,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context)
                     .pushNamed(AppRoutes.accessibilitySettings),
+              ),
+            ),
+            Card(
+              child: ListTile(
+                key: const Key('profile_privacy_tile'),
+                leading: const Icon(Icons.privacy_tip_outlined, size: 36),
+                title: const Text('Privacy notice'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const PrivacyNoticeScreen(),
+                  ),
+                ),
+              ),
+            ),
+            Card(
+              child: ListTile(
+                key: const Key('profile_delete_account_tile'),
+                leading: const Icon(Icons.delete_outline, size: 36),
+                title: const Text('Delete my account'),
+                subtitle: const Text('Send a deletion request to the team'),
+                onTap: _requestAccountDeletion,
               ),
             ),
             const Divider(height: 32),
