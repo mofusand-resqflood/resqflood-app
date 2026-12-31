@@ -2234,4 +2234,201 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get areaNoRoads => 'No blocked roads in this area.';
+
+  @override
+  String get floodTierClosedAll => 'Closed to All Vehicles';
+
+  @override
+  String get floodTierClosedLight => 'Closed to Light Vehicles / 4WD Only';
+
+  @override
+  String get floodTierOneLane => 'One Lane Flooded / Caution';
+
+  @override
+  String get floodTierPassable => 'Passable / Receded';
+
+  @override
+  String get floodCountClosedAll => 'Closed to All';
+
+  @override
+  String get floodCountClosedLight => 'Light Vehicles Blocked';
+
+  @override
+  String get floodCountOneLane => 'One Lane';
+
+  @override
+  String get floodCountReceded => 'Receded';
+
+  @override
+  String get floodTypeFlash => 'Flash Flood';
+
+  @override
+  String get floodTypeRiver => 'River Overflow';
+
+  @override
+  String get floodTypeTidal => 'Tidal Flood';
+
+  @override
+  String get floodTypeStanding => 'Standing/Receding Water';
+
+  @override
+  String get floodTrendRising => 'Rising';
+
+  @override
+  String get floodTrendStable => 'Stable';
+
+  @override
+  String get floodTrendReceding => 'Receding';
+
+  @override
+  String get floodDepthAnkle => 'Ankle';
+
+  @override
+  String get floodDepthKnee => 'Knee';
+
+  @override
+  String get floodDepthWaist => 'Waist';
+
+  @override
+  String get floodDepthAboveWaist => 'Above waist';
+
+  @override
+  String get floodCategoryFederal => 'Federal (FT)';
+
+  @override
+  String get floodCategoryState => 'State (J)';
+
+  @override
+  String get floodStageActive => 'Active Flood';
+
+  @override
+  String get floodStageMonitoring => 'Monitoring';
+
+  @override
+  String get floodStageReceding => 'Receding';
+
+  @override
+  String get floodStageReopened => 'Reopened';
+
+  @override
+  String get floodSourceOfficial => 'Official JKR';
+
+  @override
+  String get floodSourceResponder => 'Responder Verified';
+
+  @override
+  String get floodSourceResident => 'Resident Pending';
+
+  @override
+  String get floodFilterType => 'Flood type';
+
+  @override
+  String get floodFilterDistrict => 'District';
+
+  @override
+  String get floodFilterTrend => 'Water trend';
+
+  @override
+  String get floodFilterCategory => 'Road category';
+
+  @override
+  String get floodFilterAll => 'All';
+
+  @override
+  String get floodFilterClear => 'Clear filters';
+
+  @override
+  String get floodFilterNoMatch => 'No roads match these filters.';
+
+  @override
+  String floodWaterDepth(String depth) {
+    return 'Water depth: $depth';
+  }
+
+  @override
+  String floodOfficialDetour(String detour) {
+    return 'Official detour: $detour';
+  }
+
+  @override
+  String floodDetour(String detour) {
+    return 'Detour: $detour';
+  }
+
+  @override
+  String floodOfflineSaved(String time) {
+    return 'Offline. Saved $time.';
+  }
+
+  @override
+  String floodVoteCounts(String still, String receded) {
+    return 'Residents: $still still flooded, $receded water receded';
+  }
+
+  @override
+  String get floodRecheck => 'Waiting for a responder to check again';
+
+  @override
+  String get floodVoteStill => 'Still Flooded';
+
+  @override
+  String get floodVoteReceded => 'Water Receded';
+
+  @override
+  String get floodVoteThanks => 'Thank you. Your answer was counted.';
+
+  @override
+  String get floodVoteOffline =>
+      'Offline: your answer is saved and will be sent later.';
+
+  @override
+  String get floodVoteAlready => 'You already answered for this road update.';
+
+  @override
+  String get floodVoteUpdated =>
+      'This road was just updated. Check the new status first.';
+
+  @override
+  String get floodVoteFailed =>
+      'Your answer was not accepted. Sign in as a resident and try again.';
+
+  @override
+  String get floodFormPassability => 'Who can still pass? (your estimate)';
+
+  @override
+  String get floodFormDepth => 'Water depth';
+
+  @override
+  String get floodFormRouteNumber => 'Route number (optional)';
+
+  @override
+  String get floodFormKm => 'KM or landmark (optional)';
+
+  @override
+  String get floodFormCategory => 'Road category (optional)';
+
+  @override
+  String get floodDuplicateTitle => 'Confirm Existing Flood Report';
+
+  @override
+  String floodDuplicateBody(String road, String metres) {
+    return '$road is already reported about $metres m from you. If it is the same road, confirm that report instead of sending a new one.';
+  }
+
+  @override
+  String get floodDuplicateUnverified =>
+      'A road that is waiting for verification';
+
+  @override
+  String get floodDuplicateOther => 'Different road, send my report';
+
+  @override
+  String routeCautionRoad(String road, String details) {
+    return 'Drive with care on $road: $details';
+  }
+
+  @override
+  String routeSaferVehicle(String roads) {
+    return 'Light vehicles cannot pass $roads. Only a 4WD or other high-clearance vehicle can.';
+  }
 }

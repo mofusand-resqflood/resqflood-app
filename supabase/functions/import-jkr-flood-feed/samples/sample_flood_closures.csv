@@ -1,0 +1,4 @@
+incident_type,reference_id,flood_type,road_name,road_category,route_number,section_km,district,latitude,longitude,passability,water_depth_cm,water_trend,flooded_length_m,detour,stage
+flood,SAMPLE-FT-001,River Overflow,Jalan Skudai (SAMPLE),FT,FT 001,KM 12.5,Johor Bahru,1.5338,103.6590,Closed to All Vehicles,80,Rising,600,Use Lebuhraya Pasir Gudang,Active Flood
+flood,SAMPLE-J-046,Standing/Receding Water,Jalan Kulai Besar (SAMPLE),J,J 46,,Kulai,1.6560,103.6032,Closed to Light Vehicles / 4WD Only,40,Receding,,"Use Jalan Kenanga, then J 3",Monitoring
+landslide,SAMPLE-LANDSLIDE,,Must be rejected,FT,,,,1.6,103.6,Closed to All Vehicles,,,,,

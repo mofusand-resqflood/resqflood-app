@@ -1,4 +1,5 @@
 // ResQFlood | First Responder | Reports: AI shift briefing (RQF-383)
+// RQF-341: takes the flooded roads summary from the Reports tab.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -6,14 +7,29 @@ import 'package:share_plus/share_plus.dart';
 import '../../../models/shift_briefing.dart';
 import '../../../services/shift_briefing_service.dart';
 
+/// RQF-341: one tap on "Include in Shift Briefing". A new object is a new tap.
+class FloodedRoadsInsert {
+  FloodedRoadsInsert(this.text);
+
+  final String text;
+}
+
 /// Shown inside the Reports tab, which already has the app header.
 class ShiftBriefingScreen extends StatefulWidget {
-  const ShiftBriefingScreen({super.key, this.service, this.sharer});
+  const ShiftBriefingScreen({
+    super.key,
+    this.service,
+    this.sharer,
+    this.floodedRoads,
+  });
 
   final ShiftBriefingService? service;
 
   /// Replaces the phone share menu (used in tests).
   final Future<void> Function(String text)? sharer;
+
+  /// RQF-341: added to the draft when it changes.
+  final FloodedRoadsInsert? floodedRoads;
 
   @override
   State<ShiftBriefingScreen> createState() => _ShiftBriefingScreenState();
@@ -31,6 +47,30 @@ class _ShiftBriefingScreenState extends State<ShiftBriefingScreen> {
   bool _saving = false;
 
   String get _text => _textController.text.trim();
+
+  @override
+  void initState() {
+    super.initState();
+    _insertFloodedRoads();
+  }
+
+  @override
+  void didUpdateWidget(covariant ShiftBriefingScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.floodedRoads, oldWidget.floodedRoads)) {
+      _insertFloodedRoads();
+    }
+  }
+
+  void _insertFloodedRoads() {
+    final roads = widget.floodedRoads;
+    if (roads == null) return;
+    _briefing ??= _service.manualDraft();
+    _textController.text = ShiftBriefingService.insertFloodedRoads(
+      _textController.text,
+      roads.text,
+    );
+  }
 
   @override
   void dispose() {
@@ -68,6 +108,11 @@ class _ShiftBriefingScreenState extends State<ShiftBriefingScreen> {
     return replace ?? false;
   }
 
+  /// False after the responder deleted the summary from the draft.
+  bool get _hasFloodedRoads =>
+      widget.floodedRoads != null &&
+      _textController.text.contains(widget.floodedRoads!.text);
+
   Future<void> _generate() async {
     if (!await _mayReplace() || !mounted) return;
     setState(() => _generating = true);
@@ -76,8 +121,15 @@ class _ShiftBriefingScreenState extends State<ShiftBriefingScreen> {
       if (!mounted) return;
       setState(() {
         _briefing = briefing;
-        _textController.text = briefing.summaryText;
-        _generatedText = briefing.summaryText.trim();
+        // RQF-341: keep the flooded roads that were added before.
+        final roads = widget.floodedRoads;
+        _textController.text = roads == null || !_hasFloodedRoads
+            ? briefing.summaryText
+            : ShiftBriefingService.insertFloodedRoads(
+                briefing.summaryText,
+                roads.text,
+              );
+        _generatedText = _text;
         _savedText = null;
       });
     } on ShiftBriefingException catch (e) {
@@ -175,7 +227,9 @@ class _ShiftBriefingScreenState extends State<ShiftBriefingScreen> {
               children: [
                 Chip(
                   label: Text(
-                    briefing.usedAi
+                    briefing.sourceSnapshot.isEmpty
+                        ? 'Written by hand'
+                        : briefing.usedAi
                         ? 'AI summary - check before sending'
                         : 'Basic summary (AI not available)',
                   ),

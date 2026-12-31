@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/offline_item.dart';
+import '../models/road_status.dart';
 import 'connectivity_service.dart';
 import 'live_alerts_service.dart';
 import 'local_database.dart';
@@ -475,12 +476,22 @@ class SyncService with WidgetsBindingObserver {
     return SyncAccountRole.resident;
   }
 
+  /// RQF-341: residents and responders both save road reports offline, so
+  /// both may send them. The owner check below keeps accounts apart.
+  static bool roleMaySend(String requestType, SyncAccountRole? role) {
+    if (role == SyncAccountRole.responder &&
+        (requestType == 'road_report' || requestType == 'blocked_road')) {
+      return true;
+    }
+    return roleForRequestType(requestType) == role;
+  }
+
   bool _parkForAccount(OfflineItem item) {
     // RQF-385: responder items wait while a resident is signed in, and
     // resident items wait while a responder is signed in.
     // RQF-437: shelter items wait for a shelter manager.
     if (_listenToAuthChanges &&
-        roleForRequestType(item.requestType) != _authorizedRole) {
+        !roleMaySend(item.requestType, _authorizedRole)) {
       return true;
     }
 
@@ -697,6 +708,15 @@ class SyncService with WidgetsBindingObserver {
       case 'blocked_road':
         // RQF-388: a hazard update saved offline changes an existing pin.
         final hazardRoadId = (data['road_id'] as String? ?? '').trim();
+        // RQF-341: a resident vote or a responder flood update.
+        if (hazardRoadId.isNotEmpty && data['vote'] is String) {
+          await _sendQueuedRoadVote(client, hazardRoadId, data);
+          return;
+        }
+        if (hazardRoadId.isNotEmpty && data['flood_update'] == true) {
+          await _sendQueuedFloodUpdate(client, hazardRoadId, data);
+          return;
+        }
         if (hazardRoadId.isNotEmpty) {
           await client
               .from('blocked_roads')
@@ -735,6 +755,9 @@ class SyncService with WidgetsBindingObserver {
               (data['longitude'] as num?)?.toDouble() ?? 0.0,
           if (data['photo_path'] is String)
             'photo_path': data['photo_path'],
+          // RQF-341: the flood fields that were filled in.
+          for (final column in FloodRoadInfo.editableColumns)
+            column: ?data[column],
           // RQF-388: keep the hazard tags of a hazard pin saved offline.
           if (data['hazard_type'] is String) ...{
             'hazard_type': data['hazard_type'],
@@ -873,6 +896,68 @@ class SyncService with WidgetsBindingObserver {
       _reportConflict(
         '"${step.label}" was not sent: the case already has a newer or '
         'final status, or is no longer assigned to you.',
+      );
+    }
+  }
+
+  /// RQF-341: sends a vote saved offline. A second vote, or a vote on a road
+  /// that was updated in the meantime, can never succeed, so it is dropped.
+  Future<void> _sendQueuedRoadVote(
+    SupabaseClient client,
+    String roadId,
+    Map<String, dynamic> data,
+  ) async {
+    try {
+      await client.rpc(
+        'vote_flooded_road',
+        params: {
+          'p_road_id': roadId,
+          'p_vote': data['vote'],
+          'p_seen_at': data['seen_at'],
+        },
+      );
+    } on PostgrestException catch (error) {
+      if (const {
+        'RD001',
+        'RD002',
+        'P0002',
+        '42501',
+      }.contains(error.code)) {
+        return;
+      }
+      rethrow;
+    }
+  }
+
+  /// RQF-341: sends a flood status saved offline, unless the road got a newer
+  /// update after the responder saved this one.
+  Future<void> _sendQueuedFloodUpdate(
+    SupabaseClient client,
+    String roadId,
+    Map<String, dynamic> data,
+  ) async {
+    final savedAt = data['flood_updated_at'];
+    final rows = await client
+        .from('blocked_roads')
+        .update({
+          for (final column in FloodRoadInfo.editableColumns)
+            if (data.containsKey(column)) column: data[column],
+          for (final column in const [
+            'status',
+            'verified_by',
+            'verified_at',
+            'flood_updated_at',
+          ])
+            column: ?data[column],
+        })
+        .eq('id', roadId)
+        .lte('flood_updated_at', savedAt as Object)
+        .select('id');
+
+    if (rows.isEmpty) {
+      _reportConflict(
+        'The flood status of "${data['road_name'] ?? 'a road'}" was not sent: '
+        'the road already has a newer update.',
       );
     }
   }

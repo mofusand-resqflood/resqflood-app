@@ -1,3 +1,5 @@
+import 'road_status.dart';
+
 class BlockedRoad {
   final String id;
   final String roadName;
@@ -10,6 +12,9 @@ class BlockedRoad {
   final String severity;
   final String? infrastructureTag;
 
+  /// RQF-341: flood type, passability, water, route, detour, trust and votes.
+  final FloodRoadInfo flood;
+
   BlockedRoad({
     required this.id,
     required this.roadName,
@@ -21,7 +26,25 @@ class BlockedRoad {
     this.hazardType,
     this.severity = 'medium',
     this.infrastructureTag,
+    this.flood = const FloodRoadInfo(),
   });
+
+  /// RQF-341: official, checked by a responder, or only reported.
+  RoadSourceType get source =>
+      flood.source ??
+      (status == 'verified'
+          ? RoadSourceType.responderVerified
+          : RoadSourceType.residentPending);
+
+  /// RQF-341: the tier for colours and counters.
+  PassabilityTier get displayTier => flood.isReopened
+      ? PassabilityTier.passable
+      : flood.passability ?? PassabilityTier.closedAll;
+
+  /// RQF-341: a verified road without a passability tier (an older report, a
+  /// fallen tree or a hazard) counts as closed to every vehicle.
+  bool blocks(VehicleProfile vehicle) =>
+      flood.isReopened ? false : flood.passability?.blocks(vehicle) ?? true;
 
   bool get isHazard => hazardType != null && hazardType!.trim().isNotEmpty;
 
@@ -56,6 +79,7 @@ class BlockedRoad {
       hazardType: json['hazard_type']?.toString(),
       severity: json['severity']?.toString() ?? 'medium',
       infrastructureTag: json['infrastructure_tag']?.toString(),
+      flood: FloodRoadInfo.fromJson(json),
     );
   }
 
@@ -71,6 +95,7 @@ class BlockedRoad {
       'hazard_type': hazardType,
       'severity': severity,
       'infrastructure_tag': infrastructureTag,
+      ...flood.toJson(),
     };
   }
 }

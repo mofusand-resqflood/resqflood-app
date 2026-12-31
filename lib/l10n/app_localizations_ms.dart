@@ -2254,4 +2254,202 @@ class AppLocalizationsMs extends AppLocalizations {
 
   @override
   String get areaNoRoads => 'Tiada jalan terhalang di kawasan ini.';
+
+  @override
+  String get floodTierClosedAll => 'Ditutup kepada Semua Kenderaan';
+
+  @override
+  String get floodTierClosedLight =>
+      'Ditutup kepada Kenderaan Ringan / 4WD Sahaja';
+
+  @override
+  String get floodTierOneLane => 'Satu Lorong Banjir / Berhati-hati';
+
+  @override
+  String get floodTierPassable => 'Boleh Dilalui / Surut';
+
+  @override
+  String get floodCountClosedAll => 'Tutup Semua';
+
+  @override
+  String get floodCountClosedLight => 'Kenderaan Ringan Dihalang';
+
+  @override
+  String get floodCountOneLane => 'Satu Lorong';
+
+  @override
+  String get floodCountReceded => 'Surut';
+
+  @override
+  String get floodTypeFlash => 'Banjir Kilat';
+
+  @override
+  String get floodTypeRiver => 'Limpahan Sungai';
+
+  @override
+  String get floodTypeTidal => 'Banjir Air Pasang';
+
+  @override
+  String get floodTypeStanding => 'Air Bertakung/Surut';
+
+  @override
+  String get floodTrendRising => 'Meningkat';
+
+  @override
+  String get floodTrendStable => 'Stabil';
+
+  @override
+  String get floodTrendReceding => 'Menyurut';
+
+  @override
+  String get floodDepthAnkle => 'Buku lali';
+
+  @override
+  String get floodDepthKnee => 'Lutut';
+
+  @override
+  String get floodDepthWaist => 'Pinggang';
+
+  @override
+  String get floodDepthAboveWaist => 'Atas pinggang';
+
+  @override
+  String get floodCategoryFederal => 'Persekutuan (FT)';
+
+  @override
+  String get floodCategoryState => 'Negeri (J)';
+
+  @override
+  String get floodStageActive => 'Banjir Aktif';
+
+  @override
+  String get floodStageMonitoring => 'Dalam Pemantauan';
+
+  @override
+  String get floodStageReceding => 'Menyurut';
+
+  @override
+  String get floodStageReopened => 'Dibuka Semula';
+
+  @override
+  String get floodSourceOfficial => 'JKR Rasmi';
+
+  @override
+  String get floodSourceResponder => 'Disahkan Penyelamat';
+
+  @override
+  String get floodSourceResident => 'Menunggu Pengesahan';
+
+  @override
+  String get floodFilterType => 'Jenis banjir';
+
+  @override
+  String get floodFilterDistrict => 'Daerah';
+
+  @override
+  String get floodFilterTrend => 'Trend air';
+
+  @override
+  String get floodFilterCategory => 'Kategori jalan';
+
+  @override
+  String get floodFilterAll => 'Semua';
+
+  @override
+  String get floodFilterClear => 'Kosongkan tapisan';
+
+  @override
+  String get floodFilterNoMatch => 'Tiada jalan sepadan dengan tapisan ini.';
+
+  @override
+  String floodWaterDepth(String depth) {
+    return 'Kedalaman air: $depth';
+  }
+
+  @override
+  String floodOfficialDetour(String detour) {
+    return 'Lencongan rasmi: $detour';
+  }
+
+  @override
+  String floodDetour(String detour) {
+    return 'Lencongan: $detour';
+  }
+
+  @override
+  String floodOfflineSaved(String time) {
+    return 'Luar talian. Disimpan $time.';
+  }
+
+  @override
+  String floodVoteCounts(String still, String receded) {
+    return 'Penduduk: $still masih banjir, $receded air surut';
+  }
+
+  @override
+  String get floodRecheck => 'Menunggu penyelamat memeriksa semula';
+
+  @override
+  String get floodVoteStill => 'Masih Banjir';
+
+  @override
+  String get floodVoteReceded => 'Air Surut';
+
+  @override
+  String get floodVoteThanks => 'Terima kasih. Jawapan anda telah dikira.';
+
+  @override
+  String get floodVoteOffline =>
+      'Luar talian: jawapan anda disimpan dan akan dihantar kemudian.';
+
+  @override
+  String get floodVoteAlready =>
+      'Anda sudah menjawab untuk kemas kini jalan ini.';
+
+  @override
+  String get floodVoteUpdated =>
+      'Jalan ini baru dikemas kini. Semak status baharu dahulu.';
+
+  @override
+  String get floodVoteFailed =>
+      'Jawapan anda tidak diterima. Log masuk sebagai penduduk dan cuba lagi.';
+
+  @override
+  String get floodFormPassability => 'Siapa masih boleh lalu? (anggaran anda)';
+
+  @override
+  String get floodFormDepth => 'Kedalaman air';
+
+  @override
+  String get floodFormRouteNumber => 'Nombor laluan (pilihan)';
+
+  @override
+  String get floodFormKm => 'KM atau mercu tanda (pilihan)';
+
+  @override
+  String get floodFormCategory => 'Kategori jalan (pilihan)';
+
+  @override
+  String get floodDuplicateTitle => 'Sahkan Laporan Banjir Sedia Ada';
+
+  @override
+  String floodDuplicateBody(String road, String metres) {
+    return '$road sudah dilaporkan kira-kira $metres m dari anda. Jika ia jalan yang sama, sahkan laporan itu dan jangan hantar laporan baharu.';
+  }
+
+  @override
+  String get floodDuplicateUnverified => 'Jalan yang menunggu pengesahan';
+
+  @override
+  String get floodDuplicateOther => 'Jalan lain, hantar laporan saya';
+
+  @override
+  String routeCautionRoad(String road, String details) {
+    return 'Pandu dengan berhati-hati di $road: $details';
+  }
+
+  @override
+  String routeSaferVehicle(String roads) {
+    return 'Kenderaan ringan tidak boleh melalui $roads. Hanya 4WD atau kenderaan tinggi boleh lalu.';
+  }
 }

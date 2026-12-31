@@ -33,6 +33,11 @@ class FakeAnalyticsService implements AnalyticsService {
     );
   }
 
+  // RQF-341
+  @override
+  Future<FloodedRoadStats?> getFloodedRoadStats() async =>
+      const FloodedRoadStats();
+
   @override
   Future<List<AreaPerformance>> getMyStationAreaPerformance({
     String range = 'today',

@@ -1,0 +1,48 @@
+{
+  "closures": [
+    {
+      "incident_type": "flood",
+      "reference_id": "SAMPLE-FT-001",
+      "flood_type": "River Overflow",
+      "road_name": "Jalan Skudai (SAMPLE)",
+      "road_category": "FT",
+      "route_number": "FT 001",
+      "section_km": "KM 12.5",
+      "district": "Johor Bahru",
+      "latitude": 1.5338,
+      "longitude": 103.6590,
+      "passability": "Closed to All Vehicles",
+      "water_depth_cm": 80,
+      "water_trend": "Rising",
+      "flooded_length_m": 600,
+      "detour": "Use Lebuhraya Pasir Gudang",
+      "stage": "Active Flood",
+      "started_at": "2026-12-29T06:00:00+08:00"
+    },
+    {
+      "incident_type": "flood",
+      "reference_id": "SAMPLE-J-046",
+      "flood_type": "Standing/Receding Water",
+      "road_name": "Jalan Kulai Besar (SAMPLE)",
+      "road_category": "J",
+      "route_number": "J 46",
+      "district": "Kulai",
+      "latitude": 1.6560,
+      "longitude": 103.6032,
+      "passability": "Closed to Light Vehicles / 4WD Only",
+      "water_depth_cm": 40,
+      "water_trend": "Receding",
+      "detour": "Use Jalan Kenanga",
+      "stage": "Monitoring"
+    },
+    {
+      "incident_type": "landslide",
+      "reference_id": "SAMPLE-LANDSLIDE",
+      "road_name": "Must be rejected",
+      "road_category": "FT",
+      "latitude": 1.6,
+      "longitude": 103.6,
+      "passability": "Closed to All Vehicles"
+    }
+  ]
+}

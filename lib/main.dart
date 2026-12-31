@@ -13,6 +13,7 @@ import 'services/secure_session_storage.dart';
 import 'services/session_service.dart';
 import 'services/settings_service.dart';
 import 'services/sync_service.dart';
+import 'services/time_limits.dart';
 
 const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const _supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
@@ -62,6 +63,9 @@ Future<void> main() async {
         localStorage: storage,
         detectSessionInUri: false,
       ),
+      // RQF-341: no screen waits for the server forever.
+      postgrestOptions: databaseOptions,
+      httpClient: TimeLimitClient(),
     );
     debugPrint('STARTUP 4: Supabase initialised.');
 

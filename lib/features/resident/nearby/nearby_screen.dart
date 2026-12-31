@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/app_routes.dart';
 import 'widgets/open_shelters_list.dart';
 import 'widgets/blocked_roads_list.dart';
+import 'widgets/flood_labels.dart';
 import 'widgets/safest_route_card.dart';
 
 class NearbyScreen extends StatelessWidget {
@@ -9,8 +10,9 @@ class NearbyScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = floodTexts(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Nearby')),
+      appBar: AppBar(title: Text(t.nearbyTitle)),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -26,7 +28,7 @@ class NearbyScreen extends StatelessWidget {
 
             const SizedBox(height: 24),
 
-            // 3. ROADS
+            // 3. ROADS: counters, filters, detours and votes (RQF-341)
             const BlockedRoadsList(),
 
             const SizedBox(height: 32),
@@ -40,7 +42,7 @@ class NearbyScreen extends StatelessWidget {
                   Navigator.pushNamed(context, AppRoutes.reportBlockedRoad);
                 },
                 icon: const Icon(Icons.add_road),
-                label: const Text('Report a Blocked Road'),
+                label: Text(t.reportBlockedRoad),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: Theme.of(context).colorScheme.primary,
                   side: BorderSide(color: Theme.of(context).colorScheme.primary, width: 2),

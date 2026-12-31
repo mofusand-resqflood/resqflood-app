@@ -1,8 +1,11 @@
 // ResQFlood | First Responder | Maps: Road details (RQF-378 / RQF-388)
+// RQF-341: trust badge, flood details, resident votes and flood status update.
 import 'package:flutter/material.dart';
 
 import '../../../../models/road_status.dart';
 import '../../../../services/road_status_service.dart';
+import '../../../../widgets/road_trust_badge.dart';
+import 'flood_status_fields.dart';
 
 class RoadDetailSheet extends StatefulWidget {
   const RoadDetailSheet({
@@ -10,6 +13,7 @@ class RoadDetailSheet extends StatefulWidget {
     required this.road,
     required this.onVerify,
     this.onUpdateHazard,
+    this.onUpdateFlood,
   });
 
   final RoadStatus road;
@@ -23,6 +27,9 @@ class RoadDetailSheet extends StatefulWidget {
   String? infrastructureTag,
   })? onUpdateHazard;
 
+  /// RQF-341: called when the responder saves the flood status.
+  final Future<void> Function(FloodRoadInfo flood)? onUpdateFlood;
+
   @override
   State<RoadDetailSheet> createState() => _RoadDetailSheetState();
 }
@@ -30,6 +37,8 @@ class RoadDetailSheet extends StatefulWidget {
 class _RoadDetailSheetState extends State<RoadDetailSheet> {
   bool _isVerifying = false;
   bool _isSavingHazard = false;
+  bool _isSavingFlood = false;
+  late FloodRoadInfo _flood = widget.road.flood;
 
   late String? _hazardType;
   late String _severity;
@@ -58,6 +67,104 @@ class _RoadDetailSheetState extends State<RoadDetailSheet> {
     } finally {
       if (mounted) setState(() => _isVerifying = false);
     }
+  }
+
+  Future<void> _saveFlood() async {
+    setState(() => _isSavingFlood = true);
+    try {
+      await widget.onUpdateFlood!(_flood);
+    } finally {
+      if (mounted) setState(() => _isSavingFlood = false);
+    }
+  }
+
+  /// RQF-341: what is known about the flood, and what residents say.
+  List<Widget> _floodDetails(RoadStatus road) {
+    final flood = road.flood;
+    final rows = <(IconData, String, String?)>[
+      (Icons.flood_outlined, 'Flood type', flood.floodType?.label),
+      (Icons.straighten, 'Water depth', flood.depthLabel),
+      (Icons.signpost_outlined, 'Route', flood.routeLabel),
+      (Icons.location_city, 'District', flood.district),
+      (
+        Icons.linear_scale,
+        'Flooded length',
+        flood.floodedLengthM == null ? null : '${flood.floodedLengthM} m',
+      ),
+      (Icons.alt_route, 'Detour', flood.detourNote),
+      (
+        Icons.how_to_vote_outlined,
+        'Residents',
+        flood.stillFloodedVotes + flood.waterRecededVotes == 0
+            ? null
+            : '${flood.stillFloodedVotes} still flooded, '
+                  '${flood.waterRecededVotes} water receded',
+      ),
+    ];
+    return [
+      const SizedBox(height: 12),
+      Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          RoadTrustBadge(source: road.source),
+          if (flood.trend != null)
+            RoadChip(
+              label: flood.trend!.label,
+              icon: flood.trend!.icon,
+              color: Colors.blueGrey.shade700,
+            ),
+          if (flood.passability != null)
+            RoadChip(
+              label: 'Stage: ${flood.stage.label}',
+              color: Colors.blueGrey.shade700,
+            ),
+          if (flood.needsRecheck)
+            RoadChip.caution(
+              'Residents disagree: check this road again',
+              key: const Key('road_needs_recheck'),
+            ),
+        ],
+      ),
+      for (final (icon, label, value) in rows)
+        if (value != null) ...[
+          const SizedBox(height: 12),
+          _buildDetailRow(icon, label, value),
+        ],
+    ];
+  }
+
+  Widget _floodForm() {
+    // The sheet has a coloured box, which would hide the tap effect.
+    return Material(
+      type: MaterialType.transparency,
+      child: ExpansionTile(
+        key: const Key('flood_update_tile'),
+        tilePadding: EdgeInsets.zero,
+        initiallyExpanded: widget.road.flood.needsRecheck,
+        title: const Text(
+          'Update Flood Status',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        children: [
+          const SizedBox(height: 8),
+          FloodStatusFields(
+            initial: widget.road.flood,
+            onChanged: (flood) => setState(() => _flood = flood),
+          ),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              key: const Key('flood_save_button'),
+              onPressed: _isSavingFlood ? null : _saveFlood,
+              icon: const Icon(Icons.save),
+              label: Text(_isSavingFlood ? 'Saving...' : 'Save Flood Status'),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
   }
 
   Future<void> _saveHazard() async {
@@ -111,6 +218,10 @@ class _RoadDetailSheetState extends State<RoadDetailSheet> {
     final textTheme = Theme.of(context).textTheme;
     final road = widget.road;
     final isImpassable = road.isImpassable;
+    // RQF-341: older reports and hazards have no passability tier.
+    final tier = road.isHazard || road.flood.passability == null
+        ? null
+        : road.displayTier;
 
     return Container(
       padding: const EdgeInsets.all(24),
@@ -213,32 +324,40 @@ class _RoadDetailSheetState extends State<RoadDetailSheet> {
                   vertical: 12,
                 ),
                 decoration: BoxDecoration(
-                  color: isImpassable
-                      ? Colors.red.shade50
-                      : Colors.green.shade50,
+                  color:
+                      tier?.color.withValues(alpha: 0.08) ??
+                      (isImpassable ? Colors.red.shade50 : Colors.green.shade50),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: isImpassable
-                        ? Colors.red.shade300
-                        : Colors.green.shade300,
+                    color:
+                        tier?.color ??
+                        (isImpassable
+                            ? Colors.red.shade300
+                            : Colors.green.shade300),
                     width: 2,
                   ),
                 ),
                 child: Row(
                   children: [
                     Icon(
-                      isImpassable ? Icons.block : Icons.check_circle,
-                      color: isImpassable ? Colors.red : Colors.green,
+                      tier?.icon ??
+                          (isImpassable ? Icons.block : Icons.check_circle),
+                      color:
+                          tier?.color ??
+                          (isImpassable ? Colors.red : Colors.green),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         road.isHazard
                             ? 'HAZARD: ${road.hazardLabel.toUpperCase()}'
-                            : (isImpassable ? 'IMPASSABLE' : 'PASSABLE'),
+                            : tier?.label ??
+                                  (isImpassable ? 'IMPASSABLE' : 'PASSABLE'),
                         style: textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.bold,
-                          color: isImpassable
+                          color: tier != null
+                              ? Colors.black87
+                              : isImpassable
                               ? Colors.red.shade800
                               : Colors.green.shade800,
                         ),
@@ -247,6 +366,7 @@ class _RoadDetailSheetState extends State<RoadDetailSheet> {
                   ],
                 ),
               ),
+              if (!road.isHazard) ..._floodDetails(road),
               if (road.isHazard) ...[
                 const SizedBox(height: 12),
                 _buildDetailRow(
@@ -277,6 +397,11 @@ class _RoadDetailSheetState extends State<RoadDetailSheet> {
                 'Notes',
                 road.note.isEmpty ? 'No additional notes' : road.note,
               ),
+
+              if (widget.onUpdateFlood != null && !road.isHazard) ...[
+                const Divider(height: 32),
+                _floodForm(),
+              ],
 
               // RQF-388: hazard tagging/update for responders
               if (widget.onUpdateHazard != null) ...[

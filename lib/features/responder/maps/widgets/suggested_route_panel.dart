@@ -1,8 +1,11 @@
 // ResQFlood | First Responder | Maps: Route avoiding impassable roads (RQF-376)
+// RQF-341: vehicle selector, flood caution badges and detours.
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../models/road_status.dart';
 import '../../../../services/osrm_route_service.dart';
+import '../../../../widgets/flood_route_widgets.dart';
 
 /// Destination type for responder routing.
 enum RouteDestinationType { victim, pps }
@@ -43,6 +46,9 @@ class SuggestedRoutePanel extends StatefulWidget {
   final List<RouteVictim> victims;
   final LatLng? ppsDestination;
   final String ppsLabel;
+
+  /// Flooded and blocked roads. The chosen vehicle decides which of them the
+  /// route keeps away from.
   final List<AvoidArea> avoidAreas;
   final OsrmRouteService? routeService;
   final ValueChanged<RouteComparison?>? onRouteChanged;
@@ -63,9 +69,11 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
   RouteComparison? _comparison;
   bool _loading = false;
   bool _showAvoidList = false;
+  VehicleProfile _vehicle = VehicleProfile.light;
 
   LatLng? _routedOrigin;
   LatLng? _routedDestination;
+  VehicleProfile? _routedVehicle;
   List<AvoidArea> _routedAvoid = const [];
   int _requestId = 0;
 
@@ -81,6 +89,11 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
     }
     return widget.victims.isEmpty ? null : widget.victims.first;
   }
+
+  List<AvoidArea> get _closedRoads => [
+    for (final area in widget.avoidAreas)
+      if (area.blocks(_vehicle)) area,
+  ];
 
   LatLng? get _destination => _type == RouteDestinationType.victim
       ? _victim?.position
@@ -100,10 +113,7 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
   bool _sameAvoidAreas(List<AvoidArea> a, List<AvoidArea> b) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
-      if (a[i].center != b[i].center ||
-          a[i].radiusMeters != b[i].radiusMeters) {
-        return false;
-      }
+      if (!a[i].sameAs(b[i])) return false;
     }
     return true;
   }
@@ -145,11 +155,15 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
     final origin = widget.origin;
     final destination = _destination;
     final avoid = widget.avoidAreas;
-    final newTrip = destination != _routedDestination;
+    final vehicle = _vehicle;
+    // Another vehicle may not use the old route, so it is a new trip too.
+    final newTrip =
+        destination != _routedDestination || vehicle != _routedVehicle;
 
     _routedOrigin = origin;
     _routedDestination = destination;
     _routedAvoid = avoid;
+    _routedVehicle = vehicle;
 
     if (origin == null || destination == null) {
       _comparison = null;
@@ -169,6 +183,7 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
       origin,
       destination,
       avoid: avoid,
+      vehicle: vehicle,
     );
     // An older answer that arrives late is ignored.
     if (!mounted || requestId != _requestId) return;
@@ -199,6 +214,7 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final closedRoads = _closedRoads;
 
     return Card(
       key: const Key('suggestedRoutePanel'),
@@ -277,7 +293,7 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
                     }
                   },
                 ),
-                if (widget.avoidAreas.isNotEmpty)
+                if (closedRoads.isNotEmpty)
                   ActionChip(
                     avatar: const Icon(
                       Icons.block,
@@ -285,7 +301,7 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
                       color: Colors.red,
                     ),
                     label: Text(
-                      '${widget.avoidAreas.length} impassable',
+                      '${closedRoads.length} impassable',
                       style: theme.textTheme.labelSmall,
                     ),
                     visualDensity: VisualDensity.compact,
@@ -295,6 +311,15 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
                         setState(() => _showAvoidList = !_showAvoidList),
                   ),
               ],
+            ),
+            const SizedBox(height: 6),
+
+            VehicleSelector(
+              value: _vehicle,
+              onChanged: (vehicle) => setState(() {
+                _vehicle = vehicle;
+                _computeRoute();
+              }),
             ),
             const SizedBox(height: 6),
 
@@ -327,16 +352,16 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
                 ),
               ),
 
-            if (_showAvoidList && widget.avoidAreas.isNotEmpty) ...[
+            if (_showAvoidList && closedRoads.isNotEmpty) ...[
               const SizedBox(height: 8),
               SizedBox(
                 height: 36,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
-                  itemCount: widget.avoidAreas.length,
+                  itemCount: closedRoads.length,
                   separatorBuilder: (_, _) => const SizedBox(width: 6),
                   itemBuilder: (context, index) {
-                    final area = widget.avoidAreas[index];
+                    final area = closedRoads[index];
                     return Chip(
                       avatar: const Icon(
                         Icons.block,
@@ -429,7 +454,10 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
       case SafeRouteStatus.originalIsSafe:
         badgeColor = Colors.green.shade700;
         badgeIcon = Icons.check_circle;
-        statusText = 'Original route is clear of marked impassable roads.';
+        statusText = comparison.cautions.isEmpty
+            ? 'Original route is clear of marked impassable roads.'
+            : 'Open for ${_vehicle.label}, but part of this route is flooded. '
+                  'Drive with care.';
       case SafeRouteStatus.alternativeFound:
         badgeColor = Colors.blue.shade700;
         badgeIcon = Icons.alt_route;
@@ -471,6 +499,7 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
           ),
           const SizedBox(height: 4),
           Text(statusText, style: theme.textTheme.bodySmall),
+          FloodRouteNotes(comparison: comparison),
           const SizedBox(height: 8),
           Wrap(
             spacing: 16,

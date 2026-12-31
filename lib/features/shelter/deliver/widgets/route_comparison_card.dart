@@ -5,13 +5,17 @@
 // "North Bypass". Shows distance and ETA for both. If no safe road route
 // can be found, it falls back to the normal route and says so clearly.
 //
+// RQF-341: vehicle selector, flood caution badges and detours.
+//
 // Routes come from OsrmRouteService (shared with the First Responder
 // approach route card, RQF-373). The public OSRM demo server is NOT for
 // production; set your own server with --dart-define=OSRM_BASE_URL=...
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../models/road_status.dart';
 import '../../../../services/osrm_route_service.dart';
+import '../../../../widgets/flood_route_widgets.dart';
 
 class RouteComparisonCard extends StatefulWidget {
   const RouteComparisonCard({
@@ -47,6 +51,7 @@ class RouteComparisonCard extends StatefulWidget {
 class _RouteComparisonCardState extends State<RouteComparisonCard> {
   late OsrmRouteService _service;
   Future<RouteComparison>? _future;
+  VehicleProfile _vehicle = VehicleProfile.light;
 
   @override
   void initState() {
@@ -73,10 +78,7 @@ class _RouteComparisonCardState extends State<RouteComparisonCard> {
     if (identical(a, b)) return true;
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
-      if (a[i].center != b[i].center ||
-          a[i].radiusMeters != b[i].radiusMeters) {
-        return false;
-      }
+      if (!a[i].sameAs(b[i])) return false;
     }
     return true;
   }
@@ -87,6 +89,7 @@ class _RouteComparisonCardState extends State<RouteComparisonCard> {
         widget.from,
         widget.to,
         avoid: widget.avoidAreas,
+        vehicle: _vehicle,
       );
     });
   }
@@ -129,6 +132,14 @@ class _RouteComparisonCardState extends State<RouteComparisonCard> {
                 Text(
                   '${widget.fromLabel} to ${widget.toLabel}',
                   style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: 8),
+                VehicleSelector(
+                  value: _vehicle,
+                  onChanged: (vehicle) {
+                    _vehicle = vehicle;
+                    _load();
+                  },
                 ),
                 const SizedBox(height: 12),
                 if (loading)
@@ -185,10 +196,13 @@ class _ComparisonBody extends StatelessWidget {
     final String safeNote;
     switch (result.status) {
       case SafeRouteStatus.originalIsSafe:
-        safeNote = 'Original route is clear. Use it.';
+        safeNote = result.cautions.isEmpty
+            ? 'Original route is clear. Use it.'
+            : 'Open for ${result.vehicle.label}, but part of it is flooded. '
+                  'Drive with care.';
       case SafeRouteStatus.alternativeFound:
         safeNote =
-            'Avoids all flooded or blocked roads. '
+            'Avoids all roads closed to ${result.vehicle.label}. '
             '${_extraText(result)}';
       case SafeRouteStatus.fallback:
         safeNote =
@@ -218,6 +232,7 @@ class _ComparisonBody extends StatelessWidget {
           note: safeNote,
           noteColor: result.isFallback ? Colors.orange.shade800 : null,
         ),
+        FloodRouteNotes(comparison: result),
         if (result.original.isEstimate) ...[
           const SizedBox(height: 8),
           Text(

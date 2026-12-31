@@ -9,6 +9,8 @@
 // RQF-377: Find Shelters action and chosen PPS.
 // RQF-386: Offline Map action.
 // RQF-388: Tag Hazard action + distinct hazard markers + hazard updates.
+// RQF-341: road pins coloured by passability with a trust icon, flood status
+// updates, roads that residents want checked again, routes per vehicle.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -24,6 +26,7 @@ import '../../../services/case_service.dart';
 import '../../../services/hotspot_service.dart';
 import '../../../services/osrm_route_service.dart';
 import '../../../services/road_status_service.dart';
+import '../../../widgets/road_trust_badge.dart';
 import '../home/widgets/mini_operational_map.dart';
 import '../offline/sector_map_pack_screen.dart';
 import '../requests/case_details_screen.dart';
@@ -372,10 +375,15 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
         return byPriority != 0 ? byPriority : metres(a).compareTo(metres(b));
       });
 
-    // Only verified reports marked impassable go on the avoid list.
+    // Verified roads that are closed to some vehicle or partly flooded. The
+    // panel uses the chosen vehicle to avoid them or to show a caution.
     final avoidAreas = <AvoidArea>[
       for (final road in _roads ?? const <RoadStatus>[])
-        if (road.isVerified && road.isImpassable)
+        if (road.isVerified &&
+            !road.flood.isReopened &&
+            (road.isImpassable ||
+                (road.flood.passability != null &&
+                    road.flood.passability != PassabilityTier.passable)))
           AvoidArea.fromBlockedRoad(road.toBlockedRoad()),
     ];
 
@@ -425,9 +433,6 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
     final uniqueRoads = <String, RoadStatus>{
       for (final road in _roads ?? const <RoadStatus>[]) road.id: road,
     }.values;
-    final roadMarkers = [
-      for (final road in uniqueRoads) road.toBlockedRoad(),
-    ];
 
     // Also deduplicate case pins by id.
     final uniqueCases = <String, RescueCase>{
@@ -484,32 +489,34 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
         MarkerLayer(
           markers: [
             // RQF-378 / RQF-388: road reports and distinct hazard pins.
-            for (final road in roadMarkers)
+            for (final road in uniqueRoads)
               Marker(
                 key: ValueKey('tactical-road-${road.id}'),
                 point: LatLng(road.latitude, road.longitude),
-                width: road.isHazard ? 34 : 30,
-                height: road.isHazard ? 34 : 30,
+                width: road.isHazard ? 34 : FloodRoadPin.size,
+                height: road.isHazard ? 34 : FloodRoadPin.size,
                 child: GestureDetector(
-                  onTap: () => _showRoadDetails(context, road),
+                  onTap: () => _showRoadDetails(context, road.toBlockedRoad()),
                   child: Tooltip(
                     message: road.isHazard
                         ? 'Hazard: ${road.hazardLabel} (${road.severity.toUpperCase()})'
-                        : 'Road: ${road.roadName}',
-                    child: Container(
+                        : 'Road: ${road.roadName} (${road.displayTier.label}, '
+                              '${road.source.label})',
+                    child: !road.isHazard
+                        ? FloodRoadPin(
+                            tier: road.displayTier,
+                            source: road.source,
+                          )
+                        : Container(
                       decoration: BoxDecoration(
-                        color: road.isHazard
-                            ? OperationalMapColors.forHazardType(
+                        color: OperationalMapColors.forHazardType(
                           road.hazardType,
-                        )
-                            : OperationalMapColors.roadClosure,
+                        ),
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white, width: 2),
                       ),
                       child: Icon(
-                        road.isHazard
-                            ? _tacticalHazardIcon(road.hazardType)
-                            : Icons.block,
+                        _tacticalHazardIcon(road.hazardType),
                         size: 16,
                         color: Colors.white,
                       ),
@@ -565,6 +572,10 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
     final textTheme = Theme.of(context).textTheme;
     final openCount = HotspotService.mappableCases(_cases).length;
     final noGps = _casesWithoutGps;
+    final recheck = [
+      for (final road in _roads ?? const <RoadStatus>[])
+        if (road.flood.needsRecheck) road,
+    ];
 
     return Card(
       elevation: 4,
@@ -628,6 +639,42 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
                   ),
               ],
             ),
+            const SizedBox(height: 4),
+            Wrap(
+              key: const Key('road_tier_legend'),
+              spacing: 8,
+              children: [
+                for (final (tier, label) in const [
+                  (PassabilityTier.closedAll, 'Closed'),
+                  (PassabilityTier.closedLight, '4WD only'),
+                  (PassabilityTier.oneLane, 'One lane'),
+                  (PassabilityTier.passable, 'Passable'),
+                ])
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.circle, size: 12, color: tier.color),
+                      const SizedBox(width: 2),
+                      Text(label, style: textTheme.bodySmall),
+                    ],
+                  ),
+              ],
+            ),
+            if (recheck.isNotEmpty)
+              InkWell(
+                onTap: () {
+                  final road = recheck.first;
+                  _mapController.move(LatLng(road.latitude, road.longitude), 16);
+                  _showRoadDetails(context, road.toBlockedRoad());
+                },
+                child: _note(
+                  context,
+                  const Key('tactical_recheck_note'),
+                  Icons.how_to_vote_outlined,
+                  '${recheck.length} road(s) to check again, residents '
+                  'disagree. Tap to open.',
+                ),
+              ),
             if (_showingSavedCases)
               _note(
                 context,
@@ -806,6 +853,42 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
           } on RoadStatusException catch (e) {
             messenger.showSnackBar(
               SnackBar(content: Text(e.message), backgroundColor: Colors.red),
+            );
+          }
+        },
+        onUpdateFlood: (flood) async {
+          try {
+            final outcome = await _roadService.updateFloodStatus(
+              road: shown,
+              flood: flood,
+            );
+            if (sheetContext.mounted) Navigator.pop(sheetContext);
+            final saved = outcome == RoadReportOutcome.sent;
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(
+                  saved
+                      ? 'Flood status saved. Residents can now see it.'
+                      : 'Offline: flood status saved and will be sent later.',
+                ),
+                backgroundColor: saved ? Colors.green : Colors.orange,
+              ),
+            );
+            await _loadRoads();
+          } on RoadStatusException catch (e) {
+            // In front of the sheet, which stays open.
+            if (!sheetContext.mounted) return;
+            await showDialog<void>(
+              context: sheetContext,
+              builder: (dialogContext) => AlertDialog(
+                content: Text(e.message),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: const Text('OK'),
+                  ),
+                ],
+              ),
             );
           }
         },

@@ -1,11 +1,15 @@
+// ResQFlood | First Responder | Reports: Reports tab (RQF-381 / RQF-382)
+// RQF-341: flooded roads summary that can be added to the shift briefing.
 import 'package:flutter/material.dart';
 
 import '../../../services/analytics_service.dart';
+import '../../../services/shift_briefing_service.dart';
 import 'widgets/activity_summary_card.dart';
 import 'widgets/operational_quality_card.dart';
 import 'widgets/area_performance_table.dart';
 import 'widgets/team_performance_table.dart';
 import 'shift_briefing_screen.dart';
+import 'widgets/flooded_road_stats_card.dart';
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key, this.analyticsService});
@@ -31,6 +35,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   String _range = 'today';
   int _loadToken = 0;
+  // RQF-341
+  FloodedRoadStats? _roadStats;
+  bool _roadsLoading = true;
+  FloodedRoadsInsert? _roadsInsert;
+
   int _section = 0;
 
   @override
@@ -38,6 +47,37 @@ class _ReportsScreenState extends State<ReportsScreen> {
     super.initState();
     _loadSummary();
     _loadPerformance();
+    _loadRoadStats();
+  }
+
+  /// RQF-341: separate from the other figures, so one can fail alone.
+  Future<void> _loadRoadStats() async {
+    if (mounted) setState(() => _roadsLoading = true);
+    FloodedRoadStats? stats;
+    try {
+      stats = await _analyticsService.getFloodedRoadStats();
+    } catch (_) {
+      // The card shows that the figures are not available.
+    }
+    if (!mounted) return;
+    setState(() {
+      _roadStats = stats;
+      _roadsLoading = false;
+    });
+  }
+
+  void _includeInBriefing(FloodedRoadStats stats) {
+    setState(() {
+      _roadsInsert = FloodedRoadsInsert(
+        ShiftBriefingService.floodedRoadsText(stats, DateTime.now()),
+      );
+      _section = 1;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Flooded roads summary added to the shift briefing.'),
+      ),
+    );
   }
 
   Future<void> _loadSummary() async {
@@ -99,7 +139,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   Future<void> _refresh() async {
-    await Future.wait([_loadSummary(), _loadPerformance()]);
+    await Future.wait([
+      _loadSummary(),
+      _loadPerformance(),
+      _loadRoadStats(),
+    ]);
   }
 
   void _changeRange(String range) {
@@ -132,7 +176,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
         Expanded(
           child: IndexedStack(
             index: _section,
-            children: [_buildFigures(context), const ShiftBriefingScreen()],
+            children: [
+              _buildFigures(context),
+              ShiftBriefingScreen(floodedRoads: _roadsInsert),
+            ],
           ),
         ),
       ],
@@ -206,6 +253,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ),
             ),
           ],
+          const SizedBox(height: 16),
+          FloodedRoadStatsCard(
+            stats: _roadStats,
+            loading: _roadsLoading,
+            onRetry: _loadRoadStats,
+            onInclude: _includeInBriefing,
+          ),
           const SizedBox(height: 28),
           Text(
             'Performance Reports',

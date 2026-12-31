@@ -16,6 +16,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/blocked_road.dart';
+import '../models/road_status.dart';
 import '../models/shelter.dart';
 import 'osrm_route_service.dart';
 
@@ -28,6 +29,8 @@ class SafestRouteResult {
     required this.avoidedBlockedRoads,
     this.durationSeconds,
     this.hasNearbyBlockedRoad = false,
+    this.cautionRoads = const [],
+    this.vehicle = VehicleProfile.light,
   });
 
   final List<LatLng> points;
@@ -44,6 +47,18 @@ class SafestRouteResult {
   /// Blocked roads the route avoids. When [hasNearbyBlockedRoad] is true,
   /// these are the blocked roads the route still passes.
   final List<BlockedRoad> avoidedBlockedRoads;
+
+  /// RQF-341: flooded roads on the route that [vehicle] may use with care.
+  final List<BlockedRoad> cautionRoads;
+  final VehicleProfile vehicle;
+
+  /// RQF-341: roads on this route that are closed to light vehicles only, so
+  /// a 4WD could still pass.
+  List<BlockedRoad> get saferVehicleRoads => [
+    if (hasNearbyBlockedRoad)
+      for (final road in avoidedBlockedRoads)
+        if (road.flood.passability == PassabilityTier.closedLight) road,
+  ];
 
   double get distanceKm => distanceMeters / 1000.0;
 
@@ -78,12 +93,14 @@ class RouteService {
   /// Distance in meters around a verified blocked road the route must keep.
   static const double blockedRoadRadiusMeters = AvoidArea.defaultRadiusMeters;
 
-  /// Route to [destination] that avoids the verified [blockedRoads].
+  /// Route to [destination] that avoids the verified [blockedRoads] that are
+  /// closed to [vehicle].
   /// Falls back to a straight-line distance when offline. Never throws.
   Future<SafestRouteResult> getSafestRoute({
     required LatLng origin,
     required Shelter destination,
     List<BlockedRoad> blockedRoads = const [],
+    VehicleProfile vehicle = VehicleProfile.light,
   }) async {
     final destLatLng = LatLng(destination.latitude, destination.longitude);
     final avoid = [
@@ -94,11 +111,12 @@ class RouteService {
       origin,
       destLatLng,
       avoid: avoid,
+      vehicle: vehicle,
     );
 
     final route = comparison.safe;
     final stillBlocked = route.isEstimate
-        ? _roadsNear(route.points, blockedRoads)
+        ? _roadsNear(route.points, blockedRoads, vehicle)
         : comparison.status == SafeRouteStatus.fallback
         ? comparison.blockedOnOriginal
               .map((a) => _roadFor(a, blockedRoads))
@@ -121,6 +139,11 @@ class RouteService {
       isOfflineFallback: route.isEstimate,
       hasNearbyBlockedRoad: stillBlocked.isNotEmpty,
       avoidedBlockedRoads: stillBlocked.isNotEmpty ? stillBlocked : avoided,
+      cautionRoads: comparison.cautions
+          .map((a) => _roadFor(a, blockedRoads))
+          .whereType<BlockedRoad>()
+          .toList(),
+      vehicle: vehicle,
     );
   }
 
@@ -129,10 +152,13 @@ class RouteService {
   List<BlockedRoad> _roadsNear(
     List<LatLng> line,
     List<BlockedRoad> blockedRoads,
+    VehicleProfile vehicle,
   ) {
     return [
       for (final road in blockedRoads)
-        if (AvoidArea.fromBlockedRoad(road).touches(line)) road,
+        if (road.blocks(vehicle) &&
+            AvoidArea.fromBlockedRoad(road).touches(line))
+          road,
     ];
   }
 

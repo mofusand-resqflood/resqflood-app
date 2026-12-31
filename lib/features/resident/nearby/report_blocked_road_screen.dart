@@ -1,3 +1,8 @@
+// ResQFlood | Resident | Nearby: report a blocked or flooded road
+//
+// RQF-324: GPS, road name, note, photo and offline queue.
+// RQF-341: passability, water depth and trend, FT/J route or KM landmark, and
+// a check for the same road within 200 m before sending.
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -5,7 +10,11 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../models/road_status.dart';
+import '../../../services/blocked_road_service.dart';
 import '../../../services/offline_queue_service.dart';
+import 'widgets/flood_labels.dart';
+import '../../../services/time_limits.dart';
 
 /// A GPS point for the report.
 class RoadReportPosition {
@@ -28,6 +37,7 @@ class ReportBlockedRoadScreen extends StatefulWidget {
     this.uploadPhoto,
     this.insertReport,
     this.queueReport,
+    this.feedbackService,
   });
 
   // The app leaves all of these empty and uses GPS, the camera, Supabase and
@@ -38,6 +48,7 @@ class ReportBlockedRoadScreen extends StatefulWidget {
   final Future<String> Function(String userId, Uint8List bytes)? uploadPhoto;
   final Future<void> Function(Map<String, dynamic> row)? insertReport;
   final Future<void> Function(Map<String, dynamic> payload)? queueReport;
+  final RoadFeedbackService? feedbackService;
 
   @override
   State<ReportBlockedRoadScreen> createState() => _ReportBlockedRoadScreenState();
@@ -46,7 +57,11 @@ class ReportBlockedRoadScreen extends StatefulWidget {
 class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
   final _roadNameController = TextEditingController();
   final _noteController = TextEditingController();
+  final _routeController = TextEditingController();
+  final _kmController = TextEditingController();
   final _picker = ImagePicker();
+  late final RoadFeedbackService _feedback =
+      widget.feedbackService ?? RoadFeedbackService();
 
   double? _latitude;
   double? _longitude;
@@ -54,10 +69,111 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
   bool _isLoading = false;
   bool _isFetchingLocation = true;
 
+  // RQF-341: all optional.
+  PassabilityTier? _passability;
+  DepthTier? _depth;
+  WaterTrend? _trend;
+  RoadCategory? _category;
+
   @override
   void initState() {
     super.initState();
     _getLocation();
+  }
+
+  @override
+  void dispose() {
+    _roadNameController.dispose();
+    _noteController.dispose();
+    _routeController.dispose();
+    _kmController.dispose();
+    super.dispose();
+  }
+
+  String? _trimmed(TextEditingController controller) {
+    final text = controller.text.trim();
+    return text.isEmpty ? null : text;
+  }
+
+  /// RQF-341: true when the report may be sent. When the same road is already
+  /// reported within 200 m, the resident is asked to confirm that report.
+  Future<bool> _mayCreateReport() async {
+    final match = await _feedback.findDuplicate(_latitude!, _longitude!);
+    if (match == null) return true;
+    if (!mounted) return false;
+
+    final t = floodTexts(context);
+    final flood = match.flood;
+    final details = [
+      if (flood.passability != null) t.tier(flood.passability!),
+      ?t.depthOf(flood),
+      if (flood.trend != null) t.trend(flood.trend!),
+    ].join(' · ');
+
+    // A vote, true for "different road", or null when closed.
+    final answer = await showDialog<Object>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('flood_duplicate_dialog'),
+        title: Text(t.floodDuplicateTitle),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              t.floodDuplicateBody(
+                match.roadName ?? t.floodDuplicateUnverified,
+                '${match.distanceMeters.round()}',
+              ),
+            ),
+            if (details.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                details,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          FilledButton(
+            key: const Key('duplicate_still_flooded'),
+            onPressed: () =>
+                Navigator.pop(dialogContext, RoadVote.stillFlooded),
+            child: Text(t.floodVoteStill),
+          ),
+          OutlinedButton(
+            key: const Key('duplicate_water_receded'),
+            onPressed: () =>
+                Navigator.pop(dialogContext, RoadVote.waterReceded),
+            child: Text(t.floodVoteReceded),
+          ),
+          TextButton(
+            key: const Key('duplicate_other_road'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(t.floodDuplicateOther),
+          ),
+        ],
+      ),
+    );
+    if (answer == true) return true;
+    if (answer is! RoadVote) return false;
+
+    final result = await _feedback.vote(
+      roadId: match.id,
+      roadName: match.roadName,
+      updatedAt: flood.updatedAt,
+      vote: answer,
+    );
+    if (!mounted) return false;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(roadVoteText(t, result))));
+    if (result != RoadVoteResult.refused &&
+        result != RoadVoteResult.roadUpdated) {
+      Navigator.pop(context);
+    }
+    return false;
   }
 
   Future<void> _getLocation() async {
@@ -84,7 +200,9 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
         if (permission == LocationPermission.denied) throw Exception('Location permissions denied.');
       }
 
-      final position = await Geolocator.getCurrentPosition();
+      final position = await Geolocator.getCurrentPosition().timeout(
+        locationTimeLimit,
+      );
       if (mounted) {
         setState(() {
           _latitude = position.latitude;
@@ -96,7 +214,7 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
       if (mounted) {
         setState(() => _isFetchingLocation = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not get location: $e'), backgroundColor: Colors.red),
+          SnackBar(content: Text(floodTexts(context).reportLocationFailed('$e')), backgroundColor: Colors.red),
         );
       }
     }
@@ -139,16 +257,17 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
   }
 
   Future<void> _submitReport() async {
+    final t = floodTexts(context);
     if (_roadNameController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a road name.')),
+        SnackBar(content: Text(t.roadNameRequired)),
       );
       return;
     }
 
     if (_latitude == null || _longitude == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Waiting for GPS location... Please try again.')),
+        SnackBar(content: Text(t.waitingForGps)),
       );
       return;
     }
@@ -162,14 +281,39 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Sign in again to report a blocked road.'),
+          SnackBar(
+            content: Text(t.reportSignInAgain),
             backgroundColor: Colors.red,
           ),
         );
       }
       return;
     }
+
+    // RQF-341: the same road within 200 m? Checked before the photo upload.
+    var mayCreate = false;
+    try {
+      mayCreate = await _mayCreateReport();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(t.floodVoteFailed)));
+      }
+    }
+    if (!mayCreate) {
+      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
+
+    final floodFields = FloodRoadInfo(
+      passability: _passability,
+      depthTier: _depth,
+      trend: _trend,
+      category: _category,
+      routeNumber: _trimmed(_routeController),
+      sectionKm: _trimmed(_kmController),
+    ).toReportJson();
 
     // 2. Upload the photo to Supabase Storage (same folder rule as the
     // responder road report: <user id>/roads/<time>.jpg). If the upload
@@ -197,9 +341,10 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
       'longitude': _longitude,
       'status': 'pending',
       'photo_path': ?photoPath,
+      ...floodFields,
     };
 
-    final photoNote = photoDropped ? ' The photo could not be sent.' : '';
+    final photoNote = photoDropped ? t.reportPhotoNotSent : '';
 
     try {
       // 3. Try to save directly to Supabase (Online). The report stays
@@ -211,7 +356,7 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Report submitted. It is pending verification.$photoNote'),
+            content: Text(t.reportSubmittedPending(photoNote)),
             backgroundColor: Colors.green,
           ),
         );
@@ -222,7 +367,7 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Report was not accepted: ${e.message}'),
+            content: Text(t.reportNotAccepted(e.message)),
             backgroundColor: Colors.red,
           ),
         );
@@ -238,14 +383,13 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
           'latitude': reportData['latitude'],
           'longitude': reportData['longitude'],
           'photo_path': ?photoPath,
+          ...floodFields,
         });
 
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(
-                'Offline: Report saved locally and will sync later.$photoNote',
-              ),
+              content: Text(t.reportSavedOfflineNote(photoNote)),
               backgroundColor: Colors.orange,
             ),
           );
@@ -254,7 +398,7 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
       } catch (queueError) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Failed to save report: $queueError'), backgroundColor: Colors.red),
+            SnackBar(content: Text(t.reportSaveFailed('$queueError')), backgroundColor: Colors.red),
           );
         }
       }
@@ -263,10 +407,42 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
     }
   }
 
+  /// RQF-341: optional choices. Tapping the chosen chip again clears it.
+  Widget _choices<T>(
+    String title,
+    List<T> options,
+    T? value,
+    String Function(T) labelOf,
+    ValueChanged<T?> onChanged,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final option in options)
+                ChoiceChip(
+                  label: Text(labelOf(option)),
+                  selected: value == option,
+                  onSelected: (on) =>
+                      setState(() => onChanged(on ? option : null)),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final t = floodTexts(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Report a Blocked Road')),
+      appBar: AppBar(title: Text(t.reportBlockedRoadTitle)),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -287,10 +463,13 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
                   Expanded(
                     child: Text(
                       _isFetchingLocation
-                          ? 'Fetching GPS location...'
+                          ? t.fetchingGps
                           : _latitude != null
-                          ? 'Location captured: ${_latitude!.toStringAsFixed(4)}, ${_longitude!.toStringAsFixed(4)}'
-                          : 'Location not available',
+                          ? t.locationCaptured(
+                              _latitude!.toStringAsFixed(4),
+                              _longitude!.toStringAsFixed(4),
+                            )
+                          : t.locationUnavailable,
                       style: TextStyle(color: Colors.blue.shade900),
                     ),
                   ),
@@ -302,10 +481,64 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
             // Road Name
             TextField(
               controller: _roadNameController,
-              decoration: const InputDecoration(
-                labelText: 'Road Name *',
-                hintText: 'e.g. Jalan Kebun',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: t.roadNameLabel,
+                hintText: t.roadNameHint,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // RQF-341: flood details
+            _choices<PassabilityTier>(
+              t.floodFormPassability,
+              PassabilityTier.values,
+              _passability,
+              t.tier,
+              (value) => _passability = value,
+            ),
+            _choices<DepthTier>(
+              t.floodFormDepth,
+              DepthTier.values,
+              _depth,
+              t.depth,
+              (value) => _depth = value,
+            ),
+            _choices<WaterTrend>(
+              t.floodFilterTrend,
+              WaterTrend.values,
+              _trend,
+              t.trend,
+              (value) => _trend = value,
+            ),
+            _choices<RoadCategory>(
+              t.floodFormCategory,
+              RoadCategory.values,
+              _category,
+              t.category,
+              (value) => _category = value,
+            ),
+            TextField(
+              key: const Key('route_number_field'),
+              controller: _routeController,
+              maxLength: 20,
+              decoration: InputDecoration(
+                labelText: t.floodFormRouteNumber,
+                hintText: 'FT 001 / J 46',
+                counterText: '',
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              key: const Key('km_landmark_field'),
+              controller: _kmController,
+              maxLength: 80,
+              decoration: InputDecoration(
+                labelText: t.floodFormKm,
+                hintText: 'KM 12.5',
+                counterText: '',
+                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 16),
@@ -313,10 +546,10 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
             // Note
             TextField(
               controller: _noteController,
-              decoration: const InputDecoration(
-                labelText: 'Additional Notes',
-                hintText: 'e.g. Flood water 1m high, tree fallen',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: t.additionalNotes,
+                hintText: t.additionalNotesHint,
+                border: const OutlineInputBorder(),
               ),
               maxLines: 3,
             ),
@@ -326,7 +559,9 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
             OutlinedButton.icon(
               onPressed: _pickImage,
               icon: const Icon(Icons.camera_alt),
-              label: Text(_imageFile == null ? 'Take a Photo (Optional)' : 'Photo Attached'),
+              label: Text(
+                _imageFile == null ? t.takePhotoOptional : t.photoAttached,
+              ),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 16),
               ),
@@ -364,7 +599,7 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
                 onPressed: _isLoading ? null : _submitReport,
                 child: _isLoading
                     ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                    : const Text('Submit Report'),
+                    : Text(t.submitReport),
               ),
             ),
           ],

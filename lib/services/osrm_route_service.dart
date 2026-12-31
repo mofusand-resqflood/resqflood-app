@@ -14,6 +14,11 @@
 // spot, then keeps only a route that stays outside every avoid area. If no
 // safe route is found it falls back to the normal route.
 //
+// RQF-341: every route has a vehicle profile. A light vehicle also keeps away
+// from roads that are closed to light vehicles. A 4WD or lorry may use them,
+// and the result then lists them as cautions. OSRM itself only knows cars, so
+// the vehicle changes which roads are avoided, not the speed.
+//
 // No API key is needed. The server address is configurable:
 //   flutter run --dart-define=OSRM_BASE_URL=https://your-osrm-server
 // Without it, the free public OSRM demo server is used (demo use only,
@@ -23,10 +28,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../models/blocked_road.dart';
+import '../models/road_status.dart';
 import 'connectivity_service.dart';
 
 /// Where a route result came from.
@@ -89,6 +96,7 @@ class AvoidArea {
     required this.center,
     this.radiusMeters = defaultRadiusMeters,
     this.label = '',
+    this.flood = const FloodRoadInfo(),
   });
 
   /// Builds an avoid area from a verified blocked road report.
@@ -96,10 +104,14 @@ class AvoidArea {
     BlockedRoad road, {
     double radiusMeters = defaultRadiusMeters,
   }) {
+    // RQF-341: a long flooded stretch needs a bigger circle around its
+    // middle. The limit keeps parallel roads usable.
+    final halfLength = (road.flood.floodedLengthM ?? 0) / 2;
     return AvoidArea(
       center: LatLng(road.latitude, road.longitude),
-      radiusMeters: radiusMeters,
+      radiusMeters: math.max(radiusMeters, math.min(halfLength, 500)),
       label: road.roadName,
+      flood: road.flood,
     );
   }
 
@@ -113,6 +125,44 @@ class AvoidArea {
 
   /// Road name shown on the card, for example "Jalan Skudai".
   final String label;
+
+  /// RQF-341: passability, water depth, trend and detour of the road.
+  final FloodRoadInfo flood;
+
+  /// RQF-341: false when the place or the flood status is different, so the
+  /// route must be asked again.
+  bool sameAs(AvoidArea other) =>
+      center == other.center &&
+      radiusMeters == other.radiusMeters &&
+      mapEquals(flood.toEditableJson(), other.flood.toEditableJson());
+
+  /// RQF-341: true when [vehicle] must keep away. An area without a
+  /// passability tier is closed to every vehicle.
+  bool blocks(VehicleProfile vehicle) =>
+      flood.isReopened ? false : flood.passability?.blocks(vehicle) ?? true;
+
+  /// RQF-341: true when [vehicle] may pass, but only with care.
+  bool needsCaution(VehicleProfile vehicle) =>
+      !flood.isReopened &&
+      !blocks(vehicle) &&
+      flood.passability != PassabilityTier.passable;
+
+  /// RQF-341: for example "4WD Only · Knee (40 cm) · Rising".
+  String get cautionLabel => [
+    if (flood.passability == PassabilityTier.closedLight) '4WD Only',
+    if (flood.passability == PassabilityTier.oneLane) 'One Lane Flooded',
+    ?flood.depthLabel,
+    ?flood.trend?.label,
+  ].join(' · ');
+
+  /// RQF-341: detour text with its origin, or null.
+  String? get detourLabel {
+    final detour = flood.detourNote;
+    if (detour == null) return null;
+    return flood.source == RoadSourceType.officialJkr
+        ? 'Official detour: $detour'
+        : 'Detour: $detour';
+  }
 
   /// True when any part of [line] comes within [radiusMeters] of [center].
   bool touches(List<LatLng> line) {
@@ -185,6 +235,8 @@ class RouteComparison {
     required this.status,
     required this.safeLabel,
     this.blockedOnOriginal = const [],
+    this.cautions = const [],
+    this.vehicle = VehicleProfile.light,
   });
 
   /// Normal fastest route (OSRM) or straight-line estimate.
@@ -201,6 +253,10 @@ class RouteComparison {
 
   /// Avoid areas the original route passes through.
   final List<AvoidArea> blockedOnOriginal;
+
+  /// RQF-341: flooded roads on [safe] that [vehicle] may use with care.
+  final List<AvoidArea> cautions;
+  final VehicleProfile vehicle;
 
   bool get isFallback => status == SafeRouteStatus.fallback;
 
@@ -485,7 +541,7 @@ class OsrmRouteService {
   static const List<double> detourOffsetsMeters = [500, 1500];
 
   /// RQF-420: original route plus a safe alternative that avoids every
-  /// area in [avoid]. Never throws.
+  /// area in [avoid] that is closed to [vehicle]. Never throws.
   ///
   /// Steps:
   /// 1. Get the normal route (or the straight-line estimate if offline).
@@ -499,9 +555,15 @@ class OsrmRouteService {
     LatLng from,
     LatLng to, {
     List<AvoidArea> avoid = const [],
+    VehicleProfile vehicle = VehicleProfile.light,
   }) async {
     final original = await getRouteOrEstimate(from, to);
-    final hits = avoid.where((a) => a.touches(original.points)).toList();
+    final closed = avoid.where((a) => a.blocks(vehicle)).toList();
+    final hits = closed.where((a) => a.touches(original.points)).toList();
+    List<AvoidArea> cautionsOn(ApproachRoute r) => [
+      for (final a in avoid)
+        if (a.needsCaution(vehicle) && a.touches(r.points)) a,
+    ];
 
     if (hits.isEmpty) {
       return RouteComparison(
@@ -509,6 +571,8 @@ class OsrmRouteService {
         safe: original,
         status: SafeRouteStatus.originalIsSafe,
         safeLabel: 'Original route (clear)',
+        cautions: cautionsOn(original),
+        vehicle: vehicle,
       );
     }
 
@@ -518,12 +582,14 @@ class OsrmRouteService {
       status: SafeRouteStatus.fallback,
       safeLabel: 'Normal route (fallback)',
       blockedOnOriginal: hits,
+      cautions: cautionsOn(original),
+      vehicle: vehicle,
     );
 
     // A straight-line estimate means OSRM is unreachable: no detour possible.
     if (original.isEstimate) return fallback();
 
-    bool isSafe(ApproachRoute r) => !avoid.any((a) => a.touches(r.points));
+    bool isSafe(ApproachRoute r) => !closed.any((a) => a.touches(r.points));
 
     RouteComparison found(ApproachRoute safe) => RouteComparison(
       original: original,
@@ -531,6 +597,8 @@ class OsrmRouteService {
       status: SafeRouteStatus.alternativeFound,
       safeLabel: bypassLabel(original.points, safe.points),
       blockedOnOriginal: hits,
+      cautions: cautionsOn(safe),
+      vehicle: vehicle,
     );
 
     // Step 3: OSRM's own alternative routes.
