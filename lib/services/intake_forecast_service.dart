@@ -67,10 +67,11 @@ class IntakeForecast {
 }
 
 class IntakeForecastService {
-  final SupabaseClient _client;
+  IntakeForecastService({SupabaseClient? client}) : _override = client;
 
-  IntakeForecastService({SupabaseClient? client})
-      : _client = client ?? Supabase.instance.client;
+  final SupabaseClient? _override;
+
+  SupabaseClient get _client => _override ?? Supabase.instance.client;
 
   Future<IntakeForecast> fetchForecast({
     required String shelterId,
