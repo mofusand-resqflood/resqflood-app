@@ -72,7 +72,7 @@ class OperationalQualityCard extends StatelessWidget {
                   child: _MetricTile(
                     label: 'Offline-Origin',
                     value: '$offlineTotal',
-                    subtitle: '$sms SMS · $offlineSync sync',
+                    subtitle: '$sms SMS \u00B7 $offlineSync sync',
                     color: Colors.teal,
                   ),
                 ),

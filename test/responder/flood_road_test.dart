@@ -89,6 +89,16 @@ class _Analytics implements AnalyticsService {
 
   @override
   Future<FloodedRoadStats?> getFloodedRoadStats() async => roads;
+
+  @override
+  Future<List<AreaPerformance>> getMyStationAreaPerformance({
+    String range = 'today',
+  }) async => const [];
+
+  @override
+  Future<List<TeamPerformance>> getMyStationTeamPerformance({
+    String range = 'today',
+  }) async => const [];
 }
 
 // The same shape as the get_flooded_road_stats() database function.
