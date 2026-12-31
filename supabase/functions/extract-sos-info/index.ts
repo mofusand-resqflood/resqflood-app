@@ -73,6 +73,43 @@ export async function requireSignedInUser(
   }
 }
 
+const MAX_MESSAGE_CHARS = 2000;
+const MODEL_TIMEOUT_MS = 15000;
+
+// Hourly limit per person, counted in the database. If the count cannot be
+// read, the request is allowed: an emergency must not fail because of it.
+async function withinQuota(
+  req: Request,
+  fetchFn: typeof fetch = fetch,
+): Promise<boolean> {
+  const url = Deno.env.get("SUPABASE_URL");
+  let key = Deno.env.get("SUPABASE_ANON_KEY");
+  if (!key) {
+    try {
+      key = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}")
+        .default;
+    } catch {
+      key = undefined;
+    }
+  }
+  if (!url || !key) return true;
+  try {
+    const res = await fetchFn(`${url}/rest/v1/rpc/consume_ai_quota`, {
+      method: "POST",
+      headers: {
+        apikey: key,
+        Authorization: req.headers.get("Authorization") ?? "",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ p_function: "extract-sos-info" }),
+      signal: AbortSignal.timeout(5000),
+    });
+    return !res.ok || (await res.json()) !== false;
+  } catch {
+    return true;
+  }
+}
+
 export async function handleRequest(
   req: Request,
   fetchFn: typeof fetch = fetch,
@@ -83,6 +120,9 @@ export async function handleRequest(
 
   const authError = await requireSignedInUser(req, fetchFn);
   if (authError) return authError;
+  if (!(await withinQuota(req, fetchFn))) {
+    return jsonError({ error: "Too many requests. Please try again later." }, 429);
+  }
 
   try {
     const { message } = await req.json();
@@ -97,15 +137,14 @@ export async function handleRequest(
       );
     }
 
+    if (message.length > MAX_MESSAGE_CHARS) {
+      return jsonError({ error: "The message is too long." }, 413);
+    }
+
     const geminiApiKey = Deno.env.get("GEMINI_API_KEY");
     if (!geminiApiKey) {
-      return new Response(
-        JSON.stringify({ error: "GEMINI_API_KEY secret is not configured." }),
-        {
-          status: 500,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        },
-      );
+      console.error("GEMINI_API_KEY secret is not configured.");
+      return jsonError({ error: "AI is unavailable." }, 500);
     }
 
     const prompt = `You are an emergency flood triage assistant for ResQFlood in Malaysia.
@@ -135,36 +174,36 @@ Resident message:
     let lastErrorText = "";
 
     for (const model of MODELS) {
-      response = await fetchFn(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiApiKey}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.1,
-              responseMimeType: "application/json",
-            },
-          }),
-        },
-      );
+      try {
+        response = await fetchFn(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiApiKey}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: {
+                temperature: 0.1,
+                responseMimeType: "application/json",
+              },
+            }),
+            signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
+          },
+        );
+      } catch (err) {
+        // Too slow or unreachable: try the next model.
+        response = null;
+        lastErrorText = String(err);
+        continue;
+      }
 
       if (response.ok) break;
       lastErrorText = await response.text();
     }
 
     if (!response || !response.ok) {
-      return new Response(
-        JSON.stringify({
-          error: "Gemini API request failed",
-          details: lastErrorText,
-        }),
-        {
-          status: 502,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        },
-      );
+      console.error("Gemini request failed", lastErrorText);
+      return jsonError({ error: "Gemini API request failed" }, 502);
     }
 
     const data = await response.json();
@@ -204,16 +243,8 @@ Resident message:
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {
-    return new Response(
-      JSON.stringify({
-        error: "Failed to extract SOS information",
-        details: err instanceof Error ? err.message : String(err),
-      }),
-      {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      },
-    );
+    console.error("extract-sos-info failed", err);
+    return jsonError({ error: "Failed to extract SOS information" }, 500);
   }
 }
 

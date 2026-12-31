@@ -52,13 +52,10 @@ class _NearbySheltersSheetState extends State<NearbySheltersSheet> {
   }
 
   Future<List<Shelter>> _loadFromSupabase() async {
-    // 1. Get current location (fallback to Shah Alam for testing if GPS fails)
-    double userLat = 3.0738;
-    double userLng = 101.5183;
+    // 1. Get the current location. Without it no distance is shown.
+    Position? position;
     try {
-      final position = await Geolocator.getCurrentPosition();
-      userLat = position.latitude;
-      userLng = position.longitude;
+      position = await Geolocator.getCurrentPosition();
     } catch (_) {}
 
     // 2. Fetch ALL shelters from Supabase (not just open ones)
@@ -67,13 +64,24 @@ class _NearbySheltersSheetState extends State<NearbySheltersSheet> {
     final List<Shelter> shelters = response.map((json) {
       final lat = (json['latitude'] ?? 0.0).toDouble();
       final lng = (json['longitude'] ?? 0.0).toDouble();
-      final dist = Geolocator.distanceBetween(userLat, userLng, lat, lng);
+      final dist = position == null
+          ? null
+          : Geolocator.distanceBetween(
+              position.latitude,
+              position.longitude,
+              lat,
+              lng,
+            );
 
       return Shelter.fromJson(json, distance: dist);
     }).toList();
 
-    // 3. Sort by distance
-    shelters.sort((a, b) => (a.distance ?? 0).compareTo(b.distance ?? 0));
+    // 3. Sort by distance, or by name when the location is unknown
+    shelters.sort(
+      (a, b) => position == null
+          ? a.name.compareTo(b.name)
+          : a.distance!.compareTo(b.distance!),
+    );
     return shelters;
   }
 
@@ -194,7 +202,11 @@ class _NearbySheltersSheetState extends State<NearbySheltersSheet> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const SizedBox(height: 4),
-                            Text('${(shelter.distance! / 1000).toStringAsFixed(1)} km away'),
+                            Text(
+                              shelter.distance == null
+                                  ? 'Location unknown'
+                                  : '${(shelter.distance! / 1000).toStringAsFixed(1)} km away',
+                            ),
                             const SizedBox(height: 4),
                             // RQF-431: Open, Nearly Full, Full or Closed.
                             Text(
