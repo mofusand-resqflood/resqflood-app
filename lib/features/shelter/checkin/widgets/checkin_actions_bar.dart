@@ -1,6 +1,7 @@
 // ResQFlood | Shelter Manager | Check-in: Check in and check out (RQF-431)
 import 'package:flutter/material.dart';
 
+import '../../../../core/last_updated_label.dart';
 import '../../../../models/household.dart';
 import '../../../../models/shelter.dart';
 
@@ -14,10 +15,15 @@ class CheckinActionsBar extends StatelessWidget {
     required this.onCheckOut,
     required this.onFlagNeed,
     this.busy = false,
+    this.lastKnown,
   });
 
   /// The manager's shelter, or null while the live count is not available.
   final Shelter? shelter;
+
+  /// RQF-450: shown with its time while [shelter] is null. It can be old, so
+  /// it never blocks a check-in.
+  final ({Shelter shelter, DateTime updatedAt})? lastKnown;
 
   /// The scanned household, or null when nothing is scanned yet.
   final Household? household;
@@ -62,7 +68,7 @@ class CheckinActionsBar extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _OccupancyLine(shelter: shelter),
+            _OccupancyLine(shelter: shelter, lastKnown: lastKnown),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -116,24 +122,45 @@ class CheckinActionsBar extends StatelessWidget {
 }
 
 class _OccupancyLine extends StatelessWidget {
-  const _OccupancyLine({required this.shelter});
+  const _OccupancyLine({required this.shelter, this.lastKnown});
 
   final Shelter? shelter;
+  final ({Shelter shelter, DateTime updatedAt})? lastKnown;
+
+  static String _text(Shelter shelter) => shelter.capacity > 0
+      ? '${shelter.currentOccupancy} / ${shelter.capacity}'
+      : '${shelter.currentOccupancy}';
 
   @override
   Widget build(BuildContext context) {
     final shelter = this.shelter;
     if (shelter == null) {
-      return const Text('Live occupancy is not available right now.');
+      final lastKnown = this.lastKnown;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Live occupancy is not available right now.'),
+          if (lastKnown != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Last known occupancy: ${_text(lastKnown.shelter)}',
+              key: const Key('last_known_occupancy'),
+            ),
+            LastUpdatedLabel(
+              updatedAt: lastKnown.updatedAt,
+              alwaysShow: true,
+              staleAfter: const Duration(minutes: 5),
+            ),
+          ],
+        ],
+      );
     }
 
     return Row(
       children: [
         Expanded(
           child: Text(
-            shelter.capacity > 0
-                ? 'Occupancy: ${shelter.currentOccupancy} / ${shelter.capacity}'
-                : 'Occupancy: ${shelter.currentOccupancy}',
+            'Occupancy: ${_text(shelter)}',
             key: const Key('live_occupancy'),
             style: Theme.of(context).textTheme.titleMedium,
           ),

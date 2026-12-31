@@ -645,17 +645,21 @@ extension ShelterOfflineQueue on OfflineQueueService {
   Future<List<OfflineItem>> waitingShelterItems(String userId) async =>
       (await getAllItems()).where((item) => isWaiting(item, userId)).toList();
 
+  /// RQF-450: [idempotencyKey] is the key of an online try that got no
+  /// answer. The server then knows that this is the same check-in.
   Future<OfflineItem> queueShelterCheckIn({
     required String userId,
     required String code,
     int peopleCount = 0,
     DateTime? tappedAt,
+    String? idempotencyKey,
   }) => _queueShelterMove(
     LocalDatabase.requestTypeShelterCheckIn,
     userId,
     code,
     peopleCount,
     tappedAt,
+    idempotencyKey,
   );
 
   Future<OfflineItem> queueShelterCheckOut({
@@ -663,12 +667,14 @@ extension ShelterOfflineQueue on OfflineQueueService {
     required String code,
     int peopleCount = 0,
     DateTime? tappedAt,
+    String? idempotencyKey,
   }) => _queueShelterMove(
     LocalDatabase.requestTypeShelterCheckOut,
     userId,
     code,
     peopleCount,
     tappedAt,
+    idempotencyKey,
   );
 
   /// Tapping the same button twice for one household adds only one item.
@@ -678,6 +684,7 @@ extension ShelterOfflineQueue on OfflineQueueService {
     String value,
     int peopleCount,
     DateTime? tappedAt,
+    String? idempotencyKey,
   ) async {
     final code = Household.parseCode(value);
     if (code == null) {
@@ -695,6 +702,7 @@ extension ShelterOfflineQueue on OfflineQueueService {
     return _queueShelterItem(requestType, userId, {
       'household_code': code,
       'people_count': peopleCount,
+      'idempotency_key': idempotencyKey ?? LocalDatabase.generateFixedId(),
     }, tappedAt);
   }
 
@@ -750,6 +758,7 @@ extension ShelterOfflineQueue on OfflineQueueService {
             userId,
             code,
             conflict.peopleCount,
+            null,
             null,
           );
   }

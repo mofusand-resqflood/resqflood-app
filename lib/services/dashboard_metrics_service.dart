@@ -10,12 +10,16 @@ class DashboardMetrics {
   final int shelterOccupancy;
   final int lowStockItems;
 
+  /// RQF-450: when this phone last got the shelter row.
+  final DateTime? shelterUpdatedAt;
+
   const DashboardMetrics({
     this.activePledges = 0,
     this.familiesAided = 0,
     this.shelterCapacity = 0,
     this.shelterOccupancy = 0,
     this.lowStockItems = 0,
+    this.shelterUpdatedAt,
   });
 
   int get bedsLeft {
@@ -47,6 +51,7 @@ class DashboardMetrics {
     required List<Map<String, dynamic>> households,
     required List<Map<String, dynamic>> shelters,
     required List<Map<String, dynamic>> stockItems,
+    DateTime? shelterUpdatedAt,
   }) {
     if (shelterId == null || shelterId.isEmpty) {
       return const DashboardMetrics();
@@ -92,6 +97,7 @@ class DashboardMetrics {
       shelterCapacity: capacity,
       shelterOccupancy: occupancy,
       lowStockItems: lowStock,
+      shelterUpdatedAt: shelterUpdatedAt,
     );
   }
 }
@@ -145,6 +151,7 @@ class DashboardMetricsService {
     var shelters = <Map<String, dynamic>>[];
     var stockItems = <Map<String, dynamic>>[];
     String? resolvedShelter = shelterId;
+    DateTime? shelterUpdatedAt;
 
     void emit() {
       if (controller.isClosed) return;
@@ -155,6 +162,7 @@ class DashboardMetricsService {
           households: households,
           shelters: shelters,
           stockItems: stockItems,
+          shelterUpdatedAt: shelterUpdatedAt,
         ),
       );
     }
@@ -181,7 +189,10 @@ class DashboardMetricsService {
       emit();
       listen('aid_pledges', (rows) => pledges = rows);
       listen('households', (rows) => households = rows);
-      listen('shelters', (rows) => shelters = rows);
+      listen('shelters', (rows) {
+        shelters = rows;
+        shelterUpdatedAt = DateTime.now();
+      });
       listen('stock_items', (rows) => stockItems = rows);
     }
 
