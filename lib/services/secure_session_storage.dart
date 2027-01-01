@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -55,8 +55,7 @@ class SecureSessionStorage extends LocalStorage {
 
   bool Function(String serializedSession)? isCurrentSession;
 
-  bool get logoutPending =>
-      _preferences.getBool(logoutPendingKey) == true;
+  bool get logoutPending => _preferences.getBool(logoutPendingKey) == true;
 
   Future<T> _serialized<T>(Future<T> Function() operation) async {
     final previous = _tail;

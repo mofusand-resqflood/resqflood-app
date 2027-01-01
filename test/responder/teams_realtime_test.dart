@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resqflood_app/features/responder/teams/teams_screen.dart';
@@ -12,9 +13,9 @@ class _FakeDutyStatusService extends DutyStatusService {
 
   @override
   Future<MyTeamInfo?> getMyTeam() async => const MyTeamInfo(
-        teamName: 'Alpha Boat Team',
-        stationName: 'Shah Alam Station',
-      );
+    teamName: 'Alpha Boat Team',
+    stationName: 'Shah Alam Station',
+  );
 }
 
 void main() {
@@ -152,9 +153,24 @@ void main() {
 
   group('RQF-379 live status and load from missions', () {
     final teamRows = [
-      {'id': 't1', 'name': 'Alpha Boat Team', 'zone_name': 'Zone A', 'status': 'available'},
-      {'id': 't2', 'name': 'Beta Land Team', 'zone_name': 'Zone B', 'status': 'deployed'},
-      {'id': 't3', 'name': 'Gamma Unit', 'zone_name': 'Zone C', 'status': 'deployed'},
+      {
+        'id': 't1',
+        'name': 'Alpha Boat Team',
+        'zone_name': 'Zone A',
+        'status': 'available',
+      },
+      {
+        'id': 't2',
+        'name': 'Beta Land Team',
+        'zone_name': 'Zone B',
+        'status': 'deployed',
+      },
+      {
+        'id': 't3',
+        'name': 'Gamma Unit',
+        'zone_name': 'Zone C',
+        'status': 'deployed',
+      },
     ];
 
     test('a rescued mission no longer counts as load', () {
@@ -209,4 +225,3 @@ void main() {
     });
   });
 }
- 

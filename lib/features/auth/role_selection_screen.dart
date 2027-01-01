@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../../core/app_routes.dart';
 import '../../services/biometric_service.dart';
@@ -11,8 +11,8 @@ class RoleSelectionScreen extends StatefulWidget {
 }
 
 class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
-  late final Future<bool> _canUnlock =
-      BiometricService().canUnlockWithBiometrics();
+  late final Future<bool> _canUnlock = BiometricService()
+      .canUnlockWithBiometrics();
 
   void _navigateTo(String route) {
     Navigator.of(context).pushNamed(route);
@@ -31,18 +31,13 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
       color: colors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: colors.outlineVariant.withValues(alpha: 0.7),
-        ),
+        side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.7)),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _navigateTo(route),
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 18,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
           child: Row(
             children: [
               Container(
@@ -52,11 +47,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                   color: colors.primaryContainer,
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: Icon(
-                  icon,
-                  size: 26,
-                  color: colors.onPrimaryContainer,
-                ),
+                child: Icon(icon, size: 26, color: colors.onPrimaryContainer),
               ),
               const SizedBox(width: 15),
               Expanded(
@@ -66,17 +57,17 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                     Text(
                       title,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: colors.onSurface,
-                          ),
+                        fontWeight: FontWeight.w700,
+                        color: colors.onSurface,
+                      ),
                     ),
                     const SizedBox(height: 5),
                     Text(
                       description,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                            height: 1.4,
-                          ),
+                        color: colors.onSurfaceVariant,
+                        height: 1.4,
+                      ),
                     ),
                   ],
                 ),
@@ -128,9 +119,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                       children: [
                         Text(
                           'ResQFlood',
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleLarge
+                          style: Theme.of(context).textTheme.titleLarge
                               ?.copyWith(
                                 color: colors.primary,
                                 fontWeight: FontWeight.w800,
@@ -138,10 +127,8 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                         ),
                         Text(
                           'Emergency Response & Coordination',
-                          style:
-                              Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: colors.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -151,28 +138,26 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                 Text(
                   'Choose your role',
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: colors.onSurface,
-                        letterSpacing: -0.5,
-                      ),
+                    fontWeight: FontWeight.w800,
+                    color: colors.onSurface,
+                    letterSpacing: -0.5,
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Text(
                   'Select how you would like to continue. '
                   'Your verified account determines your access.',
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: colors.onSurfaceVariant,
-                        height: 1.5,
-                      ),
+                  style: Theme.of(context).textTheme.bodyLarge
+                      ?.copyWith(color: colors.onSurfaceVariant, height: 1.5),
                 ),
                 const SizedBox(height: 32),
                 Text(
                   'CONTINUE AS',
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: colors.onSurfaceVariant,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.1,
-                      ),
+                    color: colors.onSurfaceVariant,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.1,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 _buildRoleCard(
@@ -210,8 +195,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                     }
 
                     return OutlinedButton.icon(
-                      onPressed: () =>
-                          _navigateTo(AppRoutes.responderUnlock),
+                      onPressed: () => _navigateTo(AppRoutes.responderUnlock),
                       icon: const Icon(Icons.fingerprint),
                       label: const Text('Unlock saved responder session'),
                       style: OutlinedButton.styleFrom(
@@ -230,9 +214,8 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                   child: Text(
                     'Secure access · Verified accounts only',
                     textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
+                    style: Theme.of(context).textTheme.labelSmall
+                        ?.copyWith(color: colors.onSurfaceVariant),
                   ),
                 ),
               ],

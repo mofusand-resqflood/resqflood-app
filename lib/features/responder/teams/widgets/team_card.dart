@@ -1,12 +1,10 @@
 // ResQFlood | First Responder | Teams: Team status card (RQF-379)
 import 'package:flutter/material.dart';
+
 import '../../../../models/team.dart';
 
 class TeamCard extends StatelessWidget {
-  const TeamCard({
-    super.key,
-    required this.team,
-  });
+  const TeamCard({super.key, required this.team});
 
   final Team team;
 

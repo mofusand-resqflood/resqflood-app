@@ -63,17 +63,17 @@ class MiniOperationalMapData {
   List<RescueCase> get mappableCases => cases
       .where(
         (c) =>
-    c.latitude != null && c.longitude != null && c.status != 'resolved',
-  )
+            c.latitude != null && c.longitude != null && c.status != 'resolved',
+      )
       .toList();
 
   /// Open cases with no GPS, so they cannot be pinned.
   int get casesWithoutGps => cases
       .where(
         (c) =>
-    c.status != 'resolved' &&
-        (c.latitude == null || c.longitude == null),
-  )
+            c.status != 'resolved' &&
+            (c.latitude == null || c.longitude == null),
+      )
       .length;
 
   List<MapHazardZone> get drawableHazardZones =>
@@ -373,7 +373,7 @@ class MiniOperationalMap extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
                   '${data.casesWithoutGps} open case(s) have no GPS and '
-                      'are not on the map.',
+                  'are not on the map.',
                   key: const Key('mini_map_no_gps_note'),
                   style: textTheme.bodySmall,
                 ),
@@ -393,10 +393,10 @@ class MiniOperationalMap extends StatelessWidget {
         initialZoom: 14,
         initialCameraFit: points.length > 1
             ? CameraFit.bounds(
-          bounds: LatLngBounds.fromPoints(points),
-          padding: const EdgeInsets.all(32),
-          maxZoom: 16,
-        )
+                bounds: LatLngBounds.fromPoints(points),
+                padding: const EdgeInsets.all(32),
+                maxZoom: 16,
+              )
             : null,
         interactionOptions: const InteractionOptions(
           flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
@@ -441,9 +441,9 @@ class MiniOperationalMap extends StatelessWidget {
                         : OperationalMapColors.roadClosure,
                     tooltip: road.isHazard
                         ? 'Hazard: ${road.hazardLabel} (${road.severity.toUpperCase()})'
-                        '${road.note.isEmpty ? '' : ' - ${road.note}'}'
+                              '${road.note.isEmpty ? '' : ' - ${road.note}'}'
                         : 'Road closed: ${road.roadName}'
-                        '${road.note.isEmpty ? '' : ' (${road.note})'}',
+                              '${road.note.isEmpty ? '' : ' (${road.note})'}',
                   ),
                 ),
               ),
@@ -460,7 +460,7 @@ class MiniOperationalMap extends StatelessWidget {
                       ? OperationalMapColors.pps
                       : pps.statusColor,
                   tooltip:
-                  '${pps.name}: ${pps.freePlaces} of ${pps.capacity} '
+                      '${pps.name}: ${pps.freePlaces} of ${pps.capacity} '
                       'places free (${pps.statusLabel})',
                 ),
               ),
@@ -474,7 +474,7 @@ class MiniOperationalMap extends StatelessWidget {
                   icon: Icons.directions_boat,
                   color: OperationalMapColors.team,
                   tooltip:
-                  'Team ${team.teamId}'
+                      'Team ${team.teamId}'
                       '${team.missionStatus == null ? '' : ': ${team.missionStatus}'}',
                 ),
               ),
@@ -602,7 +602,7 @@ class _CasePin extends StatelessWidget {
           color: color,
           shadows: const [Shadow(blurRadius: 3, color: Colors.black45)],
           semanticLabel:
-          'Case ${rescueCase.caseRef}, priority ${rescueCase.priority}',
+              'Case ${rescueCase.caseRef}, priority ${rescueCase.priority}',
         ),
       ),
     );

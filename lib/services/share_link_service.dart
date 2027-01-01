@@ -87,8 +87,7 @@ class ShareLinkService {
   ///
   /// The settings screen (settings_service.dart, another story) must write
   /// this same key: true = sharing allowed, false = sharing blocked.
-  static const String locationSharingKey =
-      'resident_location_sharing_enabled';
+  static const String locationSharingKey = 'resident_location_sharing_enabled';
 
   /// Used when the resident has never changed the setting.
   static const bool defaultLocationSharingEnabled = true;
@@ -389,8 +388,6 @@ class ShareLinkService {
       );
     }
 
-    return const ShareLinkResult.failure(
-      ShareLinkIssue.locationUnavailable,
-    );
+    return const ShareLinkResult.failure(ShareLinkIssue.locationUnavailable);
   }
 }

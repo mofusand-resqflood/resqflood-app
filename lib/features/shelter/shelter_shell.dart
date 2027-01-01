@@ -72,8 +72,7 @@ class _ShelterShellState extends State<ShelterShell> {
 
   Future<void> _logout(BuildContext context) async {
     try {
-      await (widget.onSignOut?.call() ??
-          SessionService.instance.signOut());
+      await (widget.onSignOut?.call() ?? SessionService.instance.signOut());
     } catch (_) {
       if (!context.mounted) return;
 
@@ -93,25 +92,23 @@ class _ShelterShellState extends State<ShelterShell> {
   }
 
   List<Widget> get _pages => [
-        HomeScreen(
-          topNeedSectors: widget.topNeedSectors,
-          onOpenLiveTracking: _openDeliverTab,
-          onOpenNeedsTab: _openNeedsTab,
-          onOpenStockTab: _openStockTab,
-          onOpenHouseholds: _openCheckinTab,
-          onOpenOccupancy: _openCheckinTab,
-        ),
-        const NeedsScreen(),
-        const StockScreen(),
-        const ShelterCheckinSheet(),
-        const DeliverScreen(),
-        const ChatScreen(),
-      ];
+    HomeScreen(
+      topNeedSectors: widget.topNeedSectors,
+      onOpenLiveTracking: _openDeliverTab,
+      onOpenNeedsTab: _openNeedsTab,
+      onOpenStockTab: _openStockTab,
+      onOpenHouseholds: _openCheckinTab,
+      onOpenOccupancy: _openCheckinTab,
+    ),
+    const NeedsScreen(),
+    const StockScreen(),
+    const ShelterCheckinSheet(),
+    const DeliverScreen(),
+    const ChatScreen(),
+  ];
 
   Widget _buildChatIcon({required bool selected}) {
-    final icon = Icon(
-      selected ? Icons.chat_bubble : Icons.chat_bubble_outline,
-    );
+    final icon = Icon(selected ? Icons.chat_bubble : Icons.chat_bubble_outline);
 
     if (widget.unreadChatCount <= 0) {
       return icon;
@@ -119,9 +116,7 @@ class _ShelterShellState extends State<ShelterShell> {
 
     return Badge(
       label: Text(
-        widget.unreadChatCount > 99
-            ? '99+'
-            : widget.unreadChatCount.toString(),
+        widget.unreadChatCount > 99 ? '99+' : widget.unreadChatCount.toString(),
       ),
       child: icon,
     );
@@ -144,10 +139,7 @@ class _ShelterShellState extends State<ShelterShell> {
           ),
         ],
       ),
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: _pages,
-      ),
+      body: IndexedStack(index: _selectedIndex, children: _pages),
       floatingActionButton: FloatingActionButton(
         key: const Key('shelter_new_pledge_button'),
         tooltip: 'Create new aid pledge',

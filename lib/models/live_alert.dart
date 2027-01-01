@@ -89,8 +89,7 @@ class LiveAlert {
 
   bool get isHazard => hazardType != null && hazardType!.trim().isNotEmpty;
 
-  String get hazardLabel =>
-      (hazardType ?? '').replaceAll('_', ' ').trim();
+  String get hazardLabel => (hazardType ?? '').replaceAll('_', ' ').trim();
 
   IconData get icon {
     if (isHazard) {
@@ -119,8 +118,7 @@ class LiveAlert {
       return switch (hazardType) {
         'fallen_power_line' || 'live_wire' => Colors.amber.shade800,
         'strong_current' => Colors.blue.shade800,
-        'collapsed_structure' || 'culvert_damage' =>
-        Colors.deepOrange.shade800,
+        'collapsed_structure' || 'culvert_damage' => Colors.deepOrange.shade800,
         _ => Colors.deepPurple,
       };
     }
@@ -186,7 +184,7 @@ class LiveAlert {
     final id = row['id']?.toString();
     final at =
         DateTime.tryParse('${row['verified_at']}') ??
-            DateTime.tryParse('${row['created_at']}');
+        DateTime.tryParse('${row['created_at']}');
     if (id == null || at == null) return null;
 
     final road = '${row['road_name'] ?? ''}'.trim();

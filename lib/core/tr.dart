@@ -25,21 +25,20 @@ const Map<String, String> _ms = {
   // SOS form
   'Request Emergency Help': 'Minta Bantuan Kecemasan',
   'Tell us what is happening': 'Beritahu kami apa yang berlaku',
-  'Describe your situation in Bahasa Melayu or English. AI can auto-fill the help type and number of people for you.':
-      'Terangkan keadaan anda dalam Bahasa Melayu atau Inggeris. AI boleh mengisi jenis bantuan dan bilangan orang untuk anda.',
+  'Describe your situation in Bahasa Melayu or English. AI can auto-fill the help type and number of people for you.': 'Terangkan keadaan anda dalam Bahasa Melayu atau Inggeris. AI boleh mengisi jenis bantuan dan bilangan orang untuk anda.',
   'Describe your situation': 'Terangkan keadaan anda',
   'Analyzing with AI...': 'AI sedang menganalisis...',
   'Auto-Fill Details with AI': 'Isi Butiran dengan AI',
   'Your location': 'Lokasi anda',
-  'Enter your address or current location': 'Masukkan alamat atau lokasi semasa',
+  'Enter your address or current location':
+      'Masukkan alamat atau lokasi semasa',
   'Please enter your location.': 'Sila masukkan lokasi anda.',
   'Help / Emergency type': 'Jenis bantuan / kecemasan',
   'Number of people affected': 'Bilangan orang terjejas',
   'Enter number of people': 'Masukkan bilangan orang',
   'Enter a number of at least 1.': 'Masukkan sekurang-kurangnya 1.',
   'Who needs help?': 'Siapa yang perlukan bantuan?',
-  'Select everyone who needs help. Some chips may be selected from your household profile. You can change them.':
-      'Pilih semua yang perlukan bantuan. Sebahagian mungkin dipilih daripada profil isi rumah. Anda boleh mengubahnya.',
+  'Select everyone who needs help. Some chips may be selected from your household profile. You can change them.': 'Pilih semua yang perlukan bantuan. Sebahagian mungkin dipilih daripada profil isi rumah. Anda boleh mengubahnya.',
   'Medical assistance is needed': 'Bantuan perubatan diperlukan',
   'Evacuation': 'Pemindahan',
   'Walking Support': 'Bantuan Berjalan',
@@ -69,8 +68,7 @@ const Map<String, String> _ms = {
   'Saving / sending...': 'Menyimpan / menghantar...',
   'Send by SMS Instead': 'Hantar melalui SMS',
   'Open SMS Again': 'Buka SMS Semula',
-  'SMS needs a mobile signal. You must press Send in your SMS app.':
-      'SMS memerlukan isyarat telefon. Anda mesti tekan Hantar dalam aplikasi SMS.',
+  'SMS needs a mobile signal. You must press Send in your SMS app.': 'SMS memerlukan isyarat telefon. Anda mesti tekan Hantar dalam aplikasi SMS.',
   'Open SMS application?': 'Buka aplikasi SMS?',
   'Open SMS': 'Buka SMS',
   // Confirmation

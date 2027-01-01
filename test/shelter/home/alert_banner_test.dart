@@ -10,10 +10,7 @@ void main() {
       MaterialApp(
         home: AlertBanner(
           alertStream: Stream.value([
-            {
-              'title': 'Road closure',
-              'body': 'River Road is closed.',
-            },
+            {'title': 'Road closure', 'body': 'River Road is closed.'},
           ]),
         ),
       ),
@@ -29,11 +26,7 @@ void main() {
   testWidgets('AlertBanner is hidden when Supabase is not initialized', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: AlertBanner(),
-      ),
-    );
+    await tester.pumpWidget(const MaterialApp(home: AlertBanner()));
 
     await tester.pump();
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../../models/chat_message.dart';
 
 class ChannelSelector extends StatelessWidget {

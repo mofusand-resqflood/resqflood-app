@@ -21,9 +21,8 @@ class FakeMissionBackend implements MissionStatusBackend {
   int _clock = 0;
   final List<Map<String, dynamic>> caseUpdates = [];
 
-  DateTime _now() => DateTime.utc(2026, 12, 7, 9, 0).add(
-    Duration(minutes: _clock++),
-  );
+  DateTime _now() =>
+      DateTime.utc(2026, 12, 7, 9, 0).add(Duration(minutes: _clock++));
 
   @override
   Future<Map<String, dynamic>?> fetchCurrentMission({String? requestId}) async {
@@ -115,12 +114,18 @@ void main() {
       expect(MissionStatusFlow.nextStep('rescued'), isNull);
       expect(MissionStatusFlow.nextStep('cancelled'), isNull);
 
-      expect(MissionStatusFlow.canMoveTo('assigned', MissionStep.onScene),
-          isFalse);
-      expect(MissionStatusFlow.canMoveTo('on_the_way', MissionStep.completed),
-          isFalse);
-      expect(MissionStatusFlow.canMoveTo('on_scene', MissionStep.enRoute),
-          isFalse);
+      expect(
+        MissionStatusFlow.canMoveTo('assigned', MissionStep.onScene),
+        isFalse,
+      );
+      expect(
+        MissionStatusFlow.canMoveTo('on_the_way', MissionStep.completed),
+        isFalse,
+      );
+      expect(
+        MissionStatusFlow.canMoveTo('on_scene', MissionStep.enRoute),
+        isFalse,
+      );
     });
 
     test('statuses map to the resident tracking steps', () {
@@ -134,8 +139,11 @@ void main() {
           createdAt: DateTime.utc(2026, 12, 7),
           status: step.requestStatus,
         );
-        expect(residentView.statusLabel, step.residentStepLabel,
-            reason: '${step.label} must match the resident screen');
+        expect(
+          residentView.statusLabel,
+          step.residentStepLabel,
+          reason: '${step.label} must match the resident screen',
+        );
       }
       expect(MissionStep.transporting.label, 'Transporting to PPS');
     });
@@ -155,15 +163,19 @@ void main() {
       }
 
       expect(backend.status, 'rescued');
-      expect(
-        backend.caseUpdates.map((row) => row['status']).toList(),
-        ['on_the_way', 'on_scene', 'transporting', 'rescued'],
-      );
+      expect(backend.caseUpdates.map((row) => row['status']).toList(), [
+        'on_the_way',
+        'on_scene',
+        'transporting',
+        'rescued',
+      ]);
       for (var i = 1; i < times.length; i++) {
         expect(times[i].isAfter(times[i - 1]), isTrue);
       }
-      expect(backend.caseUpdates.every((row) => row['request_id'] == id),
-          isTrue);
+      expect(
+        backend.caseUpdates.every((row) => row['request_id'] == id),
+        isTrue,
+      );
     });
 
     test('skipping a step is rejected and nothing is written', () async {
@@ -244,8 +256,9 @@ void main() {
       expect(find.text('Response team assigned'), findsOneWidget);
     });
 
-    testWidgets('buttons work in order only, with confirm before Completed',
-        (tester) async {
+    testWidgets('buttons work in order only, with confirm before Completed', (
+      tester,
+    ) async {
       final (backend, upserts) = await pumpCard(tester);
 
       // Out of order: tapping On Scene first does nothing.

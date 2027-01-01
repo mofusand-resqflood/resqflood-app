@@ -63,17 +63,22 @@ class _TeamSuggestionCardState extends State<TeamSuggestionCard> {
           .watchEquipment()
           .first
           .timeout(const Duration(seconds: 8));
-      equipment = [for (final item in items) DispatchEquipment.fromEquipmentItem(item)];
+      equipment = [
+        for (final item in items) DispatchEquipment.fromEquipmentItem(item),
+      ];
     } catch (_) {
       equipment = <DispatchEquipment>[];
     }
 
     try {
-      return await (widget.dispatchService ?? DispatchService()).recommendForCase(
-        targetCase: DispatchService.candidateFromRescueCase(widget.rescueCase),
-        teams: DispatchService.candidateTeamsFromTeams(widget.teams),
-        equipment: equipment,
-      );
+      return await (widget.dispatchService ?? DispatchService())
+          .recommendForCase(
+            targetCase: DispatchService.candidateFromRescueCase(
+              widget.rescueCase,
+            ),
+            teams: DispatchService.candidateTeamsFromTeams(widget.teams),
+            equipment: equipment,
+          );
     } catch (_) {
       return null;
     }
@@ -148,7 +153,11 @@ class _TeamSuggestionCardState extends State<TeamSuggestionCard> {
         children: [
           Row(
             children: [
-              const Icon(Icons.auto_awesome, size: 18, color: Color(0xFF1D4ED8)),
+              const Icon(
+                Icons.auto_awesome,
+                size: 18,
+                color: Color(0xFF1D4ED8),
+              ),
               const SizedBox(width: 6),
               const Expanded(
                 child: Text(
@@ -313,4 +322,3 @@ class _InfoChip extends StatelessWidget {
     );
   }
 }
- 

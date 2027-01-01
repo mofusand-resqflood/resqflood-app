@@ -58,12 +58,13 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
 
   Future<void> _captureLocation() async {
     try {
-      final pos = await (widget.positionReader?.call() ??
-          Geolocator.getCurrentPosition(
-            locationSettings: const LocationSettings(
-              timeLimit: Duration(seconds: 10),
-            ),
-          ));
+      final pos =
+          await (widget.positionReader?.call() ??
+              Geolocator.getCurrentPosition(
+                locationSettings: const LocationSettings(
+                  timeLimit: Duration(seconds: 10),
+                ),
+              ));
       if (mounted) {
         setState(() {
           _latitude = pos.latitude;
@@ -83,9 +84,8 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
   }
 
   void _say(String text, Color color) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(text), backgroundColor: color));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(text), backgroundColor: color));
   }
 
   Future<void> _submit() async {
@@ -97,10 +97,7 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
     final latitude = _latitude;
     final longitude = _longitude;
     if (latitude == null || longitude == null) {
-      _say(
-        'Location unknown. Turn on GPS and tap Retry.',
-        Colors.red,
-      );
+      _say('Location unknown. Turn on GPS and tap Retry.', Colors.red);
       return;
     }
 
@@ -537,4 +534,3 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
     );
   }
 }
- 

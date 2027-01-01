@@ -41,8 +41,7 @@ class MissionStatusButtons extends StatefulWidget {
   final ValueChanged<MissionStatusUpdate>? onStatusUpdated;
 
   /// RQF-385: saves a step for later. Defaults to the shared offline queue.
-  final Future<void> Function(String requestId, MissionStep step)?
-  queueOffline;
+  final Future<void> Function(String requestId, MissionStep step)? queueOffline;
 
   /// RQF-447: tests pass fake shelters. The app leaves it empty.
   final ShelterLoader? loadShelters;

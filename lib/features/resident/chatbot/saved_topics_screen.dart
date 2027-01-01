@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:resqflood_app/models/saved_topic.dart';
 import 'package:resqflood_app/services/topic_repository.dart';
+
 import 'topic_detail_screen.dart';
 
 class SavedTopicsScreen extends StatelessWidget {
@@ -29,7 +30,10 @@ class SavedTopicsScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.grey.shade50,
       appBar: AppBar(
-        title: Text('Emergency Guides', style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+        title: Text(
+          'Emergency Guides',
+          style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+        ),
         backgroundColor: Colors.white,
         elevation: 0,
         foregroundColor: Colors.black,
@@ -54,7 +58,10 @@ class SavedTopicsScreen extends StatelessWidget {
             children: [
               Text(
                 'Available Offline',
-                style: textTheme.labelMedium?.copyWith(color: Colors.grey, fontWeight: FontWeight.w600),
+                style: textTheme.labelMedium?.copyWith(
+                  color: Colors.grey,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const SizedBox(height: 12),
               ...topics.map((topic) {
@@ -73,7 +80,8 @@ class SavedTopicsScreen extends StatelessWidget {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (context) => TopicDetailScreen(topic: topic),
+                            builder: (context) =>
+                                TopicDetailScreen(topic: topic),
                           ),
                         );
                       },
@@ -87,7 +95,11 @@ class SavedTopicsScreen extends StatelessWidget {
                                 color: style['color'].withValues(alpha: 0.1),
                                 shape: BoxShape.circle,
                               ),
-                              child: Icon(style['icon'], color: style['color'], size: 24),
+                              child: Icon(
+                                style['icon'],
+                                color: style['color'],
+                                size: 24,
+                              ),
                             ),
                             const SizedBox(width: 16),
                             Expanded(
@@ -96,17 +108,24 @@ class SavedTopicsScreen extends StatelessWidget {
                                 children: [
                                   Text(
                                     topic.titleEn,
-                                    style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                                    style: textTheme.titleMedium?.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
                                     topic.titleBm,
-                                    style: textTheme.bodySmall?.copyWith(color: Colors.grey.shade600),
+                                    style: textTheme.bodySmall?.copyWith(
+                                      color: Colors.grey.shade600,
+                                    ),
                                   ),
                                 ],
                               ),
                             ),
-                            Icon(Icons.chevron_right, color: Colors.grey.shade400),
+                            Icon(
+                              Icons.chevron_right,
+                              color: Colors.grey.shade400,
+                            ),
                           ],
                         ),
                       ),

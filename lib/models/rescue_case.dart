@@ -56,9 +56,9 @@ class RescueCase {
     final rawTags = json['victim_categories'] ?? json['vulnerable_tags'];
     final parsedTags = rawTags is List
         ? rawTags
-            .map((e) => _formatVulnerableTag(e.toString()))
-            .where((e) => e.isNotEmpty)
-            .toList()
+              .map((e) => _formatVulnerableTag(e.toString()))
+              .where((e) => e.isNotEmpty)
+              .toList()
         : const <String>[];
 
     final rawPhotos = json['photo_paths'] ?? json['photo_urls'];
@@ -75,27 +75,30 @@ class RescueCase {
       parsedPhotos.add(singlePhoto);
     }
 
-    final minDepth =
-        (json['ai_depth_min'] ?? json['water_depth_min_m'] as num?)?.toDouble();
-    final maxDepth =
-        (json['ai_depth_max'] ?? json['water_depth_max_m'] as num?)?.toDouble();
+    final minDepth = (json['ai_depth_min'] ?? json['water_depth_min_m'] as num?)
+        ?.toDouble();
+    final maxDepth = (json['ai_depth_max'] ?? json['water_depth_max_m'] as num?)
+        ?.toDouble();
 
     final rawHeadcount = json['people_count'] ?? json['headcount'];
-    final parsedHeadcount =
-        rawHeadcount is num ? rawHeadcount.toInt() : int.tryParse('$rawHeadcount') ?? 1;
+    final parsedHeadcount = rawHeadcount is num
+        ? rawHeadcount.toInt()
+        : int.tryParse('$rawHeadcount') ?? 1;
 
     final rawSource = json['source']?.toString().trim().toLowerCase();
     final parsedSource = (rawSource != null && rawSource.isNotEmpty)
         ? rawSource
         : (json['is_offline_sync'] == true ? 'offline_sync' : 'app');
-    final offlineOrigin = json['is_offline_sync'] == true ||
+    final offlineOrigin =
+        json['is_offline_sync'] == true ||
         parsedSource == 'sms' ||
         parsedSource == 'offline_sync';
 
     return RescueCase(
       id: json['id']?.toString() ?? '',
       caseRef: json['case_ref']?.toString() ?? 'UNKNOWN',
-      title: json['title']?.toString() ??
+      title:
+          json['title']?.toString() ??
           json['help_type']?.toString() ??
           'Rescue Request',
       priority: json['priority']?.toString() ?? 'P4',
