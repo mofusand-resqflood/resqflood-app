@@ -148,15 +148,15 @@ class _CommandCenterScreenState extends State<CommandCenterScreen> {
     return Scaffold(
       appBar: widget.showAppBar
           ? AppBar(
-        title: const Text('Command Center'),
-        actions: [
-          IconButton(
-            tooltip: 'Responder Profile & Duty',
-            icon: const Icon(Icons.account_circle_outlined),
-            onPressed: _openProfileSheet,
-          ),
-        ],
-      )
+              title: const Text('Command Center'),
+              actions: [
+                IconButton(
+                  tooltip: 'Responder Profile & Duty',
+                  icon: const Icon(Icons.account_circle_outlined),
+                  onPressed: _openProfileSheet,
+                ),
+              ],
+            )
           : null,
       body: ListView(
         padding: const EdgeInsets.all(16),
