@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:math' as math;
+
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../models/aid_pledge.dart';
 import '../models/rescue_case.dart';
 import '../models/team.dart';
@@ -36,12 +38,12 @@ class CaseService {
         .stream(primaryKey: ['id'])
         .order('created_at', ascending: false)
         .map((data) {
-      final cases = sortByPriority(
-        data.map((json) => RescueCase.fromJson(json)).toList(),
-      );
-      _cacheCases(cases);
-      return cases;
-    });
+          final cases = sortByPriority(
+            data.map((json) => RescueCase.fromJson(json)).toList(),
+          );
+          _cacheCases(cases);
+          return cases;
+        });
   }
 
   Future<void> _cacheCases(List<RescueCase> cases) async {
@@ -187,10 +189,10 @@ class CaseService {
           .maybeSingle()
           .then<String?>((row) => row?['role']?.toString())
           .catchError((Object _) {
-        // Try again next time (for example after the network returns).
-        _roleLookup = null;
-        return null;
-      });
+            // Try again next time (for example after the network returns).
+            _roleLookup = null;
+            return null;
+          });
     }
     return _roleLookup!;
   }
@@ -216,7 +218,7 @@ class CaseService {
     if (duplicateHasDuplicates) {
       throw Exception(
         'Other cases are linked to this case. Link those to the primary '
-            'case instead.',
+        'case instead.',
       );
     }
   }
@@ -271,10 +273,7 @@ class CaseService {
     // dispatchers tapping together cannot both link it.
     final linked = await client
         .from('cases')
-        .update({
-      'duplicate_of_case_id': primaryCaseId,
-      'is_duplicate': true,
-    })
+        .update({'duplicate_of_case_id': primaryCaseId, 'is_duplicate': true})
         .eq('id', duplicateCaseId)
         .isFilter('duplicate_of_case_id', null)
         .select('id')
@@ -351,9 +350,9 @@ class CaseService {
     final dLng = rad(lng2 - lng1);
     final h =
         math.pow(math.sin(dLat / 2), 2) +
-            math.cos(rad(lat1)) *
-                math.cos(rad(lat2)) *
-                math.pow(math.sin(dLng / 2), 2);
+        math.cos(rad(lat1)) *
+            math.cos(rad(lat2)) *
+            math.pow(math.sin(dLng / 2), 2);
     return 2 * earthRadius * math.asin(math.sqrt(h.toDouble()));
   }
 
@@ -361,16 +360,16 @@ class CaseService {
   /// linked as a duplicate, and not the same case. Nearest first. Cases
   /// without a location come last.
   List<RescueCase> duplicateCandidates(
-      List<RescueCase> all,
-      RescueCase current,
-      ) {
+    List<RescueCase> all,
+    RescueCase current,
+  ) {
     final list = all
         .where(
           (c) =>
-      c.id != current.id &&
-          c.status != 'resolved' &&
-          !c.isLinkedDuplicate,
-    )
+              c.id != current.id &&
+              c.status != 'resolved' &&
+              !c.isLinkedDuplicate,
+        )
         .toList();
 
     list.sort((a, b) {
@@ -435,11 +434,11 @@ class CaseService {
     final updated = await client
         .from('aid_pledges')
         .update({
-      'status': AidPledge.toDbStatus(AidPledge.statusAccepted),
-      'rejection_reason': null,
-      'reviewed_by': userId,
-      'reviewed_at': DateTime.now().toUtc().toIso8601String(),
-    })
+          'status': AidPledge.toDbStatus(AidPledge.statusAccepted),
+          'rejection_reason': null,
+          'reviewed_by': userId,
+          'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+        })
         .eq('id', pledgeId)
         .eq('status', AidPledge.toDbStatus(AidPledge.statusOffered))
         .select('id')
@@ -476,11 +475,11 @@ class CaseService {
     final updated = await client
         .from('aid_pledges')
         .update({
-      'status': AidPledge.toDbStatus(AidPledge.statusRejected),
-      'rejection_reason': reason.trim(),
-      'reviewed_by': userId,
-      'reviewed_at': DateTime.now().toUtc().toIso8601String(),
-    })
+          'status': AidPledge.toDbStatus(AidPledge.statusRejected),
+          'rejection_reason': reason.trim(),
+          'reviewed_by': userId,
+          'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+        })
         .eq('id', pledgeId)
         .eq('status', AidPledge.toDbStatus(AidPledge.statusOffered))
         .select('id')
