@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../models/chat_message.dart';
 import '../../../services/chat_service.dart';
+import 'widgets/thread_summary_card.dart';
 import 'widgets/channel_selector.dart';
 import 'widgets/message_list.dart';
 
@@ -281,6 +282,10 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
 
         const Divider(height: 1),
+
+        // AI summary of the selected channel (RQF-425)
+        if (_selectedChannelId != null)
+          ThreadSummaryCard(channelId: _selectedChannelId!),
 
         // Realtime messages for selected channel
         Expanded(
