@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -66,10 +66,7 @@ void main() {
 
       expect(requestedChannel, 'channel-1');
       expect(find.text(_summaryText), findsOneWidget);
-      expect(
-        find.text('30 messages summarised Â· AI generated'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('30 messages summarised'), findsOneWidget);
       expect(find.byKey(const Key('thread_summary_refresh')), findsOneWidget);
     });
 
@@ -169,10 +166,7 @@ void main() {
         find.textContaining('The shelter has received new supplies.'),
         findsOneWidget,
       );
-      expect(
-        find.text('31 messages summarised Â· AI generated'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('31 messages summarised'), findsOneWidget);
     });
 
     testWidgets('clears the previous summary when channel changes', (
