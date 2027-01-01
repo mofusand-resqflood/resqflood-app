@@ -119,8 +119,9 @@ class AreaNeed {
           supplied: _toDouble(row['supplied_bedding']),
         ),
       ],
-      stockMatchPct:
-          row['stock_match_pct'] == null ? null : _toInt(row['stock_match_pct']),
+      stockMatchPct: row['stock_match_pct'] == null
+          ? null
+          : _toInt(row['stock_match_pct']),
       shelterStatus: '${row['shelter_status'] ?? 'open'}',
     );
   }

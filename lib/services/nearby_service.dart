@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,7 +12,7 @@ class NearbyService {
 
   /// Tests give a position here. In the app the phone's GPS is read.
   NearbyService({Future<Position?> Function()? positionReader})
-      : _positionReader = positionReader;
+    : _positionReader = positionReader;
 
   final Future<Position?> Function()? _positionReader;
 
@@ -40,10 +40,7 @@ class NearbyService {
     }
   }
 
-  List<Shelter> _sorted(
-    List<dynamic> rows,
-    Position? position,
-  ) {
+  List<Shelter> _sorted(List<dynamic> rows, Position? position) {
     final shelters = rows.map((raw) {
       final json = Map<String, dynamic>.from(raw as Map);
       final base = Shelter.fromJson(json);
@@ -92,8 +89,7 @@ class NearbyService {
 
           try {
             await SessionWork.write(generation, () async {
-              final preferences =
-                  await SharedPreferences.getInstance();
+              final preferences = await SharedPreferences.getInstance();
 
               final encoded = jsonEncode(
                 shelters.map((shelter) => shelter.toJson()).toList(),
@@ -107,9 +103,7 @@ class NearbyService {
             // Live data remains usable if caching fails.
           }
 
-          return SessionWork.allows(generation)
-              ? shelters
-              : <Shelter>[];
+          return SessionWork.allows(generation) ? shelters : <Shelter>[];
         });
   }
 
@@ -128,9 +122,7 @@ class NearbyService {
 
       final position = await _getCurrentLocation();
 
-      return SessionWork.allows(generation)
-          ? _sorted(rows, position)
-          : [];
+      return SessionWork.allows(generation) ? _sorted(rows, position) : [];
     } catch (_) {
       return [];
     }

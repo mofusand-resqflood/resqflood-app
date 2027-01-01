@@ -1,6 +1,6 @@
 // ResQFlood | Shelter Manager | Pledge: overlap check (RQF-428)
 import 'package:supabase_flutter/supabase_flutter.dart';
- 
+
 /// One open pledge from any team or agency that overlaps the draft pledge.
 class OverlapPledgeEntry {
   const OverlapPledgeEntry({
@@ -14,7 +14,7 @@ class OverlapPledgeEntry {
     required this.status,
     this.isMine = false,
   });
- 
+
   final String id;
   final String agencyName;
   final String sector;
@@ -23,10 +23,10 @@ class OverlapPledgeEntry {
   final double quantity;
   final String unit;
   final String status;
- 
+
   /// True when the pledge was made by the manager's own shelter.
   final bool isMine;
- 
+
   factory OverlapPledgeEntry.fromJson(Map<String, dynamic> json) {
     return OverlapPledgeEntry(
       id: json['id']?.toString() ?? '',
@@ -42,12 +42,12 @@ class OverlapPledgeEntry {
       isMine: json['mine'] == true,
     );
   }
- 
+
   String get quantityText => quantity == quantity.roundToDouble()
       ? quantity.toInt().toString()
       : quantity.toString();
 }
- 
+
 /// What the overlap check found for one draft pledge.
 class OverlapCheckResult {
   const OverlapCheckResult({
@@ -55,25 +55,26 @@ class OverlapCheckResult {
     required this.recommendation,
     required this.usedFallback,
   });
- 
+
   final List<OverlapPledgeEntry> overlaps;
   final String recommendation;
- 
+
   /// True when the rule sentence was used because the AI was unavailable.
   final bool usedFallback;
- 
+
   bool get hasOverlap => overlaps.isNotEmpty;
   int get overlapCount => overlaps.length;
- 
+
   factory OverlapCheckResult.fromJson(Map<String, dynamic> json) {
     final raw = json['overlaps'];
     return OverlapCheckResult(
       overlaps: raw is List
           ? raw
                 .whereType<Map>()
-                .map((e) => OverlapPledgeEntry.fromJson(
-                      Map<String, dynamic>.from(e),
-                    ))
+                .map(
+                  (e) =>
+                      OverlapPledgeEntry.fromJson(Map<String, dynamic>.from(e)),
+                )
                 .toList()
           : const [],
       recommendation: json['recommendation']?.toString() ?? '',
@@ -81,18 +82,19 @@ class OverlapCheckResult {
     );
   }
 }
- 
-typedef OverlapRemoteCall =
-    Future<Map<String, dynamic>?> Function(Map<String, dynamic> body);
- 
+
+typedef OverlapRemoteCall = Future<Map<String, dynamic>?> Function(
+  Map<String, dynamic> body,
+);
+
 /// Asks the `pledge_overlap_check` Edge Function whether other teams or
 /// agencies already pledged the same category for the same sector.
 class PledgeOverlapService {
   PledgeOverlapService({OverlapRemoteCall? remoteCall})
     : _remoteCall = remoteCall;
- 
+
   final OverlapRemoteCall? _remoteCall;
- 
+
   /// False when there is no database connection set up (for example in
   /// tests or the offline demo), so the form can skip the check.
   bool get isAvailable {
@@ -104,7 +106,7 @@ class PledgeOverlapService {
       return false;
     }
   }
- 
+
   /// Returns null when the check could not be done. The manager can still
   /// submit the pledge in that case.
   Future<OverlapCheckResult?> check({
@@ -122,7 +124,7 @@ class PledgeOverlapService {
       if (quantity != null) 'quantity': quantity,
       if (unit != null) 'unit': unit,
     };
- 
+
     try {
       final custom = _remoteCall;
       Map<String, dynamic>? data;
@@ -144,4 +146,3 @@ class PledgeOverlapService {
     }
   }
 }
- 

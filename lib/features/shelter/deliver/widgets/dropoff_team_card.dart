@@ -7,11 +7,7 @@ import '../../../../services/convoy_service.dart';
 /// RQF-421: Shows destination PPS address, radio channel, convoy drivers and
 /// vehicles, and cargo details for a delivery.
 class DropoffTeamCard extends StatelessWidget {
-  const DropoffTeamCard({
-    super.key,
-    this.convoy,
-    this.convoyStream,
-  });
+  const DropoffTeamCard({super.key, this.convoy, this.convoyStream});
 
   /// Explicit convoy to display (used by tests or parent screens).
   final Convoy? convoy;

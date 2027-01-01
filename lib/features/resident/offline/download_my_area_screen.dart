@@ -16,11 +16,7 @@ import '../../../services/location_service.dart';
 import '../../../services/offline_pack_service.dart';
 
 class DownloadMyAreaScreen extends StatefulWidget {
-  const DownloadMyAreaScreen({
-    super.key,
-    this.service,
-    this.locate,
-  });
+  const DownloadMyAreaScreen({super.key, this.service, this.locate});
 
   /// Injected in tests. Defaults to [OfflinePackService.instance].
   final OfflinePackService? service;
@@ -80,10 +76,12 @@ class _DownloadMyAreaScreenState extends State<DownloadMyAreaScreen> {
   Future<void> _loadSavedPack() async {
     final manifest = await _service.loadManifest();
     final dir = await _service.packDirectory();
-    final shelters =
-        manifest == null ? <Shelter>[] : await _service.loadShelters();
-    final roads =
-        manifest == null ? <BlockedRoad>[] : await _service.loadBlockedRoads();
+    final shelters = manifest == null
+        ? <Shelter>[]
+        : await _service.loadShelters();
+    final roads = manifest == null
+        ? <BlockedRoad>[]
+        : await _service.loadBlockedRoads();
     if (!mounted) return;
     setState(() {
       _manifest = manifest;
@@ -118,20 +116,21 @@ class _DownloadMyAreaScreenState extends State<DownloadMyAreaScreen> {
         _usingDefaultCenter = false;
       } else {
         _usingDefaultCenter = true;
-        _notice = 'Location is off, so the default area (Shah Alam) is '
+        _notice =
+            'Location is off, so the default area (Shah Alam) is '
             'selected. Turn on location and tap "Use my location".';
       }
     });
   }
 
   OfflineArea get _selectedArea => OfflineArea(
-        center: _center,
-        radiusKm: _radiusKm,
-        label: _usingDefaultCenter
-            ? 'Shah Alam (default)'
-            : 'My location (${_center.latitude.toStringAsFixed(4)}, '
-                '${_center.longitude.toStringAsFixed(4)})',
-      );
+    center: _center,
+    radiusKm: _radiusKm,
+    label: _usingDefaultCenter
+        ? 'Shah Alam (default)'
+        : 'My location (${_center.latitude.toStringAsFixed(4)}, '
+              '${_center.longitude.toStringAsFixed(4)})',
+  );
 
   Future<void> _startDownload() async {
     final plan = _service.planFor(_selectedArea);
@@ -152,9 +151,8 @@ class _DownloadMyAreaScreenState extends State<DownloadMyAreaScreen> {
       );
       if (!mounted) return;
       setState(() {
-        _notice = 'Area saved (${OfflinePackService.formatBytes(
-          manifest.totalBytes,
-        )}). You can now use it without internet.';
+        _notice =
+            'Area saved (${OfflinePackService.formatBytes(manifest.totalBytes)}). You can now use it without internet.';
       });
     } on OfflinePackCancelled {
       if (!mounted) return;
@@ -209,9 +207,11 @@ class _DownloadMyAreaScreenState extends State<DownloadMyAreaScreen> {
     try {
       final freed = await _service.deletePack();
       if (!mounted) return;
-      setState(() => _notice =
-          'Downloaded area deleted. ${OfflinePackService.formatBytes(freed)} '
-          'freed.');
+      setState(
+        () => _notice =
+            'Downloaded area deleted. ${OfflinePackService.formatBytes(freed)} '
+            'freed.',
+      );
     } on OfflinePackException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
@@ -243,25 +243,25 @@ class _DownloadMyAreaScreenState extends State<DownloadMyAreaScreen> {
               ),
             )
           : _loading
-              ? const Center(child: CircularProgressIndicator())
-              : SafeArea(
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      const Text(
-                        'Save your area so ResQFlood still helps when there '
-                        'is no internet: the map, shelters, blocked roads, '
-                        'safety tips and the water depth model.',
-                      ),
-                      const SizedBox(height: 12),
-                      if (_error != null) _message(_error!, isError: true),
-                      if (_notice != null) _message(_notice!),
-                      if (_downloading) _progressCard(),
-                      if (_manifest != null && !_downloading) _savedCard(),
-                      if (!_downloading) _chooseAreaCard(),
-                    ],
+          ? const Center(child: CircularProgressIndicator())
+          : SafeArea(
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  const Text(
+                    'Save your area so ResQFlood still helps when there '
+                    'is no internet: the map, shelters, blocked roads, '
+                    'safety tips and the water depth model.',
                   ),
-                ),
+                  const SizedBox(height: 12),
+                  if (_error != null) _message(_error!, isError: true),
+                  if (_notice != null) _message(_notice!),
+                  if (_downloading) _progressCard(),
+                  if (_manifest != null && !_downloading) _savedCard(),
+                  if (!_downloading) _chooseAreaCard(),
+                ],
+              ),
+            ),
     );
   }
 
@@ -335,7 +335,7 @@ class _DownloadMyAreaScreenState extends State<DownloadMyAreaScreen> {
         modelText = manifest.depthModelValid
             ? 'Saved (${OfflinePackService.formatBytes(manifest.depthModelBytes)})'
             : 'Saved, but it is a placeholder. You will pick the water depth '
-                'by hand.';
+                  'by hand.';
       case DepthModelSource.missing:
         modelText = 'Not available. You will pick the water depth by hand.';
     }
@@ -406,8 +406,7 @@ class _DownloadMyAreaScreenState extends State<DownloadMyAreaScreen> {
               children: [
                 OutlinedButton.icon(
                   key: const Key('downloadAreaPreviewButton'),
-                  onPressed: () =>
-                      setState(() => _showPreview = !_showPreview),
+                  onPressed: () => setState(() => _showPreview = !_showPreview),
                   icon: Icon(_showPreview ? Icons.expand_less : Icons.map),
                   label: Text(
                     _showPreview ? 'Hide offline map' : 'Show offline map',
@@ -579,7 +578,9 @@ class _DownloadMyAreaScreenState extends State<DownloadMyAreaScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    _locating ? 'Finding your location...' : _selectedArea.label,
+                    _locating
+                        ? 'Finding your location...'
+                        : _selectedArea.label,
                     key: const Key('downloadAreaCenterText'),
                   ),
                 ),

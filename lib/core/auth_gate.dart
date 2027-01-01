@@ -76,8 +76,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     widget.sessionListenable?.addListener(_externalSessionChanged);
     _subscribeToAuth();
 
-    _profileSubscription =
-        AuthProfileCreationGate.profileCreated.listen((_) {
+    _profileSubscription = AuthProfileCreationGate.profileCreated.listen((_) {
       if (mounted && _session != null) _retry();
     });
   }
@@ -85,8 +84,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   void _subscribeToAuth() {
     if (_externalSession) return;
 
-    _authSubscription =
-        Supabase.instance.client.auth.onAuthStateChange.listen(
+    _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
       (state) {
         if (!mounted) return;
 
@@ -129,7 +127,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   void didUpdateWidget(covariant AuthGate oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    final wasExternal = oldWidget.sessionOverride != null ||
+    final wasExternal =
+        oldWidget.sessionOverride != null ||
         oldWidget.sessionListenable != null;
 
     if (oldWidget.sessionListenable != widget.sessionListenable) {
@@ -153,9 +152,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        mounted &&
-        _session != null) {
+    if (state == AppLifecycleState.resumed && mounted && _session != null) {
       unawaited(_recheckQuietly());
     }
   }
@@ -227,9 +224,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   }
 
   bool _current(String id, int generation) =>
-      mounted &&
-      generation == _generation &&
-      _session?.user.id == id;
+      mounted && generation == _generation && _session?.user.id == id;
 
   Future<ProfileData?> _profileFor(String id) {
     if (_profile == null || _profileUser != id) {
@@ -248,8 +243,9 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
 
     try {
       for (var attempt = 0; attempt < 3; attempt++) {
-        final dynamic result =
-            await Supabase.instance.client.rpc('my_account_status');
+        final dynamic result = await Supabase.instance.client.rpc(
+          'my_account_status',
+        );
 
         if (!_current(id, generation)) return null;
 
@@ -272,8 +268,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
 
           if (role == 'resident') {
             SyncService.instance.authorizeResident(id);
-          } else if (isResponderRole(role) &&
-              profile['is_active'] == true) {
+          } else if (isResponderRole(role) && profile['is_active'] == true) {
             // RQF-385: active responders sync their offline queue too.
             SyncService.instance.authorizeResponder(id);
           } else if (role == 'shelter_manager' &&
@@ -287,9 +282,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
             SyncService.instance.authorizeResident(id);
           } else {
             unawaited(
-              SyncService.instance
-                  .pauseForLogout()
-                  .catchError((Object _) {}),
+              SyncService.instance.pauseForLogout().catchError((Object _) {}),
             );
           }
 
@@ -297,9 +290,7 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         }
 
         if (attempt < 2) {
-          await Future<void>.delayed(
-            const Duration(milliseconds: 700),
-          );
+          await Future<void>.delayed(const Duration(milliseconds: 700));
         }
       }
 
@@ -307,7 +298,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     } catch (error) {
       if (!_current(id, generation)) return null;
 
-      final networkFailure = error is SocketException ||
+      final networkFailure =
+          error is SocketException ||
           error is TimeoutException ||
           error is AuthRetryableFetchException ||
           (error is! PostgrestException &&
@@ -380,11 +372,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     }
   }
 
-  Widget _denied(String message) => _AuthErrorScreen(
-    message: message,
-    onRetry: _retry,
-    onSignOut: _signOut,
-  );
+  Widget _denied(String message) =>
+      _AuthErrorScreen(message: message, onRetry: _retry, onSignOut: _signOut);
 
   Widget _destination(Session session, ProfileData profile) {
     final role = profile['role'];
@@ -401,16 +390,16 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     // The responder routes ask for 'first_responder'; dispatchers and team
     // leads belong to the same responder app.
     // A person waiting for Shelter Manager approval keeps the rescue screens.
-    final ownRescue = widget.requiredRole == 'resident' &&
+    final ownRescue =
+        widget.requiredRole == 'resident' &&
         role == 'shelter_manager' &&
         profile['is_active'] == true;
-    final roleMatches = widget.requiredRole == role ||
+    final roleMatches =
+        widget.requiredRole == role ||
         ownRescue ||
         (widget.requiredRole == 'first_responder' && isResponderRole(role));
     if (widget.requiredRole != null && !roleMatches) {
-      return _denied(
-        'This screen is not available to your account role.',
-      );
+      return _denied('This screen is not available to your account role.');
     }
 
     if (role != 'resident' && profile['is_active'] != true) {
@@ -424,7 +413,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
 
     if (role == 'shelter_manager') {
       final status = profile['approval_status'] as String? ?? 'pending';
-      final scoped = profile['organisation_id'] is String &&
+      final scoped =
+          profile['organisation_id'] is String &&
           (profile['organisation_id'] as String).isNotEmpty &&
           profile['shelter_id'] is String &&
           (profile['shelter_id'] as String).isNotEmpty;
@@ -529,10 +519,7 @@ class _AuthErrorScreen extends StatelessWidget {
             const SizedBox(height: 16),
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: 24),
-            FilledButton(
-              onPressed: onRetry,
-              child: const Text('Try again'),
-            ),
+            FilledButton(onPressed: onRetry, child: const Text('Try again')),
             TextButton(
               key: const Key('auth_sign_out_button'),
               onPressed: onSignOut,
@@ -579,15 +566,10 @@ class NoProfileScreen extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 32),
-          FilledButton(
-            onPressed: onRetry,
-            child: const Text('Try again'),
-          ),
+          FilledButton(onPressed: onRetry, child: const Text('Try again')),
           TextButton(
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const SignUpScreen(),
-              ),
+              MaterialPageRoute<void>(builder: (_) => const SignUpScreen()),
             ),
             child: const Text('Sign up'),
           ),

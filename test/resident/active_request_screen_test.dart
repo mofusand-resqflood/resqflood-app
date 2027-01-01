@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -38,15 +37,9 @@ void main() {
     await requestController.close();
   });
 
-  Future<void> pumpActiveRequestScreen(
-      WidgetTester tester,
-      ) async {
+  Future<void> pumpActiveRequestScreen(WidgetTester tester) async {
     await tester.pumpWidget(
-      MaterialApp(
-        home: ActiveRequestScreen(
-          trackingService: trackingService,
-        ),
-      ),
+      MaterialApp(home: ActiveRequestScreen(trackingService: trackingService)),
     );
 
     await tester.pump();
@@ -55,16 +48,14 @@ void main() {
 
   group('ActiveRequestScreen empty state', () {
     testWidgets('shows loading indicator before request data arrives', (
-        tester,
-        ) async {
+      tester,
+    ) async {
       await pumpActiveRequestScreen(tester);
 
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
     });
 
-    testWidgets('shows empty state when there are no requests', (
-        tester,
-        ) async {
+    testWidgets('shows empty state when there are no requests', (tester) async {
       await pumpActiveRequestScreen(tester);
 
       requestController.add([]);
@@ -81,34 +72,31 @@ void main() {
     });
 
     for (final status in ['rescued', 'closed', 'cancelled']) {
-      testWidgets(
-        'shows empty state for a $status request',
-            (tester) async {
-          await pumpActiveRequestScreen(tester);
+      testWidgets('shows empty state for a $status request', (tester) async {
+        await pumpActiveRequestScreen(tester);
 
-          requestController.add([
-            {
-              'id': 'request-123',
-              'resident_id': 'resident-123',
-              'help_type': 'Walking Support',
-              'description': 'Test request',
-              'location': 'Test location',
-              'people_count': 2,
-              'medical_emergency': false,
-              'status': status,
-              'created_at': '2026-12-07T10:00:00.000',
-            },
-          ]);
+        requestController.add([
+          {
+            'id': 'request-123',
+            'resident_id': 'resident-123',
+            'help_type': 'Walking Support',
+            'description': 'Test request',
+            'location': 'Test location',
+            'people_count': 2,
+            'medical_emergency': false,
+            'status': status,
+            'created_at': '2026-12-07T10:00:00.000',
+          },
+        ]);
 
-          await tester.pump();
-          await tester.pump(const Duration(milliseconds: 50));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
 
-          expect(
-            find.text('You do not have an active emergency request.'),
-            findsOneWidget,
-          );
-        },
-      );
+        expect(
+          find.text('You do not have an active emergency request.'),
+          findsOneWidget,
+        );
+      });
     }
   });
 }

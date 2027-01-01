@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
@@ -109,10 +109,7 @@ class BiometricService {
 
     await SessionWork.write(
       generation,
-      () => _storage.write(
-        key: _sessionKey,
-        value: jsonEncode(saved.toJson()),
-      ),
+      () => _storage.write(key: _sessionKey, value: jsonEncode(saved.toJson())),
       userId: session.user.id,
     );
   }
@@ -128,9 +125,7 @@ class BiometricService {
         jsonDecode(raw) as Map<String, dynamic>,
       );
 
-      return saved.userId.isEmpty || saved.refreshToken.isEmpty
-          ? null
-          : saved;
+      return saved.userId.isEmpty || saved.refreshToken.isEmpty ? null : saved;
     } catch (_) {
       return null;
     }
@@ -177,8 +172,7 @@ class BiometricService {
       session: session,
       stationId: stationId ?? meta['station_id'] as String? ?? '',
       memberId: memberId ?? meta['member_id'] as String? ?? '',
-      fullName:
-          fullName ?? session.user.userMetadata?['full_name'] as String?,
+      fullName: fullName ?? session.user.userMetadata?['full_name'] as String?,
     );
 
     return SessionWork.write(
@@ -232,9 +226,7 @@ class BiometricService {
     final logoutGeneration = SessionWork.logoutGeneration;
     final saved = await readSavedSession();
 
-    if (saved == null ||
-        !await isDeviceSupported() ||
-        !await authenticate()) {
+    if (saved == null || !await isDeviceSupported() || !await authenticate()) {
       return null;
     }
 

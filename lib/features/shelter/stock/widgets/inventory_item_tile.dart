@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../../models/stock_item.dart';
 import '../../../../services/stock_service.dart';
 import 'quantity_adjuster.dart';
@@ -30,7 +31,10 @@ class InventoryItemTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         onTap: () => _openAdjustSheet(context),
-        title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+        title: Text(
+          item.name,
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
         subtitle: Text('Category: ${item.category}'),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
@@ -46,7 +50,11 @@ class InventoryItemTile extends StatelessWidget {
                 ),
                 child: const Text(
                   'LOW STOCK',
-                  style: TextStyle(color: Colors.red, fontSize: 10, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    color: Colors.red,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             Column(
@@ -61,7 +69,10 @@ class InventoryItemTile extends StatelessWidget {
                     color: item.isLowStock ? Colors.red : Colors.green.shade700,
                   ),
                 ),
-                Text('Min: ${item.minimumThreshold}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                Text(
+                  'Min: ${item.minimumThreshold}',
+                  style: const TextStyle(fontSize: 12, color: Colors.grey),
+                ),
               ],
             ),
             const SizedBox(width: 6),

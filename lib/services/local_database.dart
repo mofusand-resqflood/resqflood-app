@@ -674,11 +674,7 @@ class LocalDatabase {
           !nearbyIds.add(id)) {
         continue;
       }
-      rows.add({
-        ...row,
-        caseGroupKey: caseGroupNearby,
-        caseCachedAtKey: time,
-      });
+      rows.add({...row, caseGroupKey: caseGroupNearby, caseCachedAtKey: time});
     }
 
     return _caseCache.save(userId, rows);

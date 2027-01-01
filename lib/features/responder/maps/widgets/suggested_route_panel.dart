@@ -434,12 +434,11 @@ class _SuggestedRoutePanelState extends State<SuggestedRoutePanel> {
         badgeColor = Colors.blue.shade700;
         badgeIcon = Icons.alt_route;
         statusText =
-        '${comparison.safeLabel} avoids ${comparison.blockedOnOriginal.length} blocked road(s).';
+            '${comparison.safeLabel} avoids ${comparison.blockedOnOriginal.length} blocked road(s).';
       case SafeRouteStatus.fallback:
         badgeColor = Colors.orange.shade800;
         badgeIcon = Icons.warning_amber_rounded;
-        statusText =
-        'Avoidance failed — showing normal route as fallback. Proceed with caution.';
+        statusText = 'Avoidance failed — showing normal route as fallback. Proceed with caution.';
     }
 
     return Container(

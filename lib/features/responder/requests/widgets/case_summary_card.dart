@@ -4,11 +4,7 @@ import '../../../../models/rescue_case.dart';
 import '../case_details_screen.dart';
 
 class CaseSummaryCard extends StatelessWidget {
-  const CaseSummaryCard({
-    super.key,
-    required this.rescueCase,
-    this.onDetails,
-  });
+  const CaseSummaryCard({super.key, required this.rescueCase, this.onDetails});
 
   final RescueCase rescueCase;
 
@@ -109,9 +105,7 @@ class CaseSummaryCard extends StatelessWidget {
       elevation: 1,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: priorityColor.withValues(alpha: 0.35),
-        ),
+        side: BorderSide(color: priorityColor.withValues(alpha: 0.35)),
       ),
       clipBehavior: Clip.antiAlias,
       child: Padding(
@@ -156,10 +150,7 @@ class CaseSummaryCard extends StatelessWidget {
             const SizedBox(height: 12),
             Text(
               rescueCase.title,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
@@ -203,7 +194,8 @@ class CaseSummaryCard extends StatelessWidget {
             _InfoRow(
               icon: Icons.people_outline,
               label: 'Headcount',
-              value: '${rescueCase.headcount} ${rescueCase.headcount == 1 ? 'person' : 'people'}',
+              value:
+                  '${rescueCase.headcount} ${rescueCase.headcount == 1 ? 'person' : 'people'}',
             ),
             const SizedBox(height: 9),
             const _InfoRow(
@@ -291,19 +283,13 @@ class _InfoRow extends StatelessWidget {
           width: 76,
           child: Text(
             label,
-            style: TextStyle(
-              fontSize: 12,
-              color: Colors.grey.shade600,
-            ),
+            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
           ),
         ),
         Expanded(
           child: Text(
             value,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
           ),
@@ -350,4 +336,3 @@ class _SourceTag extends StatelessWidget {
     );
   }
 }
- 

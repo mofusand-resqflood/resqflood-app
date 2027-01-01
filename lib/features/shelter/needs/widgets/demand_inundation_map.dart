@@ -77,10 +77,8 @@ class FloodSector {
   }
 
   /// GeoJSON order is longitude first, then latitude.
-  static LatLng _toLatLng(List<dynamic> position) => LatLng(
-        (position[1] as num).toDouble(),
-        (position[0] as num).toDouble(),
-      );
+  static LatLng _toLatLng(List<dynamic> position) =>
+      LatLng((position[1] as num).toDouble(), (position[0] as num).toDouble());
 }
 
 /// All sectors of one GeoJSON file.
@@ -106,10 +104,9 @@ class FloodZoneData {
     );
   }
 
-  static Future<FloodZoneData> loadSample() async =>
-      FloodZoneData.fromGeoJson(
-        await rootBundle.loadString(sampleAsset, cache: false),
-      );
+  static Future<FloodZoneData> loadSample() async => FloodZoneData.fromGeoJson(
+    await rootBundle.loadString(sampleAsset, cache: false),
+  );
 }
 
 class DemandInundationMap extends StatefulWidget {
@@ -346,7 +343,8 @@ class _SectorPin extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final match = stockMatchPct == null ? 'N/A' : '$stockMatchPct%';
-    final label = '${sector.name}, ${sector.severity.label} flood zone, '
+    final label =
+        '${sector.name}, ${sector.severity.label} flood zone, '
         'stock match $match'
         '${fullnessLabel == null ? '' : ', shelter $fullnessLabel'}';
     final background = isSelected ? Colors.black87 : Colors.white;

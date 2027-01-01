@@ -364,8 +364,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const TrText(
-'Request Emergency Help')),
+      appBar: AppBar(title: const TrText('Request Emergency Help')),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -390,7 +389,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
                 ),
                 const SizedBox(height: 20),
                 const TrText(
-'Tell us what is happening',
+                  'Tell us what is happening',
                   style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
@@ -471,7 +470,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
                 const SizedBox(height: 20),
 
                 const TrText(
-'Your location',
+                  'Your location',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
@@ -501,7 +500,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
                 if (_showManualFields) ...[
                   const SizedBox(height: 20),
                   const TrText(
-'Help / Emergency type',
+                    'Help / Emergency type',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
@@ -512,8 +511,10 @@ class _SosFormScreenState extends State<SosFormScreen> {
                     ),
                     items: _helpTypes
                         .map(
-                          (type) =>
-                              DropdownMenuItem(value: type, child: TrText(type)),
+                          (type) => DropdownMenuItem(
+                            value: type,
+                            child: TrText(type),
+                          ),
                         )
                         .toList(),
                     onChanged: (value) {
@@ -526,7 +527,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
                   ),
                   const SizedBox(height: 20),
                   const TrText(
-'Number of people affected',
+                    'Number of people affected',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
@@ -552,7 +553,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
 
                 const SizedBox(height: 20),
                 const TrText(
-'Who needs help?',
+                  'Who needs help?',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
@@ -575,7 +576,7 @@ class _SosFormScreenState extends State<SosFormScreen> {
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
                   title: const TrText(
-'Medical assistance is needed',
+                    'Medical assistance is needed',
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   value: _medicalEmergency,

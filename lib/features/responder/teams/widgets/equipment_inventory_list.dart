@@ -1,26 +1,27 @@
 // ResQFlood | First Responder | Teams: Equipment inventory (RQF-380, RQF-390)
 import 'package:flutter/material.dart';
+
 import '../../../../models/equipment_item.dart';
 import '../../../../services/equipment_service.dart';
- 
+
 class EquipmentInventoryList extends StatefulWidget {
   final EquipmentService service;
   final bool canEdit;
- 
+
   const EquipmentInventoryList({
     super.key,
     required this.service,
     this.canEdit = false,
   });
- 
+
   @override
   State<EquipmentInventoryList> createState() => _EquipmentInventoryListState();
 }
- 
+
 class _EquipmentInventoryListState extends State<EquipmentInventoryList> {
   // Opened once, so a rebuild of the parent does not restart the stream.
   late Stream<List<EquipmentItem>> _stream = widget.service.watchEquipment();
- 
+
   @override
   void didUpdateWidget(covariant EquipmentInventoryList oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -28,11 +29,11 @@ class _EquipmentInventoryListState extends State<EquipmentInventoryList> {
       _stream = widget.service.watchEquipment();
     }
   }
- 
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
- 
+
     return StreamBuilder<List<EquipmentItem>>(
       stream: _stream,
       builder: (context, snapshot) {
@@ -51,7 +52,7 @@ class _EquipmentInventoryListState extends State<EquipmentInventoryList> {
             ),
           );
         }
- 
+
         final items = snapshot.data ?? [];
         if (items.isEmpty) {
           return const Padding(
@@ -59,14 +60,14 @@ class _EquipmentInventoryListState extends State<EquipmentInventoryList> {
             child: Text('No equipment records found.'),
           );
         }
- 
+
         // Group by unit/team name
         final grouped = <String, List<EquipmentItem>>{};
         for (final item in items) {
           final unitName = item.teamName ?? 'Unassigned Unit';
           grouped.putIfAbsent(unitName, () => []).add(item);
         }
- 
+
         final failed = items.where((i) => i.failedReadinessCheck).length;
         final unavailable = items
             .where((i) => !i.failedReadinessCheck && !i.isReadyForDeployment)
@@ -80,7 +81,10 @@ class _EquipmentInventoryListState extends State<EquipmentInventoryList> {
                 color: Colors.orange.shade50,
                 child: ListTile(
                   dense: true,
-                  leading: const Icon(Icons.warning_amber, color: Colors.orange),
+                  leading: const Icon(
+                    Icons.warning_amber,
+                    color: Colors.orange,
+                  ),
                   title: Text(
                     '$failed failed readiness check · '
                     '$unavailable unavailable',
@@ -89,47 +93,53 @@ class _EquipmentInventoryListState extends State<EquipmentInventoryList> {
                 ),
               ),
             ...grouped.entries.map((entry) {
-            return Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.grey.shade50,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey.shade200),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.groups, size: 18, color: Colors.blueGrey),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          entry.key,
-                          style: textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
+              return Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.grey.shade200),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.groups,
+                          size: 18,
+                          color: Colors.blueGrey,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            entry.key,
+                            style: textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const Divider(height: 16),
-                  ...entry.value.map((item) => _buildEquipmentRow(context, item)),
-                ],
-              ),
-            );
+                      ],
+                    ),
+                    const Divider(height: 16),
+                    ...entry.value.map(
+                      (item) => _buildEquipmentRow(context, item),
+                    ),
+                  ],
+                ),
+              );
             }),
           ],
         );
       },
     );
   }
- 
+
   Widget _buildEquipmentRow(BuildContext context, EquipmentItem item) {
     final textTheme = Theme.of(context).textTheme;
     final statusColor = item.isReadyForDeployment ? Colors.green : Colors.red;
- 
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -206,7 +216,7 @@ class _EquipmentInventoryListState extends State<EquipmentInventoryList> {
       ),
     );
   }
- 
+
   Color _readinessColor(EquipmentItem item) {
     switch (item.readinessStatus) {
       case 'ready':
@@ -257,11 +267,11 @@ class _EquipmentInventoryListState extends State<EquipmentInventoryList> {
         return Icons.inventory_2;
     }
   }
- 
+
   Future<void> _showEditDialog(BuildContext context, EquipmentItem item) async {
     int quantity = item.quantity;
     bool isAvailable = item.isAvailable;
- 
+
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -348,7 +358,7 @@ class _EquipmentInventoryListState extends State<EquipmentInventoryList> {
         );
       },
     );
- 
+
     if (saved == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -422,9 +432,7 @@ class _ReadinessDialogState extends State<_ReadinessDialog> {
       contentPadding: EdgeInsets.zero,
       title: Text(label),
       value: value,
-      onChanged: _saving
-          ? null
-          : (v) => setState(() => onChanged(v ?? false)),
+      onChanged: _saving ? null : (v) => setState(() => onChanged(v ?? false)),
     );
   }
 
@@ -457,7 +465,12 @@ class _ReadinessDialogState extends State<_ReadinessDialog> {
               _firstAid,
               (v) => _firstAid = v,
             ),
-            _check('check_comms', 'Comms / radio OK', _comms, (v) => _comms = v),
+            _check(
+              'check_comms',
+              'Comms / radio OK',
+              _comms,
+              (v) => _comms = v,
+            ),
             TextField(
               controller: _notes,
               maxLines: 2,

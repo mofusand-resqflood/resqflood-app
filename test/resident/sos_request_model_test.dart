@@ -1,6 +1,7 @@
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:resqflood_app/models/sos_request.dart';void main() {
+import 'package:resqflood_app/models/sos_request.dart';
+
+void main() {
   final createdAt = DateTime(2026, 12, 7, 10);
 
   SosRequest buildRequest({
@@ -37,11 +38,7 @@ import 'package:resqflood_app/models/sos_request.dart';void main() {
       });
     }
 
-    const completedStatuses = [
-      'rescued',
-      'closed',
-      'cancelled',
-    ];
+    const completedStatuses = ['rescued', 'closed', 'cancelled'];
 
     for (final status in completedStatuses) {
       test('$status request is not active', () {
@@ -66,10 +63,7 @@ import 'package:resqflood_app/models/sos_request.dart';void main() {
 
   group('SosRequest.statusLabel', () {
     test('closed request has the correct label', () {
-      expect(
-        buildRequest(status: 'closed').statusLabel,
-        'Request closed',
-      );
+      expect(buildRequest(status: 'closed').statusLabel, 'Request closed');
     });
 
     test('cancelled request has the correct label', () {
@@ -80,10 +74,7 @@ import 'package:resqflood_app/models/sos_request.dart';void main() {
     });
 
     test('rescued request has the completed label', () {
-      expect(
-        buildRequest(status: 'rescued').statusLabel,
-        'Rescue completed',
-      );
+      expect(buildRequest(status: 'rescued').statusLabel, 'Rescue completed');
     });
   });
 }

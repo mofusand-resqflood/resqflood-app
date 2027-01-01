@@ -44,9 +44,8 @@ class _SummaryMetricsGridState extends State<SummaryMetricsGrid> {
       onTap(type);
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Opening ${type.name}...')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Opening ${type.name}...')));
   }
 
   @override

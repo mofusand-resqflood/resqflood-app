@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:math' as math;
+
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../models/rescue_case.dart';
 import '../models/team.dart';
 
@@ -35,12 +37,12 @@ class CaseService {
         .stream(primaryKey: ['id'])
         .order('created_at', ascending: false)
         .map((data) {
-      final cases = sortByPriority(
-        data.map((json) => RescueCase.fromJson(json)).toList(),
-      );
-      _cacheCases(cases);
-      return cases;
-    });
+          final cases = sortByPriority(
+            data.map((json) => RescueCase.fromJson(json)).toList(),
+          );
+          _cacheCases(cases);
+          return cases;
+        });
   }
 
   Future<void> _cacheCases(List<RescueCase> cases) async {
@@ -74,7 +76,9 @@ class CaseService {
   /// RQF-365: only dispatchers and team leads may assign a team.
   static void ensureCanAssign(Object? role) {
     if (role != 'dispatcher' && role != 'team_lead') {
-      throw Exception("Permission denied. Only dispatchers and team leads can assign teams.");
+      throw Exception(
+        "Permission denied. Only dispatchers and team leads can assign teams.",
+      );
     }
   }
 
@@ -86,20 +90,33 @@ class CaseService {
     }
   }
 
-  Future<void> assignTeam({required String caseId, required String teamId}) async {
+  Future<void> assignTeam({
+    required String caseId,
+    required String teamId,
+  }) async {
     final client = Supabase.instance.client;
     final userId = client.auth.currentUser?.id;
 
-    if (userId == null) throw Exception("You must be logged in to assign a team.");
+    if (userId == null) {
+      throw Exception("You must be logged in to assign a team.");
+    }
 
     // A. Check user role (Only dispatchers and team leads)
-    final profile = await client.from('profiles').select('role').eq('id', userId).maybeSingle();
+    final profile = await client
+        .from('profiles')
+        .select('role')
+        .eq('id', userId)
+        .maybeSingle();
     final role = profile?['role'];
 
     ensureCanAssign(role);
 
     // B. Block double assignment
-    final currentCase = await client.from('cases').select('assigned_team_id').eq('id', caseId).maybeSingle();
+    final currentCase = await client
+        .from('cases')
+        .select('assigned_team_id')
+        .eq('id', caseId)
+        .maybeSingle();
     ensureNotAssigned(currentCase);
 
     // C. One database step updates the case and the team together. It locks
@@ -250,10 +267,7 @@ class CaseService {
     // dispatchers tapping together cannot both link it.
     final linked = await client
         .from('cases')
-        .update({
-          'duplicate_of_case_id': primaryCaseId,
-          'is_duplicate': true,
-        })
+        .update({'duplicate_of_case_id': primaryCaseId, 'is_duplicate': true})
         .eq('id', duplicateCaseId)
         .isFilter('duplicate_of_case_id', null)
         .select('id')

@@ -69,8 +69,7 @@ class _NewAidPledgeSheetState extends State<NewAidPledgeSheet> {
   late final PledgeOverlapService _overlapService =
       widget.overlapService ?? PledgeOverlapService();
 
-  PledgeService get _service =>
-      widget.pledgeService ?? PledgeService.instance;
+  PledgeService get _service => widget.pledgeService ?? PledgeService.instance;
 
   @override
   void initState() {
@@ -81,21 +80,20 @@ class _NewAidPledgeSheetState extends State<NewAidPledgeSheet> {
     _quantityController = TextEditingController(
       text: pre?.quantity != null ? _formatQuantity(pre!.quantity!) : '',
     );
-    _targetAreaController =
-        TextEditingController(text: pre?.targetArea ?? '');
-    _destinationPpsController =
-        TextEditingController(text: pre?.destinationPps ?? '');
+    _targetAreaController = TextEditingController(text: pre?.targetArea ?? '');
+    _destinationPpsController = TextEditingController(
+      text: pre?.destinationPps ?? '',
+    );
     _notesController = TextEditingController(text: pre?.notes ?? '');
 
     _selectedCategory =
         (pre?.category != null && AidPledge.categories.contains(pre!.category))
-            ? pre.category!
-            : AidPledge.defaultCategory;
+        ? pre.category!
+        : AidPledge.defaultCategory;
 
-    _selectedUnit =
-        (pre?.unit != null && AidPledge.units.contains(pre!.unit))
-            ? pre.unit!
-            : AidPledge.defaultUnit;
+    _selectedUnit = (pre?.unit != null && AidPledge.units.contains(pre!.unit))
+        ? pre.unit!
+        : AidPledge.defaultUnit;
 
     _deliveryTime =
         pre?.deliveryTime ?? DateTime.now().add(const Duration(hours: 2));
@@ -204,8 +202,8 @@ class _NewAidPledgeSheetState extends State<NewAidPledgeSheet> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final formattedDelivery =
-        DateFormat('EEE, d MMM · h:mm a').format(_deliveryTime);
+    final formattedDelivery = DateFormat('EEE, d MMM · h:mm a')
+        .format(_deliveryTime);
 
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
@@ -246,7 +244,9 @@ class _NewAidPledgeSheetState extends State<NewAidPledgeSheet> {
                   child: Chip(
                     key: const Key('pledge_prefill_source_chip'),
                     avatar: const Icon(Icons.auto_awesome, size: 16),
-                    label: Text('Pre-filled from ${widget.prefill!.sourceLabel}'),
+                    label: Text(
+                      'Pre-filled from ${widget.prefill!.sourceLabel}',
+                    ),
                     visualDensity: VisualDensity.compact,
                   ),
                 ),
@@ -306,8 +306,9 @@ class _NewAidPledgeSheetState extends State<NewAidPledgeSheet> {
                       key: const Key('pledge_quantity_field'),
                       controller: _quantityController,
                       onChanged: (_) => setState(() {}),
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
                       textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(
                         labelText: 'Quantity *',
@@ -407,10 +408,7 @@ class _NewAidPledgeSheetState extends State<NewAidPledgeSheet> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        formattedDelivery,
-                        style: theme.textTheme.bodyLarge,
-                      ),
+                      Text(formattedDelivery, style: theme.textTheme.bodyLarge),
                       const Icon(Icons.edit_calendar_outlined, size: 20),
                     ],
                   ),
@@ -419,10 +417,7 @@ class _NewAidPledgeSheetState extends State<NewAidPledgeSheet> {
               const SizedBox(height: 16),
 
               // 8. Convoy Requirements
-              Text(
-                'Convoy Requirements',
-                style: theme.textTheme.titleSmall,
-              ),
+              Text('Convoy Requirements', style: theme.textTheme.titleSmall),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -430,19 +425,24 @@ class _NewAidPledgeSheetState extends State<NewAidPledgeSheet> {
                 children: [
                   FilterChip(
                     key: const Key('pledge_convoy_4wd_chip'),
-                    avatar: const Icon(Icons.directions_car_filled_outlined,
-                        size: 18),
+                    avatar: const Icon(
+                      Icons.directions_car_filled_outlined,
+                      size: 18,
+                    ),
                     label: const Text(AidPledge.convoy4wdHighClearance),
-                    selected: _selectedConvoyReqs
-                        .contains(AidPledge.convoy4wdHighClearance),
+                    selected: _selectedConvoyReqs.contains(
+                      AidPledge.convoy4wdHighClearance,
+                    ),
                     onSelected: (selected) {
                       setState(() {
                         if (selected) {
-                          _selectedConvoyReqs
-                              .add(AidPledge.convoy4wdHighClearance);
+                          _selectedConvoyReqs.add(
+                            AidPledge.convoy4wdHighClearance,
+                          );
                         } else {
-                          _selectedConvoyReqs
-                              .remove(AidPledge.convoy4wdHighClearance);
+                          _selectedConvoyReqs.remove(
+                            AidPledge.convoy4wdHighClearance,
+                          );
                         }
                       });
                     },
@@ -451,16 +451,19 @@ class _NewAidPledgeSheetState extends State<NewAidPledgeSheet> {
                     key: const Key('pledge_convoy_waterproof_chip'),
                     avatar: const Icon(Icons.water_drop_outlined, size: 18),
                     label: const Text(AidPledge.convoyWaterproofWrap),
-                    selected: _selectedConvoyReqs
-                        .contains(AidPledge.convoyWaterproofWrap),
+                    selected: _selectedConvoyReqs.contains(
+                      AidPledge.convoyWaterproofWrap,
+                    ),
                     onSelected: (selected) {
                       setState(() {
                         if (selected) {
-                          _selectedConvoyReqs
-                              .add(AidPledge.convoyWaterproofWrap);
+                          _selectedConvoyReqs.add(
+                            AidPledge.convoyWaterproofWrap,
+                          );
                         } else {
-                          _selectedConvoyReqs
-                              .remove(AidPledge.convoyWaterproofWrap);
+                          _selectedConvoyReqs.remove(
+                            AidPledge.convoyWaterproofWrap,
+                          );
                         }
                       });
                     },
@@ -493,10 +496,7 @@ class _NewAidPledgeSheetState extends State<NewAidPledgeSheet> {
 
               if (_submitError != null) ...[
                 const SizedBox(height: 12),
-                Text(
-                  _submitError!,
-                  style: TextStyle(color: colors.error),
-                ),
+                Text(_submitError!, style: TextStyle(color: colors.error)),
               ],
 
               const SizedBox(height: 20),

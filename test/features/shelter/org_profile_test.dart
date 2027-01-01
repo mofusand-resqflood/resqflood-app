@@ -58,7 +58,9 @@ final _rcm = _snapshot(
   zones: ['Shah Alam', 'Klang', 'Petaling Jaya'],
   capabilities: ['Flood rescue', 'Medical aid', 'Food distribution'],
   equipment: ['4x4 vehicles', 'Rescue boats'],
-  volunteers: [OrgVolunteer(name: 'Chong RCM', skills: ['Rescue'])],
+  volunteers: [
+    OrgVolunteer(name: 'Chong RCM', skills: ['Rescue']),
+  ],
 );
 
 Future<void> _scrollTo(WidgetTester tester, Finder target) =>
@@ -132,7 +134,10 @@ void main() {
         'active_field_pass',
       );
       expect(OrgProfileService.normaliseRecognitionStatus(null), 'pending');
-      expect(OrgProfileService.normaliseRecognitionStatus('suspended'), 'pending');
+      expect(
+        OrgProfileService.normaliseRecognitionStatus('suspended'),
+        'pending',
+      );
     });
 
     test('verified status stops counting after the end date', () {
@@ -202,10 +207,15 @@ void main() {
 
       expect(find.text('Not provided'), findsOneWidget);
       expect(find.text('Pending Recognition'), findsOneWidget);
-      expect(find.byKey(const Key('recognition_registration_number')), findsOneWidget);
+      expect(
+        find.byKey(const Key('recognition_registration_number')),
+        findsOneWidget,
+      );
       expect(
         tester
-            .widget<Text>(find.byKey(const Key('recognition_registration_number')))
+            .widget<Text>(
+              find.byKey(const Key('recognition_registration_number')),
+            )
             .data,
         'Not provided',
       );
@@ -283,7 +293,10 @@ void main() {
       await tester.tap(_dialogLogOut);
       await tester.pumpAndSettle();
 
-      expect(find.text('Log out could not finish. Please retry.'), findsOneWidget);
+      expect(
+        find.text('Log out could not finish. Please retry.'),
+        findsOneWidget,
+      );
     });
   });
 }

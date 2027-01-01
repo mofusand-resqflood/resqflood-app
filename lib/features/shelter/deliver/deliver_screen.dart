@@ -9,11 +9,7 @@ import 'widgets/proof_of_delivery_form.dart';
 import 'widgets/unloading_checklist_section.dart';
 
 class DeliverScreen extends StatefulWidget {
-  const DeliverScreen({
-    super.key,
-    this.convoyStream,
-    this.onUpdateStep,
-  });
+  const DeliverScreen({super.key, this.convoyStream, this.onUpdateStep});
 
   final Stream<Convoy?>? convoyStream;
   final DeliveryStepUpdater? onUpdateStep;
@@ -25,8 +21,7 @@ class DeliverScreen extends StatefulWidget {
 class _DeliverScreenState extends State<DeliverScreen> {
   /// The active convoy. Created once, so the cards below do not restart
   /// their stream every time this screen rebuilds.
-  late final Stream<Convoy?>? _stream =
-      widget.convoyStream ?? _defaultStream();
+  late final Stream<Convoy?>? _stream = widget.convoyStream ?? _defaultStream();
 
   static Stream<Convoy?>? _defaultStream() {
     try {
@@ -70,7 +65,8 @@ class _DeliverScreenState extends State<DeliverScreen> {
                     onPressed: () => Navigator.push<void>(
                       context,
                       MaterialPageRoute<void>(
-                        builder: (_) => ProofOfDeliveryForm(convoyId: convoy.id),
+                        builder: (_) =>
+                            ProofOfDeliveryForm(convoyId: convoy.id),
                       ),
                     ),
                     icon: const Icon(Icons.edit_note),

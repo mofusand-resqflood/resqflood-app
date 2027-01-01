@@ -23,12 +23,12 @@ enum FloodDepthLevel {
   roof('roof', 'Roof', 'Above head / trapped on roof', 1.5, 2.5);
 
   const FloodDepthLevel(
-      this.value,
-      this.label,
-      this.description,
-      this.minMeters,
-      this.maxMeters,
-      );
+    this.value,
+    this.label,
+    this.description,
+    this.minMeters,
+    this.maxMeters,
+  );
 
   final String value;
   final String label;
@@ -73,8 +73,9 @@ class DepthEstimationResult {
 
 /// Sends the photo body to the `estimate_flood_depth` Edge Function and gives
 /// back its answer, or null when there is none.
-typedef DepthRemoteCall =
-    Future<Map<String, dynamic>?> Function(Map<String, dynamic> body);
+typedef DepthRemoteCall = Future<Map<String, dynamic>?> Function(
+  Map<String, dynamic> body,
+);
 
 /// Estimates the water depth from a flood photo (RQF-313).
 ///
@@ -91,7 +92,8 @@ class DepthEstimator {
   /// also extend this class and override [estimateDepth].
   @visibleForTesting
   // ignore: prefer_initializing_formals
-  DepthEstimator.forTesting({DepthRemoteCall? remoteCall}) : _remoteCall = remoteCall;
+  DepthEstimator.forTesting({DepthRemoteCall? remoteCall})
+    : _remoteCall = remoteCall;
 
   static final DepthEstimator instance = DepthEstimator._();
 
@@ -122,9 +124,9 @@ class DepthEstimator {
       );
       final hasTfl3Header =
           bytes[4] == 0x54 && // 'T'
-              bytes[5] == 0x46 && // 'F'
-              bytes[6] == 0x4C && // 'L'
-              bytes[7] == 0x33; // '3'
+          bytes[5] == 0x46 && // 'F'
+          bytes[6] == 0x4C && // 'L'
+          bytes[7] == 0x33; // '3'
       _cachedModelAvailable = hasTfl3Header;
       return hasTfl3Header;
     } catch (_) {

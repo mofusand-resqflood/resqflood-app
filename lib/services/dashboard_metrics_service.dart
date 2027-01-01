@@ -197,4 +197,3 @@ class DashboardMetricsService {
     return controller.stream;
   }
 }
- 

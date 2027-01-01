@@ -1,5 +1,6 @@
 // RQF-378: road details, verify and report (with the offline queue).
 import 'package:geolocator/geolocator.dart';
+
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -123,21 +124,24 @@ void main() {
       expect(RoadStatus.composeNote(waterLevel: 'None', obstacle: 'None'), '');
     });
 
-    test('the composed note reads back to the same water level and obstacle', () {
-      final note = RoadStatus.composeNote(
-        waterLevel: 'Waist Deep',
-        obstacle: 'Landslide',
-      );
-      final road = RoadStatus.fromJson({
-        'id': _roadId,
-        'road_name': 'Jalan Test',
-        'status': 'pending',
-        'note': note,
-      });
+    test(
+      'the composed note reads back to the same water level and obstacle',
+      () {
+        final note = RoadStatus.composeNote(
+          waterLevel: 'Waist Deep',
+          obstacle: 'Landslide',
+        );
+        final road = RoadStatus.fromJson({
+          'id': _roadId,
+          'road_name': 'Jalan Test',
+          'status': 'pending',
+          'note': note,
+        });
 
-      expect(road.waterLevel, 'Waist Deep');
-      expect(road.obstacle, 'Landslide');
-    });
+        expect(road.waterLevel, 'Waist Deep');
+        expect(road.obstacle, 'Landslide');
+      },
+    );
   });
 
   group('RoadStatusService verify', () {
@@ -240,29 +244,32 @@ void main() {
       expect(sent!.containsKey('photo_path'), isFalse);
     });
 
-    test('saves the report in the offline queue when there is no network', () async {
-      Map<String, dynamic>? queued;
-      final service = RoadStatusService(
-        userIdReader: () => 'user-1',
-        rowInserter: (_) async => throw SocketException('no network'),
-        offlineQueuer: (payload) async {
-          queued = payload;
-        },
-      );
+    test(
+      'saves the report in the offline queue when there is no network',
+      () async {
+        Map<String, dynamic>? queued;
+        final service = RoadStatusService(
+          userIdReader: () => 'user-1',
+          rowInserter: (_) async => throw SocketException('no network'),
+          offlineQueuer: (payload) async {
+            queued = payload;
+          },
+        );
 
-      final result = await service.reportRoad(
-        roadName: 'Jalan Test',
-        latitude: 3.1,
-        longitude: 101.6,
-        waterLevel: 'High (Impassable)',
-      );
+        final result = await service.reportRoad(
+          roadName: 'Jalan Test',
+          latitude: 3.1,
+          longitude: 101.6,
+          waterLevel: 'High (Impassable)',
+        );
 
-      expect(result.outcome, RoadReportOutcome.savedOffline);
-      expect(queued!['road_name'], 'Jalan Test');
-      expect(queued!['note'], 'Water: High (Impassable)');
-      expect(queued!['latitude'], 3.1);
-      expect(queued!['longitude'], 101.6);
-    });
+        expect(result.outcome, RoadReportOutcome.savedOffline);
+        expect(queued!['road_name'], 'Jalan Test');
+        expect(queued!['note'], 'Water: High (Impassable)');
+        expect(queued!['latitude'], 3.1);
+        expect(queued!['longitude'], 101.6);
+      },
+    );
 
     test('does not queue a report that the server refused', () async {
       var queued = false;
@@ -517,4 +524,3 @@ void main() {
     });
   });
 }
- 

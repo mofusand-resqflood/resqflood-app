@@ -112,12 +112,9 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
 
   void _listenToRoads() {
     try {
-      _roadsSub = _roadService.watchRoads().listen(
-            (roads) {
-          if (mounted) setState(() => _roads = roads);
-        },
-        onError: (_) => _loadRoads(),
-      );
+      _roadsSub = _roadService.watchRoads().listen((roads) {
+        if (mounted) setState(() => _roads = roads);
+      }, onError: (_) => _loadRoads());
     } catch (_) {
       // Tests without Supabase initialized fall back to _loadRoads()
     }
@@ -126,7 +123,7 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
   void _listenToCases() {
     final stream = widget.casesStream?.call() ?? CaseService().getCases();
     _casesSub = stream.listen(
-          (cases) => _setCases(cases, saved: false),
+      (cases) => _setCases(cases, saved: false),
       onError: (Object _) => _loadSavedCases(),
     );
   }
@@ -158,15 +155,15 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
   int get _casesWithoutGps => _cases
       .where(
         (c) =>
-    c.status != 'resolved' &&
-        (c.latitude == null || c.longitude == null),
-  )
+            c.status != 'resolved' &&
+            (c.latitude == null || c.longitude == null),
+      )
       .length;
 
   void _listenToPosition() {
     final stream = widget.positionStream ?? _devicePosition();
     _positionSub = stream.listen(
-          (position) {
+      (position) {
         if (!mounted) return;
         setState(() {
           _myPosition = position;
@@ -259,7 +256,7 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
       SnackBar(
         content: Text(
           'Hotspot: ${hotspot.count} cases within '
-              '${hotspot.radiusMeters.round()} m. Tap a pin to open Case Details.',
+          '${hotspot.radiusMeters.round()} m. Tap a pin to open Case Details.',
         ),
       ),
     );
@@ -327,30 +324,30 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
       floatingActionButton: _showRoutePanel
           ? null
           : Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          FloatingActionButton.small(
-            key: const Key('my_position_button'),
-            heroTag: 'myPosition',
-            tooltip: 'Centre on my position',
-            onPressed: () => _centreOnMe(context),
-            backgroundColor: Colors.white,
-            foregroundColor: Colors.blue.shade800,
-            child: const Icon(Icons.my_location),
-          ),
-          const SizedBox(height: 12),
-          FloatingActionButton.extended(
-            key: const Key('quick_actions_button'),
-            heroTag: 'mapQuickActions',
-            onPressed: () => _openActionsSheet(context),
-            icon: const Icon(Icons.apps),
-            label: const Text('Actions'),
-            backgroundColor: Colors.blueGrey.shade800,
-            foregroundColor: Colors.white,
-          ),
-        ],
-      ),
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                FloatingActionButton.small(
+                  key: const Key('my_position_button'),
+                  heroTag: 'myPosition',
+                  tooltip: 'Centre on my position',
+                  onPressed: () => _centreOnMe(context),
+                  backgroundColor: Colors.white,
+                  foregroundColor: Colors.blue.shade800,
+                  child: const Icon(Icons.my_location),
+                ),
+                const SizedBox(height: 12),
+                FloatingActionButton.extended(
+                  key: const Key('quick_actions_button'),
+                  heroTag: 'mapQuickActions',
+                  onPressed: () => _openActionsSheet(context),
+                  icon: const Icon(Icons.apps),
+                  label: const Text('Actions'),
+                  backgroundColor: Colors.blueGrey.shade800,
+                  foregroundColor: Colors.white,
+                ),
+              ],
+            ),
     );
   }
 
@@ -425,14 +422,12 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
     final uniqueRoads = <String, RoadStatus>{
       for (final road in _roads ?? const <RoadStatus>[]) road.id: road,
     }.values;
-    final roadMarkers = [
-      for (final road in uniqueRoads) road.toBlockedRoad(),
-    ];
+    final roadMarkers = [for (final road in uniqueRoads) road.toBlockedRoad()];
 
     // Also deduplicate case pins by id.
-    final uniqueCases = <String, RescueCase>{
-      for (final c in openCases) c.id: c,
-    }.values.toList();
+    final uniqueCases = <String, RescueCase>{for (final c in openCases) c.id: c}
+        .values
+        .toList();
     final pinsInDrawOrder = List<RescueCase>.of(uniqueCases)
       ..sort((a, b) => b.priority.compareTo(a.priority));
 
@@ -474,8 +469,7 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
               Polyline(
                 points: _activeRoute!.safe.points,
                 strokeWidth: 5,
-                color:
-                    _activeRoute!.isFallback || _activeRoute!.safe.isEstimate
+                color: _activeRoute!.isFallback || _activeRoute!.safe.isEstimate
                     ? Colors.orange.shade700
                     : Colors.blue.shade700,
               ),
@@ -500,8 +494,8 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
                       decoration: BoxDecoration(
                         color: road.isHazard
                             ? OperationalMapColors.forHazardType(
-                          road.hazardType,
-                        )
+                                road.hazardType,
+                              )
                             : OperationalMapColors.roadClosure,
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white, width: 2),
@@ -685,10 +679,7 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
           children: [
             ListTile(
               key: const Key('action_suggested_route'),
-              leading: const Icon(
-                Icons.alt_route,
-                color: Colors.blue,
-              ),
+              leading: const Icon(Icons.alt_route, color: Colors.blue),
               title: const Text('Suggested Route'),
               subtitle: const Text(
                 'Route to victim or PPS avoiding blocked roads',
@@ -715,10 +706,7 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
             ),
             ListTile(
               key: const Key('action_report_road'),
-              leading: const Icon(
-                Icons.add_road,
-                color: Colors.orange,
-              ),
+              leading: const Icon(Icons.add_road, color: Colors.orange),
               title: const Text('Report Road'),
               subtitle: const Text('Report a blocked road'),
               onTap: () {
@@ -728,10 +716,7 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
             ),
             ListTile(
               key: const Key('action_find_shelters'),
-              leading: const Icon(
-                Icons.home_work,
-                color: Colors.blueGrey,
-              ),
+              leading: const Icon(Icons.home_work, color: Colors.blueGrey),
               title: const Text('Find Shelters'),
               subtitle: const Text('Nearby PPS with free spaces'),
               onTap: () {
@@ -809,21 +794,22 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
             );
           }
         },
-        onUpdateHazard: ({
-          required String hazardType,
-          required String severity,
-          required String note,
-          String? infrastructureTag,
-        }) async {
-          await _roadService.updateHazard(
-            roadId: shown.id,
-            hazardType: hazardType,
-            severity: severity,
-            note: note,
-            infrastructureTag: infrastructureTag,
-          );
-          await _loadRoads();
-        },
+        onUpdateHazard:
+            ({
+              required String hazardType,
+              required String severity,
+              required String note,
+              String? infrastructureTag,
+            }) async {
+              await _roadService.updateHazard(
+                roadId: shown.id,
+                hazardType: hazardType,
+                severity: severity,
+                note: note,
+                infrastructureTag: infrastructureTag,
+              );
+              await _loadRoads();
+            },
       ),
     );
   }
@@ -878,7 +864,7 @@ class _TacticalMapScreenState extends State<TacticalMapScreen> {
         SnackBar(
           content: Text(
             'Destination PPS: ${selectedShelter.name} (${selectedShelter.freePlaces} spaces). '
-                'It is saved when you tap Transporting to PPS.',
+            'It is saved when you tap Transporting to PPS.',
           ),
           backgroundColor: Colors.blue.shade800,
         ),
@@ -903,7 +889,7 @@ class _TacticalCasePin extends StatelessWidget {
     final color = OperationalMapColors.forPriority(rescueCase.priority);
     return Tooltip(
       message:
-      '${rescueCase.priority} ${rescueCase.caseRef}: '
+          '${rescueCase.priority} ${rescueCase.caseRef}: '
           '${rescueCase.title}',
       child: GestureDetector(
         onTap: onTap,
@@ -913,7 +899,7 @@ class _TacticalCasePin extends StatelessWidget {
           color: color,
           shadows: const [Shadow(blurRadius: 3, color: Colors.black45)],
           semanticLabel:
-          'Case ${rescueCase.caseRef}, priority ${rescueCase.priority}. '
+              'Case ${rescueCase.caseRef}, priority ${rescueCase.priority}. '
               'Opens Case Details.',
         ),
       ),
@@ -961,8 +947,9 @@ class _TagHazardDialogState extends State<_TagHazardDialog> {
   Future<void> _tryGps() async {
     try {
       final pos = await Geolocator.getCurrentPosition(
-        locationSettings:
-        const LocationSettings(timeLimit: Duration(seconds: 5)),
+        locationSettings: const LocationSettings(
+          timeLimit: Duration(seconds: 5),
+        ),
       );
       if (mounted) {
         setState(() {
@@ -1049,13 +1036,14 @@ class _TagHazardDialogState extends State<_TagHazardDialog> {
                 border: OutlineInputBorder(),
               ),
               items: RoadStatus.hazardTypes
-                  .map((t) => DropdownMenuItem(
-                value: t,
-                child: Text(t.replaceAll('_', ' ').toUpperCase()),
-              ))
+                  .map(
+                    (t) => DropdownMenuItem(
+                      value: t,
+                      child: Text(t.replaceAll('_', ' ').toUpperCase()),
+                    ),
+                  )
                   .toList(),
-              onChanged: (v) =>
-                  setState(() => _hazardType = v ?? _hazardType),
+              onChanged: (v) => setState(() => _hazardType = v ?? _hazardType),
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
@@ -1066,13 +1054,14 @@ class _TagHazardDialogState extends State<_TagHazardDialog> {
                 border: OutlineInputBorder(),
               ),
               items: RoadStatus.severities
-                  .map((s) => DropdownMenuItem(
-                value: s,
-                child: Text(s.toUpperCase()),
-              ))
+                  .map(
+                    (s) => DropdownMenuItem(
+                      value: s,
+                      child: Text(s.toUpperCase()),
+                    ),
+                  )
                   .toList(),
-              onChanged: (v) =>
-                  setState(() => _severity = v ?? _severity),
+              onChanged: (v) => setState(() => _severity = v ?? _severity),
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<String?>(
@@ -1088,7 +1077,7 @@ class _TagHazardDialogState extends State<_TagHazardDialog> {
                   child: Text('None'),
                 ),
                 ...RoadStatus.infrastructureTags.map(
-                      (tag) => DropdownMenuItem<String?>(
+                  (tag) => DropdownMenuItem<String?>(
                     value: tag,
                     child: Text(tag.replaceAll('_', ' ').toUpperCase()),
                   ),

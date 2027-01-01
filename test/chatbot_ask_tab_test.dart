@@ -70,7 +70,7 @@ void main() {
       // Sentence from assets/topics/pets.json, not from the built-in copy.
       expect(reply.text, contains('Ensure pets have identification tags.'));
     });
-    
+
     test('does not match a question made only of common words', () async {
       final reply = await onlineService.askProcedures(
         'What is the best way to do it?',

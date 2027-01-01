@@ -34,14 +34,18 @@ class EmergencyHelpline {
       serviceEn: json['service_en']?.toString() ?? '',
       serviceBm: json['service_bm']?.toString() ?? '',
       phone: json['phone']?.toString() ?? '',
-      dialNumber: json['dial_number']?.toString() ?? json['phone']?.toString() ?? '',
+      dialNumber:
+          json['dial_number']?.toString() ?? json['phone']?.toString() ?? '',
       alternate: json['alternate']?.toString() ?? '',
       notesEn: json['notes_en']?.toString() ?? '',
       notesBm: json['notes_bm']?.toString() ?? '',
     );
   }
 
-  String agency(bool isMalay) => isMalay && agencyBm.isNotEmpty ? agencyBm : agencyEn;
-  String service(bool isMalay) => isMalay && serviceBm.isNotEmpty ? serviceBm : serviceEn;
-  String notes(bool isMalay) => isMalay && notesBm.isNotEmpty ? notesBm : notesEn;
+  String agency(bool isMalay) =>
+      isMalay && agencyBm.isNotEmpty ? agencyBm : agencyEn;
+  String service(bool isMalay) =>
+      isMalay && serviceBm.isNotEmpty ? serviceBm : serviceEn;
+  String notes(bool isMalay) =>
+      isMalay && notesBm.isNotEmpty ? notesBm : notesEn;
 }
