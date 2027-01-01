@@ -6,10 +6,7 @@ import '../../../../models/aid_pledge.dart';
 import '../../../../services/case_service.dart';
 
 class PledgeApprovalListWidget extends StatefulWidget {
-  const PledgeApprovalListWidget({
-    super.key,
-    required this.caseService,
-  });
+  const PledgeApprovalListWidget({super.key, required this.caseService});
 
   final CaseService caseService;
 
@@ -37,8 +34,9 @@ class _PledgeApprovalListWidgetState extends State<PledgeApprovalListWidget> {
   }
 
   String _formatQuantity(double qty, String unit) {
-    final formatted =
-    qty == qty.roundToDouble() ? qty.toInt().toString() : qty.toString();
+    final formatted = qty == qty.roundToDouble()
+        ? qty.toInt().toString()
+        : qty.toString();
     return '$formatted $unit';
   }
 
@@ -171,22 +169,24 @@ class _PledgeApprovalListWidgetState extends State<PledgeApprovalListWidget> {
                             mainAxisAlignment: MainAxisAlignment.end,
                             children: [
                               OutlinedButton(
-                                onPressed:
-                                isBusy ? null : () => _onReject(pledge),
+                                onPressed: isBusy
+                                    ? null
+                                    : () => _onReject(pledge),
                                 child: const Text('Reject'),
                               ),
                               const SizedBox(width: 8),
                               FilledButton(
-                                onPressed:
-                                isBusy ? null : () => _onAccept(pledge),
+                                onPressed: isBusy
+                                    ? null
+                                    : () => _onAccept(pledge),
                                 child: isBusy
                                     ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
                                     : const Text('Accept'),
                               ),
                             ],
@@ -255,10 +255,7 @@ class _RejectPledgeDialogState extends State<_RejectPledgeDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        FilledButton(
-          onPressed: _submit,
-          child: const Text('Reject'),
-        ),
+        FilledButton(onPressed: _submit, child: const Text('Reject')),
       ],
     );
   }
