@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../models/aid_pledge.dart';
 import '../models/rescue_case.dart';
 import '../models/team.dart';
 
@@ -74,32 +75,47 @@ class CaseService {
   /// RQF-365: only dispatchers and team leads may assign a team.
   static void ensureCanAssign(Object? role) {
     if (role != 'dispatcher' && role != 'team_lead') {
-      throw Exception("Permission denied. Only dispatchers and team leads can assign teams.");
+      throw Exception(
+        'Permission denied. Only dispatchers and team leads can assign teams.',
+      );
     }
   }
 
   /// RQF-365: a case that already has a team cannot be assigned again.
   static void ensureNotAssigned(Map<String, dynamic>? currentCase) {
-    if (currentCase == null) throw Exception("Case not found.");
+    if (currentCase == null) throw Exception('Case not found.');
     if (currentCase['assigned_team_id'] != null) {
-      throw Exception("This case has already been assigned to a team.");
+      throw Exception('This case has already been assigned to a team.');
     }
   }
 
-  Future<void> assignTeam({required String caseId, required String teamId}) async {
+  Future<void> assignTeam({
+    required String caseId,
+    required String teamId,
+  }) async {
     final client = Supabase.instance.client;
     final userId = client.auth.currentUser?.id;
 
-    if (userId == null) throw Exception("You must be logged in to assign a team.");
+    if (userId == null) {
+      throw Exception('You must be logged in to assign a team.');
+    }
 
     // A. Check user role (Only dispatchers and team leads)
-    final profile = await client.from('profiles').select('role').eq('id', userId).maybeSingle();
+    final profile = await client
+        .from('profiles')
+        .select('role')
+        .eq('id', userId)
+        .maybeSingle();
     final role = profile?['role'];
 
     ensureCanAssign(role);
 
     // B. Block double assignment
-    final currentCase = await client.from('cases').select('assigned_team_id').eq('id', caseId).maybeSingle();
+    final currentCase = await client
+        .from('cases')
+        .select('assigned_team_id')
+        .eq('id', caseId)
+        .maybeSingle();
     ensureNotAssigned(currentCase);
 
     // C. Update the case. The update only matches while the case is still
@@ -112,7 +128,7 @@ class CaseService {
         .select('id')
         .maybeSingle();
     if (taken == null) {
-      throw Exception("This case has already been assigned to a team.");
+      throw Exception('This case has already been assigned to a team.');
     }
 
     // D. Update the team status
@@ -171,10 +187,10 @@ class CaseService {
           .maybeSingle()
           .then<String?>((row) => row?['role']?.toString())
           .catchError((Object _) {
-            // Try again next time (for example after the network returns).
-            _roleLookup = null;
-            return null;
-          });
+        // Try again next time (for example after the network returns).
+        _roleLookup = null;
+        return null;
+      });
     }
     return _roleLookup!;
   }
@@ -200,7 +216,7 @@ class CaseService {
     if (duplicateHasDuplicates) {
       throw Exception(
         'Other cases are linked to this case. Link those to the primary '
-        'case instead.',
+            'case instead.',
       );
     }
   }
@@ -256,9 +272,9 @@ class CaseService {
     final linked = await client
         .from('cases')
         .update({
-          'duplicate_of_case_id': primaryCaseId,
-          'is_duplicate': true,
-        })
+      'duplicate_of_case_id': primaryCaseId,
+      'is_duplicate': true,
+    })
         .eq('id', duplicateCaseId)
         .isFilter('duplicate_of_case_id', null)
         .select('id')
@@ -335,9 +351,9 @@ class CaseService {
     final dLng = rad(lng2 - lng1);
     final h =
         math.pow(math.sin(dLat / 2), 2) +
-        math.cos(rad(lat1)) *
-            math.cos(rad(lat2)) *
-            math.pow(math.sin(dLng / 2), 2);
+            math.cos(rad(lat1)) *
+                math.cos(rad(lat2)) *
+                math.pow(math.sin(dLng / 2), 2);
     return 2 * earthRadius * math.asin(math.sqrt(h.toDouble()));
   }
 
@@ -345,16 +361,16 @@ class CaseService {
   /// linked as a duplicate, and not the same case. Nearest first. Cases
   /// without a location come last.
   List<RescueCase> duplicateCandidates(
-    List<RescueCase> all,
-    RescueCase current,
-  ) {
+      List<RescueCase> all,
+      RescueCase current,
+      ) {
     final list = all
         .where(
           (c) =>
-              c.id != current.id &&
-              c.status != 'resolved' &&
-              !c.isLinkedDuplicate,
-        )
+      c.id != current.id &&
+          c.status != 'resolved' &&
+          !c.isLinkedDuplicate,
+    )
         .toList();
 
     list.sort((a, b) {
@@ -363,5 +379,117 @@ class CaseService {
       return da.compareTo(db);
     });
     return list;
+  }
+
+  // --- RQF-443: Incoming Aid Pledge Review ---
+
+  /// RQF-443: only dispatchers and team leads may approve or reject pledges.
+  static void ensureCanReviewPledge(Object? role) {
+    if (role != 'dispatcher' && role != 'team_lead') {
+      throw Exception(
+        'Permission denied. Only dispatchers and team leads can review aid pledges.',
+      );
+    }
+  }
+
+  /// RQF-443: rejection requires a non-empty reason.
+  static void ensureValidRejectionReason(String reason) {
+    if (reason.trim().isEmpty) {
+      throw Exception('Please provide a reason for rejecting this pledge.');
+    }
+  }
+
+  /// RQF-443: live stream of all Offered (`pledged`) aid pledges.
+  /// Returns an error stream when Supabase is not started (e.g. widget tests).
+  Stream<List<AidPledge>> watchOfferedPledges() {
+    final SupabaseClient client;
+    try {
+      client = Supabase.instance.client;
+    } catch (_) {
+      return Stream.error(StateError('Supabase is not initialised.'));
+    }
+    return client
+        .from('aid_pledges')
+        .stream(primaryKey: ['id'])
+        .eq('status', AidPledge.toDbStatus(AidPledge.statusOffered))
+        .order('created_at', ascending: true)
+        .map((rows) => rows.map(AidPledge.fromJson).toList());
+  }
+
+  /// RQF-443: approve an Offered pledge (DB: `pledged` -> `in_transit`).
+  /// Enforced by both this check and `aid_pledges` RLS.
+  Future<void> approvePledge(String pledgeId) async {
+    final client = Supabase.instance.client;
+    final userId = client.auth.currentUser?.id;
+    if (userId == null) {
+      throw Exception('You must be signed in to approve a pledge.');
+    }
+
+    final profile = await client
+        .from('profiles')
+        .select('role')
+        .eq('id', userId)
+        .maybeSingle();
+    ensureCanReviewPledge(profile?['role']);
+
+    final updated = await client
+        .from('aid_pledges')
+        .update({
+      'status': AidPledge.toDbStatus(AidPledge.statusAccepted),
+      'rejection_reason': null,
+      'reviewed_by': userId,
+      'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+    })
+        .eq('id', pledgeId)
+        .eq('status', AidPledge.toDbStatus(AidPledge.statusOffered))
+        .select('id')
+        .maybeSingle();
+
+    if (updated == null) {
+      throw Exception(
+        'Could not approve pledge. It may have already been reviewed.',
+      );
+    }
+  }
+
+  /// RQF-443: reject an Offered pledge (DB: `pledged` -> `rejected`) with a
+  /// mandatory reason. Enforced by both this check and `aid_pledges` RLS.
+  Future<void> rejectPledge({
+    required String pledgeId,
+    required String reason,
+  }) async {
+    ensureValidRejectionReason(reason);
+
+    final client = Supabase.instance.client;
+    final userId = client.auth.currentUser?.id;
+    if (userId == null) {
+      throw Exception('You must be signed in to reject a pledge.');
+    }
+
+    final profile = await client
+        .from('profiles')
+        .select('role')
+        .eq('id', userId)
+        .maybeSingle();
+    ensureCanReviewPledge(profile?['role']);
+
+    final updated = await client
+        .from('aid_pledges')
+        .update({
+      'status': AidPledge.toDbStatus(AidPledge.statusRejected),
+      'rejection_reason': reason.trim(),
+      'reviewed_by': userId,
+      'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+    })
+        .eq('id', pledgeId)
+        .eq('status', AidPledge.toDbStatus(AidPledge.statusOffered))
+        .select('id')
+        .maybeSingle();
+
+    if (updated == null) {
+      throw Exception(
+        'Could not reject pledge. It may have already been reviewed.',
+      );
+    }
   }
 }

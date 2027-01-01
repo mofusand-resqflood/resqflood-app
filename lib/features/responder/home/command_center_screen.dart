@@ -1,9 +1,10 @@
 // ResQFlood | First Responder | Home: Command Center tab
 //
 // RQF-367: the Home tab assembles its sections in one scrolling list:
-// current mission (RQF-362), AI dispatch command card and the mini
-// operational map. The live alerts feed (RQF-361) is pinned above every
-// tab by ResponderShell, so it also shows at the top of this tab.
+// current mission (RQF-362), AI dispatch command card, incoming aid pledge
+// approvals for dispatchers/team leads (RQF-443), and the mini operational
+// map. The live alerts feed (RQF-361) is pinned above every tab by
+// ResponderShell, so it also shows at the top of this tab.
 //
 // RQF-358: showAppBar allows this screen to be embedded inside
 // ResponderShell without displaying a second AppBar. It defaults to true
@@ -11,6 +12,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../../../services/case_service.dart';
 import '../../../services/location_broadcast_service.dart';
 import '../../../services/mission_service.dart';
 import '../shell/profile_sheet.dart';
@@ -18,6 +20,7 @@ import 'widgets/current_mission_card.dart';
 import 'widgets/dispatch_command_card.dart';
 import 'widgets/live_operational_map.dart';
 import 'widgets/mini_operational_map.dart';
+import 'widgets/pledge_approval_list_widget.dart';
 
 class CommandCenterScreen extends StatefulWidget {
   const CommandCenterScreen({
@@ -29,6 +32,8 @@ class CommandCenterScreen extends StatefulWidget {
     this.fullName,
     this.activeRequestId,
     this.missionService,
+    this.caseService,
+    this.userRole,
     this.mapData,
     this.mapLoader,
     this.showMapTiles = true,
@@ -57,6 +62,12 @@ class CommandCenterScreen extends StatefulWidget {
   /// Passed to [CurrentMissionCard]. Defaults to a Supabase-backed service.
   final MissionService? missionService;
 
+  /// Passed to [PledgeApprovalListWidget]. Defaults to a Supabase-backed service.
+  final CaseService? caseService;
+
+  /// Optional role override for tests (`dispatcher` or `team_lead`).
+  final String? userRole;
+
   /// Fixed data for the mini operational map. Tests use this.
   /// When it is null the app loads the live map (cases, teams, road closures
   /// and PPS locations from Supabase).
@@ -75,6 +86,8 @@ class CommandCenterScreen extends StatefulWidget {
 class _CommandCenterScreenState extends State<CommandCenterScreen> {
   late final LocationBroadcastService _broadcastService;
   late final bool _ownsService;
+  late CaseService _caseService;
+  late Future<String?> _roleFuture;
 
   @override
   void initState() {
@@ -82,12 +95,29 @@ class _CommandCenterScreenState extends State<CommandCenterScreen> {
 
     _ownsService = widget.broadcastService == null;
     _broadcastService = widget.broadcastService ?? LocationBroadcastService();
+    _caseService = widget.caseService ?? CaseService();
+    _roleFuture = widget.userRole != null
+        ? Future<String?>.value(widget.userRole)
+        : CaseService.currentRole();
 
     if (widget.teamId != null && widget.teamId!.isNotEmpty) {
       _broadcastService.configureTeam(
         teamId: widget.teamId!,
         stationId: widget.stationId ?? '',
       );
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant CommandCenterScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.caseService != widget.caseService) {
+      _caseService = widget.caseService ?? CaseService();
+    }
+    if (oldWidget.userRole != widget.userRole) {
+      _roleFuture = widget.userRole != null
+          ? Future<String?>.value(widget.userRole)
+          : CaseService.currentRole();
     }
   }
 
@@ -118,15 +148,15 @@ class _CommandCenterScreenState extends State<CommandCenterScreen> {
     return Scaffold(
       appBar: widget.showAppBar
           ? AppBar(
-              title: const Text('Command Center'),
-              actions: [
-                IconButton(
-                  tooltip: 'Responder Profile & Duty',
-                  icon: const Icon(Icons.account_circle_outlined),
-                  onPressed: _openProfileSheet,
-                ),
-              ],
-            )
+        title: const Text('Command Center'),
+        actions: [
+          IconButton(
+            tooltip: 'Responder Profile & Duty',
+            icon: const Icon(Icons.account_circle_outlined),
+            onPressed: _openProfileSheet,
+          ),
+        ],
+      )
           : null,
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -138,6 +168,19 @@ class _CommandCenterScreenState extends State<CommandCenterScreen> {
           ),
           const SizedBox(height: 12),
           const DispatchCommandCard(),
+          FutureBuilder<String?>(
+            future: _roleFuture,
+            builder: (context, snapshot) {
+              final role = snapshot.data;
+              if (role != 'dispatcher' && role != 'team_lead') {
+                return const SizedBox.shrink();
+              }
+              return Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: PledgeApprovalListWidget(caseService: _caseService),
+              );
+            },
+          ),
           if (widget.showMiniMap) ...[
             const SizedBox(height: 12),
             if (widget.mapData != null)
