@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../../../models/chat_message.dart';
 import '../../../services/chat_service.dart';
+import '../../../services/thread_summary_service.dart';
 import 'widgets/thread_summary_card.dart';
+import 'widgets/quick_replies_bar.dart';
 import 'widgets/channel_selector.dart';
 import 'widgets/message_list.dart';
 
@@ -38,10 +40,13 @@ bool containsVictimPersonalData(String text) {
 }
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, this.service});
+  const ChatScreen({super.key, this.service, this.summaryService});
 
   /// Defaults to the real [ChatService]. Tests pass a fake one.
   final ChatService? service;
+
+  /// Optional summary service, injectable in widget tests.
+  final ThreadSummaryService? summaryService;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -63,6 +68,7 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _loading = true;
   String? _error;
   bool _sending = false;
+  List<String> _quickReplies = [];
 
   @override
   void initState() {
@@ -75,6 +81,8 @@ class _ChatScreenState extends State<ChatScreen> {
         (channels) {
           if (!mounted) return;
           setState(() {
+            final previousChannelId = _selectedChannelId;
+
             _channels = channels;
             _loading = false;
             _error = null;
@@ -87,6 +95,10 @@ class _ChatScreenState extends State<ChatScreen> {
               _selectedChannelId = channels.isNotEmpty
                   ? channels.first.id
                   : null;
+            }
+
+            if (previousChannelId != _selectedChannelId) {
+              _quickReplies = [];
             }
           });
         },
@@ -170,12 +182,17 @@ class _ChatScreenState extends State<ChatScreen> {
     return _messages.where((m) => m.channelId == id).toList();
   }
 
-  Future<void> _send() async {
-    final text = _controller.text.trim();
-    final channelId = _selectedChannelId;
-    if (text.isEmpty || channelId == null || _sending) return;
+  Future<void> _send() => _sendText(_controller.text.trim(), clearInput: true);
 
-    if (containsVictimPersonalData(text)) {
+  Future<void> _sendSuggestedReply(String reply) =>
+      _sendText(reply, clearInput: false);
+
+  Future<void> _sendText(String text, {required bool clearInput}) async {
+    final channelId = _selectedChannelId;
+    final safeText = text.trim();
+    if (safeText.isEmpty || channelId == null || _sending) return;
+
+    if (containsVictimPersonalData(safeText)) {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -197,8 +214,8 @@ class _ChatScreenState extends State<ChatScreen> {
 
     setState(() => _sending = true);
     try {
-      await _service.sendMessage(channelId: channelId, body: text);
-      _controller.clear();
+      await _service.sendMessage(channelId: channelId, body: safeText);
+      if (clearInput) _controller.clear();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -276,7 +293,12 @@ class _ChatScreenState extends State<ChatScreen> {
           selectedChannelId: _selectedChannelId,
           unreadCounts: _unreadCounts,
           onSelected: (channel) {
-            setState(() => _selectedChannelId = channel.id);
+            setState(() {
+              if (_selectedChannelId != channel.id) {
+                _quickReplies = [];
+              }
+              _selectedChannelId = channel.id;
+            });
             _markRead(channel.id);
           },
         ),
@@ -285,7 +307,15 @@ class _ChatScreenState extends State<ChatScreen> {
 
         // AI summary of the selected channel (RQF-425)
         if (_selectedChannelId != null)
-          ThreadSummaryCard(channelId: _selectedChannelId!),
+          ThreadSummaryCard(
+            channelId: _selectedChannelId!,
+            service: widget.summaryService,
+            onQuickRepliesChanged: (replies) {
+              if (mounted) {
+                setState(() => _quickReplies = replies);
+              }
+            },
+          ),
 
         // Realtime messages for selected channel
         Expanded(
@@ -293,6 +323,13 @@ class _ChatScreenState extends State<ChatScreen> {
             messages: _selectedMessages,
             currentUserId: _currentUserId,
           ),
+        ),
+
+        // AI suggested replies (RQF-426), directly above the input.
+        QuickRepliesBar(
+          replies: _quickReplies,
+          onSelected: _sendSuggestedReply,
+          enabled: !_sending,
         ),
 
         // Input row

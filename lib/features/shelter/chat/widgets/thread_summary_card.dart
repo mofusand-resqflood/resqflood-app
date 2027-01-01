@@ -4,10 +4,16 @@ import 'package:flutter/material.dart';
 import '../../../../services/thread_summary_service.dart';
 
 class ThreadSummaryCard extends StatefulWidget {
-  const ThreadSummaryCard({super.key, required this.channelId, this.service});
+  const ThreadSummaryCard({
+    super.key,
+    required this.channelId,
+    this.service,
+    this.onQuickRepliesChanged,
+  });
 
   final String channelId;
   final ThreadSummaryService? service;
+  final ValueChanged<List<String>>? onQuickRepliesChanged;
 
   @override
   State<ThreadSummaryCard> createState() => _ThreadSummaryCardState();
@@ -34,6 +40,8 @@ class _ThreadSummaryCardState extends State<ThreadSummaryCard> {
   Future<void> _generate() async {
     if (_loading) return;
 
+    widget.onQuickRepliesChanged?.call(const []);
+
     setState(() {
       _loading = true;
       _error = null;
@@ -43,12 +51,17 @@ class _ThreadSummaryCardState extends State<ThreadSummaryCard> {
       final result = await _service.generate(channelId: widget.channelId);
       if (!mounted) return;
       setState(() => _summary = result);
+      widget.onQuickRepliesChanged?.call(result.quickReplies);
     } on ThreadSummaryException catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.message);
+      setState(() {
+        _summary = null;
+        _error = e.message;
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {
+        _summary = null;
         _error = 'Could not generate the summary. Please try again.';
       });
     } finally {
@@ -145,7 +158,7 @@ class _ThreadSummaryCardState extends State<ThreadSummaryCard> {
                   const SizedBox(width: 5),
                   Text(
                     '${_summary!.messageCount} messages summarised'
-                    '${_summary!.usedAi ? ' · AI generated' : ''}',
+                    '${_summary!.usedAi ? ' Â· AI generated' : ''}',
                     key: const Key('thread_summary_count'),
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: colors.onSurfaceVariant,

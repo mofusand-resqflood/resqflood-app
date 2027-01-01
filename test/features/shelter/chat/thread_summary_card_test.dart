@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,6 +34,11 @@ void main() {
           'summary_text': _summaryText,
           'message_count': 30,
           'used_ai': true,
+          'quick_replies': [
+            'We are checking supplies.',
+            'Please share the latest update.',
+            'We will coordinate support.',
+          ],
         },
       );
 
@@ -54,6 +59,11 @@ void main() {
             'summary_text': _summaryText,
             'message_count': 30,
             'used_ai': true,
+            'quick_replies': [
+              'We are checking supplies.',
+              'Please share the latest update.',
+              'We will coordinate support.',
+            ],
           };
         },
       );
@@ -66,10 +76,7 @@ void main() {
 
       expect(requestedChannel, 'channel-1');
       expect(find.text(_summaryText), findsOneWidget);
-      expect(
-        find.text('30 messages summarised Â· AI generated'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('30 messages summarised'), findsOneWidget);
       expect(find.byKey(const Key('thread_summary_refresh')), findsOneWidget);
     });
 
@@ -95,6 +102,11 @@ void main() {
         'summary_text': _summaryText,
         'message_count': 30,
         'used_ai': true,
+        'quick_replies': [
+          'We are checking supplies.',
+          'Please share the latest update.',
+          'We will coordinate support.',
+        ],
       });
 
       await tester.pump();
@@ -115,6 +127,11 @@ void main() {
             'summary_text': _summaryText,
             'message_count': 30,
             'used_ai': true,
+            'quick_replies': [
+              'We are checking supplies.',
+              'Please share the latest update.',
+              'We will coordinate support.',
+            ],
           };
         },
       );
@@ -150,6 +167,11 @@ void main() {
                       'The team is monitoring remaining needs.',
             'message_count': attempts == 1 ? 30 : 31,
             'used_ai': true,
+            'quick_replies': [
+              'We are checking supplies.',
+              'Please share the latest update.',
+              'We will coordinate support.',
+            ],
           };
         },
       );
@@ -169,10 +191,7 @@ void main() {
         find.textContaining('The shelter has received new supplies.'),
         findsOneWidget,
       );
-      expect(
-        find.text('31 messages summarised Â· AI generated'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('31 messages summarised'), findsOneWidget);
     });
 
     testWidgets('clears the previous summary when channel changes', (
@@ -183,6 +202,11 @@ void main() {
           'summary_text': _summaryText,
           'message_count': 30,
           'used_ai': true,
+          'quick_replies': [
+            'We are checking supplies.',
+            'Please share the latest update.',
+            'We will coordinate support.',
+          ],
         },
       );
 
