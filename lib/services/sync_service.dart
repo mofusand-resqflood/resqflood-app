@@ -816,7 +816,41 @@ class SyncService with WidgetsBindingObserver {
         // SMS by itself).
         await EmergencyAlert.deliver(item);
         return;
+      case 'recovery_report':
+      // RQF-445: post-flood status report saved while offline or online.
+        final existingReport = await client
+            .from('post_flood_reports')
+            .select('id')
+            .eq('client_id', item.clientId)
+            .maybeSingle();
 
+        if (existingReport != null) return;
+
+        await client.from('post_flood_reports').insert({
+          'client_id': item.clientId,
+          'user_id': user.id,
+          if (data['request_id'] is String &&
+              (data['request_id'] as String).isNotEmpty)
+            'request_id': data['request_id'],
+          'electricity_ok': data['electricity_ok'] == true,
+          'clean_water_ok': data['clean_water_ok'] == true,
+          'road_access_ok': data['road_access_ok'] == true,
+          'structural_damage': data['structural_damage'] == true,
+          if (data['notes'] is String &&
+              (data['notes'] as String).trim().isNotEmpty)
+            'notes': (data['notes'] as String).trim(),
+          if (data['photo_path'] is String &&
+              (data['photo_path'] as String).isNotEmpty)
+            'photo_path': data['photo_path'],
+          if (data['latitude'] is num)
+            'latitude': (data['latitude'] as num).toDouble(),
+          if (data['longitude'] is num)
+            'longitude': (data['longitude'] as num).toDouble(),
+          if (data['reported_at'] is String &&
+              (data['reported_at'] as String).isNotEmpty)
+            'reported_at': data['reported_at'],
+        });
+        return;
       default:
         throw UnsupportedError(
           'Unsupported offline request type: ${item.requestType}',
