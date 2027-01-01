@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:resqflood_app/features/shelter/chat/chat_screen.dart';
 import 'package:resqflood_app/models/chat_message.dart';
 import 'package:resqflood_app/services/chat_service.dart';
+import 'package:resqflood_app/services/thread_summary_service.dart';
 
 class _FakeChatService extends ChatService {
   _FakeChatService({
@@ -74,6 +75,31 @@ class _FakeChatService extends ChatService {
   }
 }
 
+class _FakeThreadSummaryService extends ThreadSummaryService {
+  _FakeThreadSummaryService({
+    this.replies = const [
+      'We are checking the water supply.',
+      'Please share the latest shelter update.',
+      'We will coordinate additional support.',
+    ],
+  });
+
+  final List<String> replies;
+
+  @override
+  Future<ThreadSummary> generate({required String channelId}) async {
+    return ThreadSummary(
+      summaryText:
+          'Water supply is being monitored.\n'
+          'Shelter teams are coordinating resources.\n'
+          'Further updates are being requested.',
+      messageCount: 5,
+      usedAi: true,
+      quickReplies: replies,
+    );
+  }
+}
+
 const _agency = ChatChannel(
   id: 'ch-agency',
   name: 'Red Crescent Agency',
@@ -108,10 +134,16 @@ ChatMessage _msg(
   );
 }
 
-Future<void> _open(WidgetTester tester, _FakeChatService service) async {
+Future<void> _open(
+  WidgetTester tester,
+  _FakeChatService service, {
+  ThreadSummaryService? summaryService,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
-      home: Scaffold(body: ChatScreen(service: service)),
+      home: Scaffold(
+        body: ChatScreen(service: service, summaryService: summaryService),
+      ),
     ),
   );
   await tester.pump();
@@ -292,6 +324,85 @@ void main() {
 
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
+      expect(find.text('Message blocked'), findsNothing);
+    });
+
+    testWidgets('shows three AI suggestions and sends a tapped reply', (
+      tester,
+    ) async {
+      final service = _FakeChatService(channels: [_agency, _district]);
+      await _open(tester, service, summaryService: _FakeThreadSummaryService());
+
+      await tester.tap(find.byKey(const Key('thread_summary_generate')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Suggested replies'), findsOneWidget);
+      expect(find.byKey(const Key('quick_reply_0')), findsOneWidget);
+      expect(find.byKey(const Key('quick_reply_1')), findsOneWidget);
+      expect(find.byKey(const Key('quick_reply_2')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('quick_reply_1')));
+      await tester.pumpAndSettle();
+
+      expect(service.sent, hasLength(1));
+      expect(service.sent.single.channelId, 'ch-agency');
+      expect(
+        service.sent.single.body,
+        'Please share the latest shelter update.',
+      );
+    });
+
+    testWidgets('suggested reply preserves manually typed draft', (
+      tester,
+    ) async {
+      final service = _FakeChatService(channels: [_agency, _district]);
+      await _open(tester, service, summaryService: _FakeThreadSummaryService());
+
+      await tester.tap(find.byKey(const Key('thread_summary_generate')));
+      await tester.pumpAndSettle();
+
+      final input = find.byKey(const Key('chat_input_field'));
+      await tester.enterText(input, 'My unsent operational update');
+
+      await tester.tap(find.byKey(const Key('quick_reply_0')));
+      await tester.pumpAndSettle();
+
+      expect(service.sent, hasLength(1));
+      expect(service.sent.single.body, 'We are checking the water supply.');
+      expect(
+        tester.widget<TextField>(input).controller!.text,
+        'My unsent operational update',
+      );
+    });
+
+    testWidgets('privacy guard blocks an unsafe suggested reply', (
+      tester,
+    ) async {
+      final service = _FakeChatService(channels: [_agency, _district]);
+      await _open(
+        tester,
+        service,
+        summaryService: _FakeThreadSummaryService(
+          replies: const [
+            'Call 012-345 6789 for the victim details.',
+            'Please share the latest shelter update.',
+            'We will coordinate additional support.',
+          ],
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('thread_summary_generate')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('quick_reply_0')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Message blocked'), findsOneWidget);
+      expect(service.sent, isEmpty);
+
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
       expect(find.text('Message blocked'), findsNothing);
     });
 
