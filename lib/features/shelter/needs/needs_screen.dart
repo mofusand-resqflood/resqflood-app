@@ -7,6 +7,7 @@ import '../../../services/pledge_service.dart';
 import '../pledge/new_aid_pledge_sheet.dart';
 import 'widgets/area_need_card.dart';
 import 'widgets/demand_inundation_map.dart';
+import 'widgets/need_filter_chips.dart';
 
 class NeedsScreen extends StatefulWidget {
   const NeedsScreen({
@@ -32,6 +33,7 @@ class _NeedsScreenState extends State<NeedsScreen> {
   /// RQF-416: one key per area card, so a map pin can scroll to its card.
   final Map<String, GlobalKey> _cardKeys = {};
   String? _focusedAreaId;
+  NeedFilter _selectedFilter = NeedFilter.all;
 
   @override
   void initState() {
@@ -142,15 +144,27 @@ class _NeedsScreenState extends State<NeedsScreen> {
               children: const [
                 SizedBox(height: 120),
                 Center(
-                  child: Text(
-                    'No areas to show yet.',
-                    key: Key('needs_empty'),
-                  ),
+                  child: Text('No areas to show yet.', key: Key('needs_empty')),
                 ),
               ],
             );
           }
-          // Not a lazy list: every card must exist so a pin can scroll to it.
+          final filteredNeeds = needs.where((need) {
+            switch (_selectedFilter) {
+              case NeedFilter.all:
+                return true;
+              case NeedFilter.critical:
+                return need.severity == 'critical';
+              case NeedFilter.high:
+                return need.severity == 'high';
+              case NeedFilter.potableWater:
+              case NeedFilter.infantNutrition:
+              case NeedFilter.medicalTriage:
+                return false;
+            }
+          }).toList();
+
+          // Not a lazy list: every visible card must exist so a pin can scroll to it.
           return SingleChildScrollView(
             key: const Key('shelter_needs_list'),
             physics: const AlwaysScrollableScrollPhysics(),
@@ -158,13 +172,35 @@ class _NeedsScreenState extends State<NeedsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                NeedFilterChips(
+                  selected: _selectedFilter,
+                  onSelected: (filter) {
+                    setState(() {
+                      _selectedFilter = filter;
+                      _focusedAreaId = null;
+                    });
+                  },
+                ),
                 DemandInundationMap(
-                  areas: needs,
+                  areas: filteredNeeds,
                   selectedAreaId: _focusedAreaId,
                   onAreaSelected: _focusArea,
                   showTiles: widget.showMapTiles,
+                  filterToAreas: true,
                 ),
-                for (final need in needs) _areaCard(context, need),
+                if (filteredNeeds.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 32),
+                    child: Center(
+                      child: Text(
+                        'No areas match this filter.',
+                        key: Key('needs_no_filter_results'),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                else
+                  for (final need in filteredNeeds) _areaCard(context, need),
               ],
             ),
           );
