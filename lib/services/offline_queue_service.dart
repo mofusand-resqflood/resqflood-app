@@ -13,22 +13,18 @@ typedef QueueItemAddedCallback = Future<void> Function();
 class OfflineQueueService {
   OfflineQueueService._();
 
-  static final OfflineQueueService instance =
-      OfflineQueueService._();
+  static final OfflineQueueService instance = OfflineQueueService._();
 
   final LocalDatabase _database = LocalDatabase.instance;
 
   static String? ownerIdOf(OfflineItem item) {
     final data = item.decodedPayload;
 
-    final owner =
-        item.requestType == 'sos' && data['version'] == 2
-            ? data['actor_id']
-            : data['_rqf_owner_id'];
+    final owner = item.requestType == 'sos' && data['version'] == 2
+        ? data['actor_id']
+        : data['_rqf_owner_id'];
 
-    return owner is String && owner.trim().isNotEmpty
-        ? owner
-        : null;
+    return owner is String && owner.trim().isNotEmpty ? owner : null;
   }
 
   String _bindCurrentOwner(String requestType, String payload) {
@@ -56,26 +52,23 @@ class OfflineQueueService {
   }
 
   final StreamController<int> _queueCountController =
-      StreamController<int>.broadcast();
+  StreamController<int>.broadcast();
 
   final StreamController<List<OfflineItem>> _itemsController =
-      StreamController<List<OfflineItem>>.broadcast();
+  StreamController<List<OfflineItem>>.broadcast();
 
   QueueItemAddedCallback? onItemQueued;
 
-  Stream<int> get queueCountStream =>
-      _queueCountController.stream;
+  Stream<int> get queueCountStream => _queueCountController.stream;
 
-  Stream<List<OfflineItem>> get itemsStream =>
-      _itemsController.stream;
+  Stream<List<OfflineItem>> get itemsStream => _itemsController.stream;
 
   Future<int> getQueuedCount() => _database.getQueuedCount();
 
   Future<List<OfflineItem>> getPendingItemsInOrder() =>
       _database.getPendingItemsInOrder();
 
-  Future<List<OfflineItem>> getAllItems() =>
-      _database.getAllItems();
+  Future<List<OfflineItem>> getAllItems() => _database.getAllItems();
 
   Future<void> refreshQueueCount() async {
     final count = await getQueuedCount();
@@ -127,8 +120,8 @@ class OfflineQueueService {
   }
 
   Future<void> _notifyItemQueued(
-    QueueItemAddedCallback callback,
-  ) async {
+      QueueItemAddedCallback callback,
+      ) async {
     try {
       await callback();
     } catch (_) {
@@ -158,13 +151,11 @@ class OfflineQueueService {
   Future<OfflineItem> queueSos(Map<String, dynamic> payload) =>
       add(type: OfflineItemType.sos, payload: payload);
 
-  Future<OfflineItem> queueQuickUpdate(
-    Map<String, dynamic> payload,
-  ) => add(type: OfflineItemType.update, payload: payload);
+  Future<OfflineItem> queueQuickUpdate(Map<String, dynamic> payload) =>
+      add(type: OfflineItemType.update, payload: payload);
 
-  Future<OfflineItem> queueRoadReport(
-    Map<String, dynamic> payload,
-  ) => add(type: OfflineItemType.roadReport, payload: payload);
+  Future<OfflineItem> queueRoadReport(Map<String, dynamic> payload) =>
+      add(type: OfflineItemType.roadReport, payload: payload);
 
   Future<List<OfflineItem>> list({
     OfflineItemType? type,
@@ -294,8 +285,8 @@ class ResponderStatusRule {
 extension ResponderOfflineQueue on OfflineQueueService {
   static bool _isOpen(OfflineItem item) =>
       item.status == OfflineItemStatus.pending ||
-      item.status == OfflineItemStatus.failed ||
-      item.status == OfflineItemStatus.syncing;
+          item.status == OfflineItemStatus.failed ||
+          item.status == OfflineItemStatus.syncing;
 
   Future<OfflineItem> _queueAndRead({
     required String requestType,
@@ -418,10 +409,10 @@ extension ResponderOfflineQueue on OfflineQueueService {
     return items
         .where(
           (item) =>
-              item.requestType == LocalDatabase.requestTypeMissionStatus &&
-              _isOpen(item) &&
-              item.decodedPayload['request_id'] == requestId,
-        )
+      item.requestType == LocalDatabase.requestTypeMissionStatus &&
+          _isOpen(item) &&
+          item.decodedPayload['request_id'] == requestId,
+    )
         .toList();
   }
 
@@ -441,9 +432,9 @@ extension ResponderOfflineQueue on OfflineQueueService {
   /// Status to show on the phone: the server status, moved forward by any
   /// update that is still waiting in the queue.
   Future<String> effectiveMissionStatus(
-    String requestId,
-    String serverStatus,
-  ) async {
+      String requestId,
+      String serverStatus,
+      ) async {
     final queued = await latestQueuedMissionStatus(requestId);
     if (queued != null && ResponderStatusRule.isForward(serverStatus, queued)) {
       return queued;
@@ -458,7 +449,7 @@ extension ResponderOfflineQueue on OfflineQueueService {
     return items
         .where(
           (item) => LocalDatabase.isResponderRequestType(item.requestType),
-        )
+    )
         .toList();
   }
 
@@ -492,9 +483,9 @@ class EmergencyAlert {
   /// Opens the SMS app for a queued alert. Throws when it cannot, so the
   /// item stays in the queue and is tried again later.
   static Future<void> deliver(
-    OfflineItem item, {
-    Future<bool> Function(Uri uri)? launcher,
-  }) async {
+      OfflineItem item, {
+        Future<bool> Function(Uri uri)? launcher,
+      }) async {
     final data = item.decodedPayload;
     final phones = (data['recipient_phones'] as List<dynamic>? ?? const [])
         .whereType<String>()
@@ -547,15 +538,15 @@ extension EmergencyAlertOfflineQueue on OfflineQueueService {
 
   /// Alerts of [kind] that are still waiting to be delivered.
   Future<List<OfflineItem>> openEmergencyAlerts(
-    EmergencyAlertKind kind,
-  ) async {
+      EmergencyAlertKind kind,
+      ) async {
     final items = await getPendingItemsInOrder();
     return items
         .where(
           (item) =>
-              item.requestType == LocalDatabase.requestTypeEmergencyAlert &&
-              item.decodedPayload['kind'] == kind.value,
-        )
+      item.requestType == LocalDatabase.requestTypeEmergencyAlert &&
+          item.decodedPayload['kind'] == kind.value,
+    )
         .toList();
   }
 }
@@ -627,8 +618,8 @@ extension ShelterOfflineQueue on OfflineQueueService {
   /// True for a shelter item of [userId] that is not sent yet.
   static bool isWaiting(OfflineItem item, String userId) =>
       LocalDatabase.isShelterRequestType(item.requestType) &&
-      ResponderOfflineQueue._isOpen(item) &&
-      OfflineQueueService.ownerIdOf(item) == userId;
+          ResponderOfflineQueue._isOpen(item) &&
+          OfflineQueueService.ownerIdOf(item) == userId;
 
   /// What the waiting [items] say about a household: true when the last one
   /// is a check-in, false when it is a check-out, null when there is none.
@@ -673,12 +664,12 @@ extension ShelterOfflineQueue on OfflineQueueService {
 
   /// Tapping the same button twice for one household adds only one item.
   Future<OfflineItem> _queueShelterMove(
-    String requestType,
-    String userId,
-    String value,
-    int peopleCount,
-    DateTime? tappedAt,
-  ) async {
+      String requestType,
+      String userId,
+      String value,
+      int peopleCount,
+      DateTime? tappedAt,
+      ) async {
     final code = Household.parseCode(value);
     if (code == null) {
       throw ArgumentError.value(value, 'code', 'is not a household ID');
@@ -734,32 +725,32 @@ extension ShelterOfflineQueue on OfflineQueueService {
 
   /// Puts a refused item at the end of the queue again.
   Future<OfflineItem> requeueShelterConflict(
-    String userId,
-    ShelterSyncConflict conflict,
-  ) {
+      String userId,
+      ShelterSyncConflict conflict,
+      ) {
     final code = conflict.code;
     return code == null
         ? _queueShelterItem(
-            conflict.requestType,
-            userId,
-            conflict.payload,
-            null,
-          )
+      conflict.requestType,
+      userId,
+      conflict.payload,
+      null,
+    )
         : _queueShelterMove(
-            conflict.requestType,
-            userId,
-            code,
-            conflict.peopleCount,
-            null,
-          );
+      conflict.requestType,
+      userId,
+      code,
+      conflict.peopleCount,
+      null,
+    );
   }
 
   Future<OfflineItem> _queueShelterItem(
-    String requestType,
-    String userId,
-    Map<String, dynamic> payload,
-    DateTime? tappedAt,
-  ) {
+      String requestType,
+      String userId,
+      Map<String, dynamic> payload,
+      DateTime? tappedAt,
+      ) {
     final time = (tappedAt ?? DateTime.now()).toUtc();
     return _queueAndRead(
       requestType: requestType,
@@ -770,5 +761,60 @@ extension ShelterOfflineQueue on OfflineQueueService {
         'tapped_at': time.toIso8601String(),
       },
     );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// RQF-445: Post-flood recovery & utility status report offline queue.
+// ---------------------------------------------------------------------------
+
+extension RecoveryReportOfflineQueue on OfflineQueueService {
+  static const String requestTypeRecoveryReport = 'recovery_report';
+
+  Future<OfflineItem> queueRecoveryReport({
+    required String clientId,
+    String? requestId,
+    required bool electricityOk,
+    required bool cleanWaterOk,
+    required bool roadAccessOk,
+    required bool structuralDamage,
+    String? notes,
+    double? latitude,
+    double? longitude,
+    String? photoBase64,
+    DateTime? reportedAt,
+  }) {
+    final time = (reportedAt ?? DateTime.now()).toUtc();
+    final hasLocation = latitude != null && longitude != null;
+
+    return _queueAndRead(
+      requestType: requestTypeRecoveryReport,
+      clientId: clientId,
+      createdAt: time,
+      payload: {
+        'version': 1,
+        'client_id': clientId,
+        if (requestId != null && requestId.trim().isNotEmpty)
+          'request_id': requestId.trim(),
+        'electricity_ok': electricityOk,
+        'clean_water_ok': cleanWaterOk,
+        'road_access_ok': roadAccessOk,
+        'structural_damage': structuralDamage,
+        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+        if (hasLocation) 'latitude': latitude,
+        if (hasLocation) 'longitude': longitude,
+        if (photoBase64 != null && photoBase64.isNotEmpty)
+          'photo_base64': photoBase64,
+        'reported_at': time.toIso8601String(),
+      },
+    );
+  }
+
+  /// Pending recovery reports waiting to sync, oldest first.
+  Future<List<OfflineItem>> pendingRecoveryReports() async {
+    final items = await getPendingItemsInOrder();
+    return items
+        .where((item) => item.requestType == requestTypeRecoveryReport)
+        .toList();
   }
 }

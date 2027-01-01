@@ -3,7 +3,8 @@ import 'dart:convert';
 enum OfflineItemType {
   sos('sos'),
   update('update'),
-  roadReport('road_report');
+  roadReport('road_report'),
+  recoveryReport('recovery_report');
 
   final String value;
 
@@ -18,10 +19,12 @@ enum OfflineItemType {
       case 'road_report':
       case 'blocked_road':
         return OfflineItemType.roadReport;
+      case 'recovery_report':
+        return OfflineItemType.recoveryReport;
       default:
         throw ArgumentError(
           'Unsupported OfflineItemType "$raw". '
-          'Expected one of: sos, update, road_report, blocked_road.',
+              'Expected one of: sos, update, road_report, blocked_road, recovery_report.',
         );
     }
   }
@@ -35,7 +38,7 @@ enum OfflineItemStatus {
 
   static OfflineItemStatus fromString(String value) {
     return OfflineItemStatus.values.firstWhere(
-      (status) => status.name == value,
+          (status) => status.name == value,
       orElse: () => OfflineItemStatus.pending,
     );
   }
@@ -64,11 +67,11 @@ class OfflineItem {
     this.nextRetryAt,
     this.lastError,
   }) : clientId = clientId ?? '',
-       requestType = requestType ?? type!.value,
-       payload = payload is String ? payload : jsonEncode(payload),
-       status = status is OfflineItemStatus
-           ? status
-           : OfflineItemStatus.fromString(status?.toString() ?? 'pending');
+        requestType = requestType ?? type!.value,
+        payload = payload is String ? payload : jsonEncode(payload),
+        status = status is OfflineItemStatus
+            ? status
+            : OfflineItemStatus.fromString(status?.toString() ?? 'pending');
 
   OfflineItemType get type => OfflineItemType.fromString(requestType);
 
