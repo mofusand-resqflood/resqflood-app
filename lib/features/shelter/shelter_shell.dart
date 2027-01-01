@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/aid_pledge.dart';
+import '../../services/dispatch_match_service.dart';
 import '../../services/session_service.dart';
 import 'chat/chat_screen.dart';
 import 'checkin/shelter_checkin_sheet.dart';
@@ -15,10 +16,14 @@ class ShelterShell extends StatefulWidget {
     super.key,
     this.onSignOut,
     this.unreadChatCount = 0,
+    this.topNeedSectors,
   });
 
   final Future<void> Function()? onSignOut;
   final int unreadChatCount;
+
+  /// Fixed needs for the Home Top Need card, used by tests.
+  final List<SectorNeed>? topNeedSectors;
 
   @override
   State<ShelterShell> createState() => _ShelterShellState();
@@ -89,6 +94,7 @@ class _ShelterShellState extends State<ShelterShell> {
 
   List<Widget> get _pages => [
         HomeScreen(
+          topNeedSectors: widget.topNeedSectors,
           onOpenLiveTracking: _openDeliverTab,
           onOpenNeedsTab: _openNeedsTab,
           onOpenStockTab: _openStockTab,

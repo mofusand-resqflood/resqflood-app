@@ -19,7 +19,7 @@ import 'requests/requests_screen.dart';
 import 'teams/teams_screen.dart';
 import 'home/command_center_screen.dart';
 import 'maps/tactical_map_screen.dart';
-import 'reports/shift_briefing_screen.dart';
+import 'reports/reports_screen.dart';
 
 class ResponderShell extends StatefulWidget {
   const ResponderShell({
@@ -29,6 +29,7 @@ class ResponderShell extends StatefulWidget {
     this.requestsPage,
     this.mapsPage,
     this.teamsPage,
+    this.reportsPage,
     this.liveAlertsFeed,
     this.panicButton,
     this.networkIndicator,
@@ -41,6 +42,7 @@ class ResponderShell extends StatefulWidget {
   final Widget? requestsPage;
   final Widget? mapsPage;
   final Widget? teamsPage;
+  final Widget? reportsPage;
   final Widget? liveAlertsFeed;
   final Widget? panicButton;
   final Widget? networkIndicator;
@@ -112,7 +114,7 @@ class _ResponderShellState extends State<ResponderShell> {
     widget.requestsPage ?? const RequestsScreen(),
     widget.mapsPage ?? const TacticalMapScreen(),
     widget.teamsPage ?? const TeamsScreen(),
-    const ShiftBriefingScreen(),
+    widget.reportsPage ?? const ReportsScreen(),
   ];
 
   static const List<String> _tabTitles = [

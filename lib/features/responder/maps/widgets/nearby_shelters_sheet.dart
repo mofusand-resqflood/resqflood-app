@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../models/shelter.dart';
+import '../../../../services/mission_service.dart';
+import '../../../shelter/checkin/widgets/qr_scanner_view.dart';
 
 /// RQF-377: the PPS the responder picked in this sheet. The mission buttons
 /// read it when the responder taps "Transporting to PPS", so the destination
@@ -50,13 +52,10 @@ class _NearbySheltersSheetState extends State<NearbySheltersSheet> {
   }
 
   Future<List<Shelter>> _loadFromSupabase() async {
-    // 1. Get current location (fallback to Shah Alam for testing if GPS fails)
-    double userLat = 3.0738;
-    double userLng = 101.5183;
+    // 1. Get the current location. Without it no distance is shown.
+    Position? position;
     try {
-      final position = await Geolocator.getCurrentPosition();
-      userLat = position.latitude;
-      userLng = position.longitude;
+      position = await Geolocator.getCurrentPosition();
     } catch (_) {}
 
     // 2. Fetch ALL shelters from Supabase (not just open ones)
@@ -65,13 +64,24 @@ class _NearbySheltersSheetState extends State<NearbySheltersSheet> {
     final List<Shelter> shelters = response.map((json) {
       final lat = (json['latitude'] ?? 0.0).toDouble();
       final lng = (json['longitude'] ?? 0.0).toDouble();
-      final dist = Geolocator.distanceBetween(userLat, userLng, lat, lng);
+      final dist = position == null
+          ? null
+          : Geolocator.distanceBetween(
+              position.latitude,
+              position.longitude,
+              lat,
+              lng,
+            );
 
       return Shelter.fromJson(json, distance: dist);
     }).toList();
 
-    // 3. Sort by distance
-    shelters.sort((a, b) => (a.distance ?? 0).compareTo(b.distance ?? 0));
+    // 3. Sort by distance, or by name when the location is unknown
+    shelters.sort(
+      (a, b) => position == null
+          ? a.name.compareTo(b.name)
+          : a.distance!.compareTo(b.distance!),
+    );
     return shelters;
   }
 
@@ -192,7 +202,11 @@ class _NearbySheltersSheetState extends State<NearbySheltersSheet> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const SizedBox(height: 4),
-                            Text('${(shelter.distance! / 1000).toStringAsFixed(1)} km away'),
+                            Text(
+                              shelter.distance == null
+                                  ? 'Location unknown'
+                                  : '${(shelter.distance! / 1000).toStringAsFixed(1)} km away',
+                            ),
                             const SizedBox(height: 4),
                             // RQF-431: Open, Nearly Full, Full or Closed.
                             Text(
@@ -224,6 +238,169 @@ class _NearbySheltersSheetState extends State<NearbySheltersSheet> {
                 ),
               ),
         ],
+      ),
+    );
+  }
+}
+
+/// RQF-447: the responder's answer in [PpsDropoffDialog]. [dropoff] is null
+/// when the mission is completed without a PPS.
+class PpsDropoffAnswer {
+  const PpsDropoffAnswer(this.dropoff);
+
+  final PpsDropoff? dropoff;
+}
+
+/// RQF-447: asked before a mission is marked Completed. The responder selects
+/// the destination PPS and can scan the household's anonymous QR pass.
+/// Returns null when the responder cancels.
+class PpsDropoffDialog extends StatefulWidget {
+  const PpsDropoffDialog({super.key, this.loadShelters});
+
+  /// Replaces the Supabase and GPS lookup. The app leaves it empty.
+  final ShelterLoader? loadShelters;
+
+  @override
+  State<PpsDropoffDialog> createState() => _PpsDropoffDialogState();
+}
+
+class _PpsDropoffDialogState extends State<PpsDropoffDialog> {
+  // Starts with the PPS picked on the map, if there is one.
+  Shelter? _shelter = ChosenPps.current.value;
+  String? _householdCode;
+
+  Future<void> _selectPps() async {
+    final picked = await showModalBottomSheet<Shelter>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => FractionallySizedBox(
+        heightFactor: 0.7,
+        child: NearbySheltersSheet(loadShelters: widget.loadShelters),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    ChosenPps.choose(picked);
+    setState(() => _shelter = picked);
+  }
+
+  Future<void> _scanHousehold() async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const _HouseholdScanPage()),
+    );
+    if (code == null || !mounted) return;
+    setState(() => _householdCode = code);
+  }
+
+  void _confirm() {
+    final shelter = _shelter;
+    Navigator.of(context).pop(
+      PpsDropoffAnswer(
+        shelter == null
+            ? null
+            : PpsDropoff(
+                shelterId: shelter.id,
+                shelterName: shelter.name,
+                householdCode: _householdCode,
+              ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shelter = _shelter;
+    final code = _householdCode;
+
+    return AlertDialog(
+      title: const Text('Complete this mission?'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'The resident will see "Rescue completed" and the mission '
+              'will close. This cannot be undone from the app.',
+            ),
+            const SizedBox(height: 16),
+            Text(
+              shelter == null
+                  ? 'No PPS selected. The Shelter Manager will not be notified.'
+                  : 'Drop-off PPS: ${shelter.name}',
+              key: const Key('dropoff_pps_name'),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              key: const Key('dropoff_select_pps'),
+              onPressed: _selectPps,
+              icon: const Icon(Icons.home_work),
+              label: Text(shelter == null ? 'Select PPS' : 'Change PPS'),
+            ),
+            if (shelter != null) ...[
+              const SizedBox(height: 8),
+              if (code == null)
+                OutlinedButton.icon(
+                  key: const Key('dropoff_scan_household'),
+                  onPressed: _scanHousehold,
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: const Text('Scan household QR (optional)'),
+                )
+              else
+                InputChip(
+                  key: const Key('dropoff_household_code'),
+                  avatar: const Icon(Icons.qr_code),
+                  label: Text(code),
+                  deleteButtonTooltipMessage: 'Remove scan',
+                  onDeleted: () => setState(() => _householdCode = null),
+                ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const Key('mission_complete_cancel'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('mission_complete_confirm'),
+          onPressed: _confirm,
+          child: Text(shelter == null ? 'Yes, Completed' : 'Confirm drop-off'),
+        ),
+      ],
+    );
+  }
+}
+
+/// RQF-447: full-screen camera. Closes with the first valid household code.
+class _HouseholdScanPage extends StatefulWidget {
+  const _HouseholdScanPage();
+
+  @override
+  State<_HouseholdScanPage> createState() => _HouseholdScanPageState();
+}
+
+class _HouseholdScanPageState extends State<_HouseholdScanPage> {
+  bool _done = false;
+
+  Future<void> _onScanned(String code) async {
+    if (_done || !mounted) return;
+    _done = true;
+    Navigator.of(context).pop(code);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Scan household QR')),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: QrScannerView(onScanned: _onScanned),
+        ),
       ),
     );
   }

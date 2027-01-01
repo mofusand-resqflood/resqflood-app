@@ -92,6 +92,16 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
 
     try {
       final origin = await _resolveOrigin();
+      if (_usingFallbackOrigin) {
+        // A route from a made-up start point would mislead.
+        if (!mounted) return;
+        setState(() {
+          _route = null;
+          _error = 'Location unknown. Turn on location to get a route.';
+          _loading = false;
+        });
+        return;
+      }
 
       List<Shelter> shelters = const [];
       try {
@@ -333,17 +343,6 @@ class _SafestRouteCardState extends State<SafestRouteCard> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  if (_usingFallbackOrigin) ...[
-                    const _StatusBanner(
-                      icon: Icons.location_off,
-                      color: Colors.orange,
-                      text:
-                          'Your location is unavailable, so this route '
-                          'starts from a default point. Turn on location '
-                          'and refresh.',
-                    ),
-                    const SizedBox(height: 8),
-                  ],
                   if (_route!.isOfflineFallback)
                     _StatusBanner(
                       icon: Icons.wifi_off,

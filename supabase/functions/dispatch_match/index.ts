@@ -144,7 +144,66 @@ function isValidSector(value: unknown): value is SectorNeed {
     );
 }
  
-export function createDispatchMatchHandler(reasoner: TopNeedReasoner = geminiReason) {
+/** Returns the error status, or null when the caller may use the function. */
+export type Authorizer = (request: Request) => Promise<401 | 403 | 429 | null>;
+
+/** Only an approved Shelter Manager, within the hourly limit. */
+export async function approvedShelterManager(
+  request: Request,
+  fetchFn: typeof fetch = fetch,
+): Promise<401 | 403 | 429 | null> {
+  const authorization = request.headers.get("Authorization") ?? "";
+  const url = Deno.env.get("SUPABASE_URL");
+  let key = Deno.env.get("SUPABASE_ANON_KEY");
+  if (!key) {
+    try {
+      key = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}")
+        .default;
+    } catch {
+      key = undefined;
+    }
+  }
+  if (!/^Bearer\s+\S+$/i.test(authorization) || !url || !key) return 401;
+
+  const rpc = (name: string, body: unknown) =>
+    fetchFn(`${url}/rest/v1/rpc/${name}`, {
+      method: "POST",
+      headers: {
+        apikey: key!,
+        Authorization: authorization,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(5000),
+    });
+
+  try {
+    const res = await rpc("my_account_status", {});
+    if (!res.ok) return 401;
+    const account = await res.json();
+    if (
+      account?.role !== "shelter_manager" ||
+      account?.approval_status !== "approved" || account?.is_active !== true
+    ) {
+      return 403;
+    }
+  } catch {
+    return 401;
+  }
+
+  try {
+    const res = await rpc("consume_ai_quota", { p_function: "dispatch_match" });
+    if (res.ok && (await res.json()) === false) return 429;
+  } catch {
+    // The limit is a safeguard; do not fail the card when it cannot be read.
+  }
+  return null;
+}
+
+export function createDispatchMatchHandler(
+  reasoner: TopNeedReasoner = geminiReason,
+  authorize: Authorizer = (request) => approvedShelterManager(request),
+) {
   return async function handleRequest(request: Request): Promise<Response> {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: HEADERS });
@@ -156,6 +215,19 @@ export function createDispatchMatchHandler(reasoner: TopNeedReasoner = geminiRea
       );
     }
  
+    const denied = await authorize(request);
+    if (denied) {
+      return new Response(
+        JSON.stringify({
+          error: "not_allowed",
+          message: denied === 429
+            ? "Too many requests. Please try again later."
+            : "You are not allowed to use this.",
+        }),
+        { status: denied, headers: HEADERS },
+      );
+    }
+
     try {
       const body = await request.json().catch(() => ({}));
       const sectors: SectorNeed[] = Array.isArray(body?.sectors)
@@ -185,17 +257,18 @@ export function createDispatchMatchHandler(reasoner: TopNeedReasoner = geminiRea
  
       return new Response(JSON.stringify(result), { status: 200, headers: HEADERS });
     } catch (err) {
+      console.error("dispatch_match failed", err);
       return new Response(
         JSON.stringify({
           error: "dispatch_match_failed",
-          message: err instanceof Error ? err.message : "Unknown error",
+          message: "Could not rank the needs.",
         }),
         { status: 500, headers: HEADERS },
       );
     }
   };
 }
- 
+
 export const handleRequest = createDispatchMatchHandler();
  
 if (import.meta.main) {

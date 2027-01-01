@@ -1,18 +1,24 @@
 // ResQFlood | Shelter Manager | Occupancy Dashboard
+// RQF-439: adds privacy-safe VulnerabilitySummaryCard under current occupancy.
 
 import 'package:flutter/material.dart';
 
+import '../../../models/household.dart';
 import '../../../services/occupancy_service.dart';
 
 class OccupancySheet extends StatefulWidget {
-  const OccupancySheet({super.key});
+  const OccupancySheet({super.key, this.service});
+
+  final OccupancyService? service;
 
   @override
   State<OccupancySheet> createState() => _OccupancySheetState();
 }
 
 class _OccupancySheetState extends State<OccupancySheet> {
+  late final OccupancyService _service = widget.service ?? OccupancyService();
   late Future<OccupancySnapshot> _snapshotFuture;
+  late Future<VulnerabilitySummary> _vulnerabilityFuture;
 
   @override
   void initState() {
@@ -21,7 +27,10 @@ class _OccupancySheetState extends State<OccupancySheet> {
   }
 
   void _loadSnapshot() {
-    _snapshotFuture = OccupancyService().getSnapshot();
+    _snapshotFuture = _service.getSnapshot();
+    _vulnerabilityFuture = _service.getVulnerabilitySummary();
+    // Shown by the FutureBuilder below, which may start listening later.
+    _vulnerabilityFuture.ignore();
   }
 
   Future<void> _refresh() async {
@@ -107,7 +116,10 @@ class _OccupancySheetState extends State<OccupancySheet> {
                     );
                   }
 
-                  return _OccupancyContent(data: data);
+                  return _OccupancyContent(
+                    data: data,
+                    vulnerabilityFuture: _vulnerabilityFuture,
+                  );
                 },
               ),
             ),
@@ -119,9 +131,13 @@ class _OccupancySheetState extends State<OccupancySheet> {
 }
 
 class _OccupancyContent extends StatelessWidget {
-  const _OccupancyContent({required this.data});
+  const _OccupancyContent({
+    required this.data,
+    required this.vulnerabilityFuture,
+  });
 
   final OccupancySnapshot data;
+  final Future<VulnerabilitySummary> vulnerabilityFuture;
 
   @override
   Widget build(BuildContext context) {
@@ -225,6 +241,35 @@ class _OccupancyContent extends StatelessWidget {
               ],
             ),
           ),
+
+          // RQF-439: Vulnerable occupants & needs
+          const SizedBox(height: 16),
+          FutureBuilder<VulnerabilitySummary>(
+            future: vulnerabilityFuture,
+            builder: (context, snap) {
+              if (snap.connectionState == ConnectionState.waiting) {
+                return const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 24),
+                  child: Center(
+                    child: CircularProgressIndicator(color: Color(0xFF147D70)),
+                  ),
+                );
+              }
+              final summary = snap.data;
+              if (snap.hasError || summary == null) {
+                return const Card(
+                  key: Key('vulnerability_summary_error'),
+                  child: ListTile(
+                    leading: Icon(Icons.error_outline, color: Colors.orange),
+                    title: Text('Vulnerable occupants not available'),
+                    subtitle: Text('Check your connection, then refresh.'),
+                  ),
+                );
+              }
+              return _VulnerabilitySummaryCard(summary: summary);
+            },
+          ),
+
           const SizedBox(height: 16),
           _MetricCard(
             icon: Icons.people_alt_outlined,
@@ -250,6 +295,288 @@ class _OccupancyContent extends StatelessWidget {
           _HourlyArrivalChart(arrivals: data.hourlyArrivals),
         ],
       ),
+    );
+  }
+}
+
+/// RQF-439: privacy-safe vulnerability summary card.
+/// Displays aggregate counts and note text only. No names or phone numbers.
+class _VulnerabilitySummaryCard extends StatelessWidget {
+  const _VulnerabilitySummaryCard({required this.summary});
+
+  final VulnerabilitySummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final notesEmpty =
+        summary.medicalNotes.isEmpty && summary.dietaryNotes.isEmpty;
+
+    return Container(
+      key: const Key('vulnerability_summary_card'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE5EAF0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.health_and_safety_outlined,
+                color: Color(0xFF0A3D8A),
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Vulnerable occupants & needs',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF0A3D8A),
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAF1FB),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '${summary.households} checked-in',
+                  key: const Key('vuln_households_count'),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF0A3D8A),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          Row(
+            children: [
+              Expanded(
+                child: _CountTile(
+                  key: const Key('vuln_count_elderly'),
+                  icon: Icons.elderly,
+                  label: 'Elderly',
+                  count: summary.elderly,
+                  color: const Color(0xFF0A3D8A),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _CountTile(
+                  key: const Key('vuln_count_children'),
+                  icon: Icons.child_care,
+                  label: 'Children',
+                  count: summary.children,
+                  color: const Color(0xFF147D70),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _CountTile(
+                  key: const Key('vuln_count_infants'),
+                  icon: Icons.child_friendly,
+                  label: 'Infants',
+                  count: summary.infants,
+                  color: const Color(0xFFD97706),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _CountTile(
+                  key: const Key('vuln_count_disabled'),
+                  icon: Icons.accessible,
+                  label: 'Disabled',
+                  count: summary.disabled,
+                  color: const Color(0xFF7C3AED),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 14),
+          const Divider(height: 1),
+          const SizedBox(height: 10),
+
+          if (notesEmpty)
+            const Text(
+              'No medical or dietary notes recorded for checked-in households.',
+              style: TextStyle(fontSize: 13, color: Color(0xFF667085)),
+            )
+          else ...[
+            if (summary.medicalNotes.isNotEmpty)
+              _NotesBlock(
+                key: const Key('vuln_medical_notes'),
+                icon: Icons.medical_services_outlined,
+                title: 'Medical notes',
+                notes: summary.medicalNotes,
+                color: const Color(0xFFD92D20),
+              ),
+            if (summary.medicalNotes.isNotEmpty &&
+                summary.dietaryNotes.isNotEmpty)
+              const SizedBox(height: 10),
+            if (summary.dietaryNotes.isNotEmpty)
+              _NotesBlock(
+                key: const Key('vuln_dietary_notes'),
+                icon: Icons.restaurant_outlined,
+                title: 'Dietary notes',
+                notes: summary.dietaryNotes,
+                color: const Color(0xFFD97706),
+              ),
+          ],
+
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFE8F4F1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Row(
+              children: [
+                Icon(
+                  Icons.privacy_tip_outlined,
+                  size: 16,
+                  color: Color(0xFF147D70),
+                ),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Totals and notes only. Phone numbers and the '
+                    'resident\'s own name are removed from notes.',
+                    style: TextStyle(fontSize: 11.5, color: Color(0xFF147D70)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CountTile extends StatelessWidget {
+  const _CountTile({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.count,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final int count;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 22, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: color,
+                  ),
+                ),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: Color(0xFF667085),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NotesBlock extends StatelessWidget {
+  const _NotesBlock({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.notes,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String title;
+  final List<String> notes;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 16, color: color),
+            const SizedBox(width: 6),
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ...notes.map(
+          (note) => Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('•  ', style: TextStyle(fontSize: 12)),
+                Expanded(
+                  child: Text(
+                    note,
+                    style: const TextStyle(fontSize: 12.5, height: 1.3),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

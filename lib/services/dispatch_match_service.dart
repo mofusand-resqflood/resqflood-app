@@ -127,7 +127,7 @@ class TopNeedRecommendation {
       return 'Food & Water';
     }
     if (n.contains('hygiene') || n.contains('sanitary')) return 'Hygiene';
-    if (n.contains('blanket') || n.contains('mattress') || n.contains('tent')) {
+    if (n.contains('bedding') || n.contains('blanket') || n.contains('mattress') || n.contains('tent')) {
       return 'Bedding & Shelter';
     }
     if (n.contains('medic') || n.contains('first aid')) return 'Medical';

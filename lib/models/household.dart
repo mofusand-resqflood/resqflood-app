@@ -1,4 +1,7 @@
 // ResQFlood | Shelter Manager | Check-in: Household (RQF-430)
+//
+// RQF-439: VulnerabilitySummary added below for the privacy-safe occupancy
+// breakdown. The Check-in Household model stays unchanged.
 
 /// A household as a Shelter Manager sees it at check-in.
 ///
@@ -75,6 +78,64 @@ class Household {
       medicalNotes: text('medical_notes'),
       mobilityNotes: text('mobility_notes'),
       alreadyCheckedIn: json['already_checked_in'] == true,
+    );
+  }
+}
+
+/// RQF-439: aggregate counts and notes for checked-in households.
+/// Contains no names, phone numbers, anonymous codes or resident IDs.
+class VulnerabilitySummary {
+  const VulnerabilitySummary({
+    this.households = 0,
+    this.elderly = 0,
+    this.children = 0,
+    this.infants = 0,
+    this.disabled = 0,
+    this.medicalNotes = const [],
+    this.dietaryNotes = const [],
+  });
+
+  final int households;
+  final int elderly;
+  final int children;
+  final int infants;
+  final int disabled;
+  final List<String> medicalNotes;
+  final List<String> dietaryNotes;
+
+  static const VulnerabilitySummary empty = VulnerabilitySummary();
+
+  bool get isEmpty =>
+      households == 0 &&
+      elderly == 0 &&
+      children == 0 &&
+      infants == 0 &&
+      disabled == 0 &&
+      medicalNotes.isEmpty &&
+      dietaryNotes.isEmpty;
+
+  int get totalVulnerable => elderly + children + infants + disabled;
+
+  static List<String> _readList(Object? raw) {
+    if (raw is List) {
+      return raw
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toSet()
+          .toList();
+    }
+    return const [];
+  }
+
+  factory VulnerabilitySummary.fromJson(Map<String, dynamic> json) {
+    return VulnerabilitySummary(
+      households: (json['households'] as num?)?.toInt() ?? 0,
+      elderly: (json['elderly'] as num?)?.toInt() ?? 0,
+      children: (json['children'] as num?)?.toInt() ?? 0,
+      infants: (json['infants'] as num?)?.toInt() ?? 0,
+      disabled: (json['disabled'] as num?)?.toInt() ?? 0,
+      medicalNotes: _readList(json['medical_notes']),
+      dietaryNotes: _readList(json['dietary_notes']),
     );
   }
 }

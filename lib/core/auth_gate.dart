@@ -16,6 +16,7 @@ import 'responder_roles.dart';
 import '../services/auth_role_cache.dart';
 import '../services/session_service.dart';
 import '../services/sync_service.dart';
+import 'app_routes.dart';
 
 typedef ProfileData = Map<String, dynamic>;
 typedef AuthProfileLoader = Future<ProfileData?> Function(String userId);
@@ -275,6 +276,15 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
               profile['is_active'] == true) {
             // RQF-385: active responders sync their offline queue too.
             SyncService.instance.authorizeResponder(id);
+          } else if (role == 'shelter_manager' &&
+              profile['is_active'] == true &&
+              profile['approval_status'] == 'approved') {
+            // RQF-437: approved managers sync their offline check-ins.
+            SyncService.instance.authorizeShelterManager(id);
+          } else if (role == 'shelter_manager' &&
+              profile['is_active'] == true) {
+            // Their own SOS must still be sent while they wait for approval.
+            SyncService.instance.authorizeResident(id);
           } else {
             unawaited(
               SyncService.instance
@@ -355,6 +365,21 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _useAsResident() async {
+    try {
+      await Supabase.instance.client.rpc('cancel_manager_application');
+      _retry();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not switch to Resident. Please retry.'),
+          ),
+        );
+      }
+    }
+  }
+
   Widget _denied(String message) => _AuthErrorScreen(
     message: message,
     onRetry: _retry,
@@ -375,7 +400,12 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
 
     // The responder routes ask for 'first_responder'; dispatchers and team
     // leads belong to the same responder app.
+    // A person waiting for Shelter Manager approval keeps the rescue screens.
+    final ownRescue = widget.requiredRole == 'resident' &&
+        role == 'shelter_manager' &&
+        profile['is_active'] == true;
     final roleMatches = widget.requiredRole == role ||
+        ownRescue ||
         (widget.requiredRole == 'first_responder' && isResponderRole(role));
     if (widget.requiredRole != null && !roleMatches) {
       return _denied(
@@ -389,6 +419,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         'Contact an administrator or retry online.',
       );
     }
+
+    if (ownRescue && widget.child != null) return widget.child!;
 
     if (role == 'shelter_manager') {
       final status = profile['approval_status'] as String? ?? 'pending';
@@ -405,6 +437,8 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
           rejectionReason: profile['rejection_reason'] as String?,
           onCheckStatus: _retry,
           onSignOut: _signOut,
+          onSos: () => Navigator.of(context).pushNamed(AppRoutes.sosForm),
+          onUseAsResident: _useAsResident,
         );
       }
     }

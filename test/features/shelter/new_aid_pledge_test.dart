@@ -1,3 +1,4 @@
+import 'package:resqflood_app/services/dispatch_match_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resqflood_app/features/shelter/needs/needs_screen.dart';
@@ -199,7 +200,7 @@ void main() {
     testWidgets('Entry point 2: Home quick action and Top Need card open pre-filled sheet', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
-          home: ShelterShell(),
+          home: ShelterShell(topNeedSectors: kSampleSectors),
         ),
       );
       await tester.pumpAndSettle();

@@ -15,6 +15,9 @@
 //
 // RQF-389: Quick Actions card with Broadcast ETA Delay and Link Duplicate
 // Case. A linked duplicate keeps its record and shows a badge.
+//
+// RQF-447: Completed asks for the destination PPS and an optional household QR
+// scan. The drop-off is saved on this case.
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -664,34 +667,21 @@ class CaseDetailsScreen extends StatelessWidget {
         ledTeamIds: ledTeamIds,
       );
  
-      // One update: it only matches while the case is still free, so two
-      // responders tapping together cannot both win.
-      final taken = await db
-          .from('cases')
-          .update({'assigned_team_id': assignee, 'status': 'assigned'})
-          .eq('id', rescueCase.id)
-          .isFilter('assigned_team_id', null)
-          .eq('status', 'pending')
-          .select('id')
-          .maybeSingle();
- 
-      if (taken == null) {
-        say('ABORT: Another unit has taken this mission.', Colors.red);
-        return;
-      }
- 
-      if (assignee != userId) {
-        try {
-          await db
-              .from('teams')
-              .update({'status': 'deployed'})
-              .eq('id', assignee);
-        } catch (_) {
-          // The mission is accepted; the team badge can be fixed later.
-        }
-      }
- 
+      // One database step: the case and the team change together, and only
+      // while the case is still free.
+      await db.rpc(
+        'assign_case_team',
+        params: {'p_case_id': rescueCase.id, 'p_team_id': assignee},
+      );
+
       say('MISSION ACCEPTED. Proceed to location.', Colors.green);
+    } on PostgrestException catch (e) {
+      say(
+        e.message.contains('already been assigned')
+            ? 'ABORT: Another unit has taken this mission.'
+            : e.message,
+        Colors.red,
+      );
     } catch (e) {
       say('Error: $e', Colors.red);
     }
@@ -969,6 +959,7 @@ class _CasePhaseControlsState extends State<_CasePhaseControls> {
   late final LocationBroadcastService _broadcast = _CaseBroadcast();
   late final MissionService _service = MissionService(
     backend: CaseMissionBackend(),
+    recordDropoff: MissionService.recordCaseDropoff, // RQF-447
   );
  
   @override

@@ -7,8 +7,10 @@ import 'package:path/path.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../models/household.dart';
 import '../models/offline_item.dart';
 import 'responder_case_cache.dart';
+import 'session_work.dart';
 
 /// RQF-385: cached assigned and nearby cases for one first responder.
 class ResponderCasesSnapshot {
@@ -36,6 +38,21 @@ class ResponderCasesSnapshot {
   bool get isEmpty => assigned.isEmpty && nearby.isEmpty;
 }
 
+/// RQF-437: households of the manager's shelter saved on this phone.
+class ShelterHouseholdsSnapshot {
+  const ShelterHouseholdsSnapshot({required this.households, this.cachedAt});
+
+  static const ShelterHouseholdsSnapshot empty = ShelterHouseholdsSnapshot(
+    households: {},
+  );
+
+  /// Household code to household.
+  final Map<String, Household> households;
+
+  /// When the list was last downloaded. Null when it never was.
+  final DateTime? cachedAt;
+}
+
 class LocalDatabase {
   LocalDatabase._();
 
@@ -51,15 +68,43 @@ class LocalDatabase {
   static const String requestTypeMissionStatus = 'mission_status';
   static const String requestTypeResponderRoadReport = 'responder_road_report';
 
+  // RQF-446: one-tap tactical alert saved while offline.
+  static const String requestTypeTacticalAlert = 'tactical_alert';
+
   /// Queue types used by the first responder role. They are stored in the
   /// same table / browser storage as the resident items.
   static const Set<String> responderRequestTypes = {
     requestTypeMissionStatus,
     requestTypeResponderRoadReport,
+    requestTypeTacticalAlert,
   };
 
   // RQF-339: batch safe check-in / low-battery alert saved while offline.
+  /// The SOS photo, sent after the SOS itself.
+  static const String requestTypeSosPhoto = 'sos_photo';
+
   static const String requestTypeEmergencyAlert = 'emergency_alert';
+
+  // RQF-437: shelter manager items in the same offline queue.
+  static const String requestTypeShelterCheckIn = 'shelter_check_in';
+  static const String requestTypeShelterCheckOut = 'shelter_check_out';
+  static const String requestTypeShelterManualHousehold =
+      'shelter_manual_household';
+
+  static const Set<String> shelterRequestTypes = {
+    requestTypeShelterCheckIn,
+    requestTypeShelterCheckOut,
+    requestTypeShelterManualHousehold,
+  };
+
+  static bool isShelterRequestType(String requestType) =>
+      shelterRequestTypes.contains(requestType);
+
+  // RQF-437: the "rqf.shelter." prefix is already cleared on logout by
+  // SessionService. Conflicts stay, like the unsent queue, because the
+  // manager must still see them. They hold no name and no health notes.
+  static const String _shelterHouseholdsPrefix = 'rqf.shelter.households.v1.';
+  static const String _shelterConflictsPrefix = 'rqf437.shelter_conflicts.';
 
   static bool isResponderRequestType(String requestType) =>
       responderRequestTypes.contains(requestType);
@@ -213,6 +258,8 @@ class LocalDatabase {
     // must still be a resident OfflineItemType (unchanged behaviour).
     if (isResponderRequestType(requestType)) return;
     if (requestType == requestTypeEmergencyAlert) return;
+    if (requestType == requestTypeSosPhoto) return;
+    if (isShelterRequestType(requestType)) return;
     OfflineItemType.fromString(requestType);
   }
 
@@ -692,6 +739,136 @@ class LocalDatabase {
       return raw == null ? null : DateTime.tryParse(raw);
     } catch (_) {
       return null;
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // RQF-437: households of the manager's shelter, for offline lookup.
+  // Browser storage on Chrome and SharedPreferences on Android, like the
+  // RQF-385 case cache.
+  // ---------------------------------------------------------------------
+
+  /// Replaces the saved households of [userId] with [rows] from the server.
+  Future<bool> saveShelterHouseholds({
+    required String userId,
+    required List<Map<String, dynamic>> rows,
+    DateTime? cachedAt,
+  }) => _writeShelterHouseholds(
+    userId,
+    (_) => {
+      'cached_at': (cachedAt ?? DateTime.now()).toUtc().toIso8601String(),
+      'rows': {
+        for (final row in rows)
+          ?Household.parseCode(row['household_code'] as String?): row,
+      },
+    },
+  );
+
+  /// Adds or updates one household, for example after an online scan.
+  Future<bool> rememberShelterHousehold(
+    String userId,
+    Household household, {
+    required bool checkedIn,
+  }) => _writeShelterHouseholds(userId, (saved) {
+    final rows = Map<String, dynamic>.from(saved['rows'] as Map? ?? const {});
+    rows[household.code] = {
+      'household_code': household.code,
+      'full_name': household.residentName,
+      'people_count': household.peopleCount,
+      'elderly': household.elderly,
+      'adults': household.adults,
+      'children': household.children,
+      'infants': household.infants,
+      'disabled': household.disabled,
+      'medical_notes': household.medicalNotes,
+      'mobility_notes': household.mobilityNotes,
+      'already_checked_in': checkedIn,
+    };
+    return {...saved, 'rows': rows};
+  });
+
+  Future<bool> _writeShelterHouseholds(
+    String userId,
+    Map<String, dynamic> Function(Map<String, dynamic> saved) change,
+  ) {
+    if (userId.trim().isEmpty) return Future.value(false);
+    final generation = SessionWork.generation;
+
+    // One write at a time, and none after the manager signs out.
+    return _runWebMutation(
+      () => SessionWork.write(generation, () async {
+        final preferences = await SharedPreferences.getInstance();
+        final key = '$_shelterHouseholdsPrefix$userId';
+        final saved = _decodeMap(preferences.getString(key));
+        await preferences.setString(key, jsonEncode(change(saved)));
+      }, userId: userId),
+    );
+  }
+
+  Future<ShelterHouseholdsSnapshot> readShelterHouseholds(String userId) async {
+    if (userId.trim().isEmpty) return ShelterHouseholdsSnapshot.empty;
+
+    final preferences = await SharedPreferences.getInstance();
+    final saved = _decodeMap(
+      preferences.getString('$_shelterHouseholdsPrefix$userId'),
+    );
+    final households = <String, Household>{};
+
+    for (final row in (saved['rows'] as Map? ?? const {}).values) {
+      try {
+        final household = Household.fromJson(
+          Map<String, dynamic>.from(row as Map),
+        );
+        households[household.code] = household;
+      } catch (_) {
+        // Skip a damaged row and keep the others.
+      }
+    }
+
+    return ShelterHouseholdsSnapshot(
+      households: households,
+      cachedAt: DateTime.tryParse('${saved['cached_at'] ?? ''}'),
+    );
+  }
+
+  static Map<String, dynamic> _decodeMap(String? raw) {
+    if (raw == null) return {};
+    try {
+      return Map<String, dynamic>.from(jsonDecode(raw) as Map);
+    } catch (_) {
+      return {};
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // RQF-437: queued shelter items that the server refused.
+  // ---------------------------------------------------------------------
+
+  Future<void> saveShelterConflicts(
+    String userId,
+    List<Map<String, dynamic>> conflicts,
+  ) async {
+    if (userId.trim().isEmpty) return;
+
+    final preferences = await SharedPreferences.getInstance();
+    final saved = await preferences.setString(
+      '$_shelterConflictsPrefix$userId',
+      jsonEncode(conflicts),
+    );
+    if (!saved) throw StateError('The check-in conflict could not be saved.');
+  }
+
+  Future<List<Map<String, dynamic>>> readShelterConflicts(String userId) async {
+    final preferences = await SharedPreferences.getInstance();
+    final raw = preferences.getString('$_shelterConflictsPrefix$userId');
+    if (raw == null) return [];
+
+    try {
+      return (jsonDecode(raw) as List)
+          .map((row) => Map<String, dynamic>.from(row as Map))
+          .toList();
+    } catch (_) {
+      return [];
     }
   }
 }

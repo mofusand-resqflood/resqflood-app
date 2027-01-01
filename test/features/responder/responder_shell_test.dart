@@ -91,7 +91,7 @@ void main() {
 
       await tester.tap(_navigationLabel('Reports'));
       await tester.pumpAndSettle();
-      expect(find.text('AI Shift Briefing'), findsOneWidget);
+      expect(find.text('Station Activity'), findsOneWidget);
 
       await tester.tap(_navigationLabel('Home'));
       await tester.pumpAndSettle();

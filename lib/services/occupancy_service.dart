@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/shelter.dart';
 import '../models/urgent_need.dart';
+import '../models/household.dart';
 
 class HourlyArrival {
   const HourlyArrival({required this.hour, required this.peopleCount});
@@ -202,6 +203,35 @@ class OccupancyService {
       currentOccupancy: (shelter['current_occupancy'] as num?)?.toInt() ?? 0,
       arrivalsLast24Hours: arrivalsLast24Hours,
       hourlyArrivals: hourlyArrivals,
+    );
+  }
+
+  /// RQF-439: counts and notes for the manager's own shelter. The database
+  /// function does the counting, so no household row reaches the phone.
+  /// Throws when it cannot be read, so zeros are never shown by mistake.
+  Future<VulnerabilitySummary> getVulnerabilitySummary() async {
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      throw Exception('Please sign in again.');
+    }
+
+    final manager = await _client
+        .from('shelter_managers')
+        .select('shelter_id')
+        .eq('id', user.id)
+        .eq('is_active', true)
+        .maybeSingle();
+    final shelterId = manager?['shelter_id'] as String?;
+    if (shelterId == null) {
+      throw Exception('No shelter is assigned to this account.');
+    }
+
+    final result = await _client.rpc(
+      'shelter_vulnerability_summary',
+      params: {'p_shelter_id': shelterId},
+    );
+    return VulnerabilitySummary.fromJson(
+      Map<String, dynamic>.from(result as Map),
     );
   }
 }

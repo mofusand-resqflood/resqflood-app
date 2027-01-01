@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/offline_item.dart';
 import 'connectivity_service.dart';
+import 'live_alerts_service.dart';
 import 'local_database.dart';
 import '../core/responder_roles.dart';
 import 'mission_service.dart';
@@ -18,7 +19,12 @@ import 'sos_submission_transport.dart';
 typedef SyncItemHandler = Future<void> Function(OfflineItem item);
 
 /// RQF-385: the account type whose offline items this service may send.
-enum SyncAccountRole { resident, responder }
+/// RQF-437: shelterManager added.
+enum SyncAccountRole { resident, responder, shelterManager }
+
+/// RQF-437: calls one database function. Tests pass a fake one.
+typedef SyncRpc =
+    Future<dynamic> Function(String function, Map<String, dynamic> params);
 
 class SyncService with WidgetsBindingObserver {
   SyncService._({
@@ -30,6 +36,7 @@ class SyncService with WidgetsBindingObserver {
     Future<void> Function()? panicAlertFlusher,
     Future<bool> Function()? caseCacheRefresher,
     LocalDatabase? localDatabase,
+    SyncRpc? shelterRpc,
   }) : _connectivityService =
            connectivityService ?? ConnectivityService(),
        _queueService =
@@ -38,6 +45,7 @@ class SyncService with WidgetsBindingObserver {
        _listenToAuthChanges = listenToAuthChanges,
        _panicAlertFlusherOverride = panicAlertFlusher,
        _caseCacheRefresherOverride = caseCacheRefresher,
+       _shelterRpc = shelterRpc ?? _defaultShelterRpc,
        _db = localDatabase ?? LocalDatabase.instance {
     _itemHandler = itemHandler ?? _defaultSyncItemHandler;
   }
@@ -47,14 +55,20 @@ class SyncService with WidgetsBindingObserver {
   static String? _defaultCurrentUserId() =>
       Supabase.instance.client.auth.currentUser?.id;
 
+  static Future<dynamic> _defaultShelterRpc(
+    String function,
+    Map<String, dynamic> params,
+  ) => Supabase.instance.client.rpc(function, params: params);
+
   factory SyncService.forTesting({
     required ConnectivityService connectivityService,
     required OfflineQueueService queueService,
-    required SyncItemHandler itemHandler,
+    SyncItemHandler? itemHandler,
     String? Function()? currentUserId,
     Future<void> Function()? panicAlertFlusher,
     Future<bool> Function()? caseCacheRefresher,
     LocalDatabase? localDatabase,
+    SyncRpc? shelterRpc,
   }) => SyncService._(
     connectivityService: connectivityService,
     queueService: queueService,
@@ -64,6 +78,7 @@ class SyncService with WidgetsBindingObserver {
     panicAlertFlusher: panicAlertFlusher,
     caseCacheRefresher: caseCacheRefresher,
     localDatabase: localDatabase,
+    shelterRpc: shelterRpc,
   );
 
   final ConnectivityService _connectivityService;
@@ -72,6 +87,7 @@ class SyncService with WidgetsBindingObserver {
   final bool _listenToAuthChanges;
   final Future<void> Function()? _panicAlertFlusherOverride;
   final Future<bool> Function()? _caseCacheRefresherOverride;
+  final SyncRpc _shelterRpc;
   final LocalDatabase _db;
   late final SyncItemHandler _itemHandler;
 
@@ -107,6 +123,17 @@ class SyncService with WidgetsBindingObserver {
   /// status that was already passed). Null when there is none.
   final ValueNotifier<String?> lastConflict = ValueNotifier<String?>(null);
 
+  /// RQF-437: queued shelter items the server refused, for example because
+  /// the shelter became full. They stay here, also after a restart, until
+  /// the manager tries again or removes them.
+  final ValueNotifier<List<ShelterSyncConflict>> shelterConflicts =
+      ValueNotifier<List<ShelterSyncConflict>>(const []);
+
+  Future<void> _conflictWrites = Future<void>.value();
+
+  /// With a weak signal a request can hang. After this time it is retried.
+  static const Duration shelterRequestTimeout = Duration(seconds: 20);
+
   final MissionService _missionService = MissionService();
 
   Future<void>? _activeSyncFuture;
@@ -125,6 +152,10 @@ class SyncService with WidgetsBindingObserver {
   SyncAccountRole? get authorizedRole => _authorizedRole;
 
   bool get _isResponder => _authorizedRole == SyncAccountRole.responder;
+
+  // RQF-437
+  bool get _isShelterManager =>
+      _authorizedRole == SyncAccountRole.shelterManager;
 
   /// Never throws (for example in tests without Supabase).
   String? _safeUserId() {
@@ -183,6 +214,31 @@ class SyncService with WidgetsBindingObserver {
     );
   }
 
+  /// RQF-437: lets an approved shelter manager sync their queued check-ins,
+  /// check-outs and manual households, and saves the shelter's households on
+  /// the phone for offline lookup.
+  void authorizeShelterManager(String userId) {
+    if (_safeUserId() != userId) return;
+
+    _authorizationGeneration++;
+    _authorizedResident = userId;
+    _authorizedRole = SyncAccountRole.shelterManager;
+    _pausedForLogout = false;
+    _lastCaseCacheRefresh = null;
+    unawaited(_loadLastSync(userId));
+    unawaited(
+      _changeShelterConflicts(
+        userId,
+        (saved) => saved,
+      ).catchError((Object _) {}),
+    );
+    _startCaseCacheTimer();
+
+    unawaited(
+      syncPendingItems().catchError((Object _) {}),
+    );
+  }
+
   Future<void> pauseForLogout() async {
     _pausedForLogout = true;
     _authorizationGeneration++;
@@ -194,6 +250,7 @@ class SyncService with WidgetsBindingObserver {
     _syncRequestedWhileRunning = false;
     lastSyncAt.value = null;
     lastConflict.value = null;
+    shelterConflicts.value = const [];
 
     await _activeSyncFuture;
   }
@@ -227,7 +284,7 @@ class SyncService with WidgetsBindingObserver {
   void _startCaseCacheTimer() {
     _caseCacheTimer?.cancel();
     _caseCacheTimer = Timer.periodic(caseCacheRefreshInterval, (_) {
-      if (_isResponder && !_pausedForLogout) {
+      if ((_isResponder || _isShelterManager) && !_pausedForLogout) {
         unawaited(_syncIfAuthorized());
       }
     });
@@ -262,6 +319,17 @@ class SyncService with WidgetsBindingObserver {
           // RQF-385: only active (admin approved) responders may sync.
           _authorizedResident = userId;
           _authorizedRole = SyncAccountRole.responder;
+        } else if (role == 'shelter_manager' &&
+            account['is_active'] == true &&
+            account['approval_status'] == 'approved') {
+          // RQF-437: only active, admin approved managers may sync.
+          _authorizedResident = userId;
+          _authorizedRole = SyncAccountRole.shelterManager;
+        } else if (role == 'shelter_manager' &&
+            account['is_active'] == true) {
+          // Waiting for approval: only their own resident items are sent.
+          _authorizedResident = userId;
+          _authorizedRole = SyncAccountRole.resident;
         } else {
           _authorizedResident = null;
           _authorizedRole = null;
@@ -272,7 +340,8 @@ class SyncService with WidgetsBindingObserver {
     } catch (_) {
       // Keep the outbox saved on authorization/network failure.
       // RQF-385: with weak signal, try again soon for responders.
-      if (_isResponder && !_pausedForLogout) {
+      // RQF-437: and for shelter managers.
+      if ((_isResponder || _isShelterManager) && !_pausedForLogout) {
         _scheduleRetryTimer(DateTime.now().add(responderAuthRetryDelay));
       }
     }
@@ -383,6 +452,10 @@ class SyncService with WidgetsBindingObserver {
       if (_isResponder && _isOnline && _maySync) {
         cacheOk = await _refreshCaseCacheIfDue();
       }
+      // RQF-437: the same for the shelter's households.
+      if (_isShelterManager && _isOnline && _maySync) {
+        cacheOk = await _refreshShelterHouseholdsIfDue();
+      }
 
       if (clean && cacheOk && _maySync) await _recordLastSync();
     } finally {
@@ -391,12 +464,23 @@ class SyncService with WidgetsBindingObserver {
     }
   }
 
+  /// RQF-437: the role that may send a queued item.
+  static SyncAccountRole roleForRequestType(String requestType) {
+    if (LocalDatabase.isResponderRequestType(requestType)) {
+      return SyncAccountRole.responder;
+    }
+    if (LocalDatabase.isShelterRequestType(requestType)) {
+      return SyncAccountRole.shelterManager;
+    }
+    return SyncAccountRole.resident;
+  }
+
   bool _parkForAccount(OfflineItem item) {
     // RQF-385: responder items wait while a resident is signed in, and
     // resident items wait while a responder is signed in.
+    // RQF-437: shelter items wait for a shelter manager.
     if (_listenToAuthChanges &&
-        LocalDatabase.isResponderRequestType(item.requestType) !=
-            _isResponder) {
+        roleForRequestType(item.requestType) != _authorizedRole) {
       return true;
     }
 
@@ -423,20 +507,40 @@ class SyncService with WidgetsBindingObserver {
 
     if (!connected || !_maySync) return false;
 
-    final items = await _queueService.getPendingItemsInOrder();
+    final pending = await _queueService.getPendingItemsInOrder();
+    // A rescue request (SOS) always goes first.
+    final items = [
+      ...pending.where((item) => item.requestType == 'sos'),
+      ...pending.where((item) => item.requestType != 'sos'),
+    ];
     final now = nowOverride ?? DateTime.now();
+
+    // A failed item only holds back later items that depend on its order.
+    final blocked = <String>{};
+    DateTime? nextRetry;
+    var clean = true;
+
+    void hold(OfflineItem item, DateTime? retryAt) {
+      clean = false;
+      final group = _orderGroup(item);
+      if (group != null) blocked.add(group);
+      if (retryAt != null &&
+          (nextRetry == null || retryAt.isBefore(nextRetry!))) {
+        nextRetry = retryAt;
+        _scheduleRetryTimer(retryAt);
+      }
+    }
 
     for (final item in items) {
       if (!_maySync) return false;
 
       final id = item.id;
       if (id == null || _parkForAccount(item)) continue;
+      if (blocked.contains(_orderGroup(item))) continue;
 
       if (!item.isReadyToSync(now)) {
-        if (item.nextRetryAt != null) {
-          _scheduleRetryTimer(item.nextRetryAt!);
-        }
-        return false;
+        hold(item, item.nextRetryAt);
+        continue;
       }
 
       if (!await _connectivityService.checkConnection()) {
@@ -469,12 +573,19 @@ class SyncService with WidgetsBindingObserver {
           errorMessage: error.toString(),
         );
 
-        _scheduleRetryTimer(retryAt);
-        return false;
+        hold(item, retryAt);
       }
     }
 
-    return true;
+    return clean;
+  }
+
+  /// Items in the same group must be sent in the order they were saved.
+  /// Null means the item depends on no other item.
+  static String? _orderGroup(OfflineItem item) {
+    if (item.requestType == 'sos') return null;
+    if (LocalDatabase.isShelterRequestType(item.requestType)) return 'shelter';
+    return item.requestType;
   }
 
   void _scheduleRetryTimer(DateTime retryAt) {
@@ -498,6 +609,12 @@ class SyncService with WidgetsBindingObserver {
   }
 
   Future<void> _defaultSyncItemHandler(OfflineItem item) async {
+    if (LocalDatabase.isShelterRequestType(item.requestType)) {
+      // RQF-437: check-in, check-out or manual household saved offline.
+      await _sendQueuedShelterItem(item);
+      return;
+    }
+
     final client = Supabase.instance.client;
     final user = client.auth.currentUser;
 
@@ -511,6 +628,10 @@ class SyncService with WidgetsBindingObserver {
     final ref = '[ref:${item.clientId}]';
 
     switch (item.requestType) {
+      case LocalDatabase.requestTypeSosPhoto:
+        await SosSubmissionTransport.instance.uploadPhoto(data);
+        return;
+
       case 'sos':
         if (data['version'] == 2) {
           final actor = data['actor_id'];
@@ -552,6 +673,7 @@ class SyncService with WidgetsBindingObserver {
 
         await client.from('requests').insert({
           'resident_id': user.id,
+          'source': 'offline_sync',
           'description': [
             if (description.isNotEmpty) description,
             if (location.isNotEmpty) 'Location: $location',
@@ -634,6 +756,17 @@ class SyncService with WidgetsBindingObserver {
       case LocalDatabase.requestTypeResponderRoadReport:
         // RQF-385: first responder road report saved while offline.
         await _sendQueuedRoadReport(client, user.id, ref, data);
+        return;
+
+      case LocalDatabase.requestTypeTacticalAlert:
+        // RQF-446: one-tap tactical alert saved while offline.
+        try {
+          await TacticalAlertSender.insertRow(data);
+        } on TacticalAlertException catch (error) {
+          // The server will never accept it. Drop it so it does not block
+          // the items queued after it. The mission card shows this message.
+          _reportConflict('${TacticalAlertSender.refusedPrefix} $error');
+        }
         return;
 
       case 'update':
@@ -896,22 +1029,11 @@ class SyncService with WidgetsBindingObserver {
     try {
       final client = Supabase.instance.client;
 
-      // Same lookup as MissionService: team is optional.
-      String? teamId;
-      try {
-        final member = await client
-            .from('members')
-            .select('team_id')
-            .eq('id', userId)
-            .maybeSingle();
-        teamId = member?['team_id']?.toString();
-      } catch (_) {
-        teamId = null;
-      }
-
-      final assignedTo = teamId == null || teamId.isEmpty
-          ? 'assigned_responder_id.eq.$userId'
-          : 'assigned_responder_id.eq.$userId,assigned_team.eq."$teamId"';
+      // Same lookup as MissionService.
+      final assignedTo = missionFilter(
+        userId,
+        await fetchTeamIds(client, userId),
+      );
 
       final open = MissionStatusFlow.openStatuses.toList();
 
@@ -963,6 +1085,203 @@ class SyncService with WidgetsBindingObserver {
     }
   }
 
+  // -----------------------------------------------------------------------
+  // RQF-437: shelter manager helpers
+  // -----------------------------------------------------------------------
+
+  Future<dynamic> _callShelter(
+    String function, [
+    Map<String, dynamic> params = const {},
+  ]) => _shelterRpc(function, params).timeout(shelterRequestTimeout);
+
+  /// Sends a queued check-in, check-out or manual household.
+  ///
+  /// Capacity conflict rule: the database checks the capacity again when the
+  /// item arrives. When it refuses the item, the item leaves the queue, so
+  /// the next households are not blocked, and it is shown to the manager as
+  /// a conflict. Network errors are thrown, so the item keeps its place in
+  /// the queue and is retried.
+  Future<void> _sendQueuedShelterItem(OfflineItem item) async {
+    final data = item.decodedPayload;
+    final code = data['household_code'] as String?;
+
+    // The list on the phone must be downloaded again after this item.
+    _lastCaseCacheRefresh = null;
+
+    try {
+      switch (item.requestType) {
+        case LocalDatabase.requestTypeShelterCheckIn:
+          await _callShelter('check_in_household', {'p_code': code});
+        case LocalDatabase.requestTypeShelterCheckOut:
+          await _callShelter('check_out_household', {'p_code': code});
+        case LocalDatabase.requestTypeShelterManualHousehold:
+          await _callShelter('check_in_manual_household', {
+            'p_id': data['household_id'],
+            'p_people_count': data['people_count'],
+            'p_elderly': data['elderly'],
+            'p_children': data['children'],
+            'p_infants': data['infants'],
+            'p_disabled': data['disabled'],
+            'p_medical_notes': data['medical_notes'],
+            'p_dietary_notes': data['dietary_notes'],
+          });
+      }
+    } on PostgrestException catch (error) {
+      if (!_isShelterRefusal(error)) rethrow;
+
+      if (code != null &&
+          await _shelterMoveAlreadyDone(item, code, error.message)) {
+        await clearShelterConflicts(code);
+        return;
+      }
+      await _addShelterConflict(
+        ShelterSyncConflict(
+          clientId: item.clientId,
+          requestType: item.requestType,
+          payload: data,
+          reason: error.message,
+        ),
+      );
+      return;
+    }
+
+    if (code != null) await clearShelterConflicts(code);
+  }
+
+  /// True when the database answered "no", so a retry cannot succeed.
+  /// P0001 = a rule in the check-in functions (full, closed, not found...),
+  /// 42501 = no permission, PGRST202 = the function does not exist,
+  /// 22xxx and 23xxx = invalid data.
+  static bool _isShelterRefusal(PostgrestException error) {
+    final code = error.code ?? '';
+    return code == 'P0001' ||
+        code == '42501' ||
+        code == 'PGRST202' ||
+        code.startsWith('22') ||
+        code.startsWith('23');
+  }
+
+  /// With a weak signal the first try can be saved while its answer is lost.
+  /// The second try is then refused, but there is no conflict.
+  Future<bool> _shelterMoveAlreadyDone(
+    OfflineItem item,
+    String code,
+    String reason,
+  ) async {
+    if (item.requestType == LocalDatabase.requestTypeShelterCheckOut) {
+      return reason.contains('is not checked in');
+    }
+
+    try {
+      final rows = await _downloadShelterHouseholds();
+      return rows.any(
+        (row) => row['household_code'] == code && row['inside_here'] == true,
+      );
+    } on PostgrestException catch (error) {
+      if (!_isShelterRefusal(error)) rethrow;
+      return false;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _downloadShelterHouseholds() async {
+    final result = await _callShelter('list_shelter_households');
+    return (result as List)
+        .map((row) => Map<String, dynamic>.from(row as Map))
+        .toList();
+  }
+
+  Future<bool> _refreshShelterHouseholdsIfDue() async {
+    final last = _lastCaseCacheRefresh;
+    if (last != null &&
+        DateTime.now().difference(last) < caseCacheMinInterval) {
+      return true;
+    }
+
+    final userId = _safeUserId();
+    if (userId == null) return false;
+
+    try {
+      final saved = await _db.saveShelterHouseholds(
+        userId: userId,
+        rows: await _downloadShelterHouseholds(),
+      );
+      if (saved) _lastCaseCacheRefresh = DateTime.now();
+      return saved;
+    } catch (error) {
+      debugPrint('RQF-437 household cache refresh failed: $error');
+      return false;
+    }
+  }
+
+  /// Changes the saved conflicts, one change at a time. They are saved
+  /// before they are shown, so a refused check-in is never lost.
+  Future<void> _changeShelterConflicts(
+    String? userId,
+    List<ShelterSyncConflict> Function(List<ShelterSyncConflict> saved) change,
+  ) {
+    if (userId == null) return Future<void>.value();
+
+    final run = _conflictWrites.then((_) async {
+      final saved = (await _db.readShelterConflicts(
+        userId,
+      )).map(ShelterSyncConflict.fromJson).toList();
+      final next = change(saved);
+      if (!listEquals(saved, next)) {
+        await _db.saveShelterConflicts(
+          userId,
+          next.map((conflict) => conflict.toJson()).toList(),
+        );
+      }
+      if (_safeUserId() == userId && !_pausedForLogout) {
+        shelterConflicts.value = next;
+      }
+    });
+    _conflictWrites = run.catchError((Object _) {});
+    return run;
+  }
+
+  /// A household has at most one conflict: the newest one.
+  Future<void> _addShelterConflict(ShelterSyncConflict conflict) =>
+      _changeShelterConflicts(
+        _safeUserId(),
+        (saved) => [
+          for (final other in saved)
+            if (other.clientId != conflict.clientId &&
+                (conflict.code == null || other.code != conflict.code))
+              other,
+          conflict,
+        ],
+      );
+
+  /// Removes the conflicts of a household that is now checked in or out.
+  Future<void> clearShelterConflicts(String code) => _changeShelterConflicts(
+    _safeUserId(),
+    (saved) => saved.where((conflict) => conflict.code != code).toList(),
+  );
+
+  Future<void> dismissShelterConflict(ShelterSyncConflict conflict) =>
+      _changeShelterConflicts(
+        _safeUserId(),
+        (saved) => saved
+            .where((other) => other.clientId != conflict.clientId)
+            .toList(),
+      );
+
+  /// Sends a refused item again, for example after places became free.
+  Future<void> retryShelterConflict(ShelterSyncConflict conflict) async {
+    final userId = _safeUserId();
+    if (userId == null) return;
+
+    // The conflict goes first: the new try may add a new one at once.
+    await dismissShelterConflict(conflict);
+    try {
+      await _queueService.requeueShelterConflict(userId, conflict);
+    } catch (_) {
+      await _addShelterConflict(conflict);
+      rethrow;
+    }
+  }
+
   /// Only the columns the responder screens need are kept on the phone.
   static const List<String> _cachedCaseColumns = [
     'id',
@@ -975,7 +1294,7 @@ class SyncService with WidgetsBindingObserver {
     'longitude',
     'priority',
     'assigned_responder_id',
-    'assigned_team',
+    'assigned_team_id',
     'last_known_eta_minutes',
     'water_depth_category',
     'station_id',

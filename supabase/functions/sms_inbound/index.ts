@@ -444,23 +444,8 @@ export async function processInboundSms(
 
   let residentId: string | null = matchedProfiles?.[0]?.id ?? null;
 
-  if (!residentId) {
-    const { data: fallbackProfiles, error: fallbackError } = await supabase
-      .from("profiles")
-      .select("id")
-      .eq("role", "resident")
-      .order("created_at", { ascending: true })
-      .limit(1);
-
-    if (fallbackError || !fallbackProfiles?.[0]?.id) {
-      throw new HttpError(
-        500,
-        "missing_resident_profile",
-        "No resident profile available to own inbound SMS request.",
-      );
-    }
-    residentId = fallbackProfiles[0].id;
-  }
+  // An unknown number is never linked to somebody else's account: the
+  // request is saved without a resident.
 
   const { data: activeStations } = await supabase
     .from("stations")
@@ -473,6 +458,13 @@ export async function processInboundSms(
   // 2. Check for an existing case matching Case ID (UUID or SMS Ref duplicate).
   let existingRequest: Record<string, unknown> | null = null;
 
+  // Only the person who owns a case may update it by SMS: the same resident
+  // account, or the same phone number for a case without an account.
+  const ownsCase = (row: Record<string, unknown>): boolean =>
+    row.resident_id
+      ? row.resident_id === residentId
+      : String(row.description ?? "").includes(`(SMS from ${senderPhone}`);
+
   if (parsed.caseId) {
     if (UUID_REGEX.test(parsed.caseId)) {
       const { data } = await supabase
@@ -480,7 +472,7 @@ export async function processInboundSms(
         .select("id, resident_id, status, description, latitude, longitude, station_id, zone, source")
         .eq("id", parsed.caseId)
         .maybeSingle();
-      existingRequest = data;
+      if (data && ownsCase(data)) existingRequest = data;
     }
 
     if (!existingRequest) {
@@ -490,8 +482,8 @@ export async function processInboundSms(
         .select("id, resident_id, status, description, latitude, longitude, station_id, zone, source")
         .ilike("description", `%[SMS Ref: ${safeRef}]%`)
         .order("created_at", { ascending: false })
-        .limit(1);
-      existingRequest = data?.[0] ?? null;
+        .limit(20);
+      existingRequest = data?.find(ownsCase) ?? null;
     }
   }
 
@@ -535,7 +527,7 @@ export async function processInboundSms(
     const authorId =
       typeof existingRequest.resident_id === "string"
         ? existingRequest.resident_id
-        : residentId;
+        : null;
 
     await supabase.from("case_updates").insert({
       request_id: existingId,

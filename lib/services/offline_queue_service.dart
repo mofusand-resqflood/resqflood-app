@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/household.dart';
 import '../models/offline_item.dart';
 import 'local_database.dart';
 import 'share_link_service.dart';
@@ -300,10 +301,12 @@ extension ResponderOfflineQueue on OfflineQueueService {
     required String requestType,
     required Map<String, dynamic> payload,
     DateTime? createdAt,
+    String? clientId,
   }) async {
     final id = await addToQueue(
       requestType: requestType,
       payload: jsonEncode(payload),
+      clientId: clientId,
       createdAt: createdAt,
     );
 
@@ -397,6 +400,18 @@ extension ResponderOfflineQueue on OfflineQueueService {
     );
   }
 
+  /// RQF-446: queues a one-tap tactical alert. [row] is the
+  /// `tactical_alerts` row to insert. Its `client_id` is kept, so an alert
+  /// that already reached the server is not saved twice.
+  Future<OfflineItem> queueTacticalAlert(Map<String, dynamic> row) {
+    return _queueAndRead(
+      requestType: LocalDatabase.requestTypeTacticalAlert,
+      clientId: row['client_id'] as String,
+      createdAt: DateTime.parse(row['tapped_at'] as String),
+      payload: row,
+    );
+  }
+
   /// Unsent mission status items for [requestId], oldest first.
   Future<List<OfflineItem>> missionStatusItems(String requestId) async {
     final items = await getAllItems();
@@ -436,7 +451,8 @@ extension ResponderOfflineQueue on OfflineQueueService {
     return serverStatus;
   }
 
-  /// Unsent responder items (status updates and road reports), oldest first.
+  /// Unsent responder items (status updates, road reports and tactical
+  /// alerts), oldest first.
   Future<List<OfflineItem>> pendingResponderItems() async {
     final items = await getPendingItemsInOrder();
     return items
@@ -541,5 +557,218 @@ extension EmergencyAlertOfflineQueue on OfflineQueueService {
               item.decodedPayload['kind'] == kind.value,
         )
         .toList();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// RQF-437: shelter manager offline queue.
+//
+// Check-ins, check-outs and households without a QR code use the same queue
+// as the resident and responder items, so they are sent in the order they
+// were made. SyncService sends them and handles the capacity conflicts.
+// ---------------------------------------------------------------------------
+
+/// A queued shelter item that the server refused, so it was NOT saved there.
+class ShelterSyncConflict {
+  const ShelterSyncConflict({
+    required this.clientId,
+    required this.requestType,
+    required this.payload,
+    required this.reason,
+  });
+
+  final String clientId;
+  final String requestType;
+
+  /// The queued payload, so the manager can try it again.
+  final Map<String, dynamic> payload;
+
+  /// The message from the server.
+  final String reason;
+
+  String? get code => payload['household_code'] as String?;
+
+  int get peopleCount => (payload['people_count'] as num?)?.toInt() ?? 0;
+
+  /// The shelter became full while the item was waiting.
+  bool get isCapacity {
+    final text = reason.toLowerCase();
+    return text.contains('capacity would be exceeded') ||
+        text.contains('currently full');
+  }
+
+  String get title {
+    final who = code ?? 'Household without QR ($peopleCount people)';
+    if (requestType == LocalDatabase.requestTypeShelterCheckOut) {
+      return '$who was NOT checked out';
+    }
+    return isCapacity
+        ? 'Shelter is full: $who was NOT checked in'
+        : '$who was NOT checked in';
+  }
+
+  Map<String, dynamic> toJson() => {
+    'client_id': clientId,
+    'request_type': requestType,
+    'payload': payload,
+    'reason': reason,
+  };
+
+  factory ShelterSyncConflict.fromJson(Map<String, dynamic> json) =>
+      ShelterSyncConflict(
+        clientId: json['client_id'] as String,
+        requestType: json['request_type'] as String,
+        payload: Map<String, dynamic>.from(json['payload'] as Map),
+        reason: json['reason'] as String,
+      );
+}
+
+extension ShelterOfflineQueue on OfflineQueueService {
+  /// True for a shelter item of [userId] that is not sent yet.
+  static bool isWaiting(OfflineItem item, String userId) =>
+      LocalDatabase.isShelterRequestType(item.requestType) &&
+      ResponderOfflineQueue._isOpen(item) &&
+      OfflineQueueService.ownerIdOf(item) == userId;
+
+  /// What the waiting [items] say about a household: true when the last one
+  /// is a check-in, false when it is a check-out, null when there is none.
+  static bool? queuedPresence(Iterable<OfflineItem> items, String code) {
+    bool? inside;
+    for (final item in items) {
+      if (item.decodedPayload['household_code'] != code) continue;
+      inside = item.requestType == LocalDatabase.requestTypeShelterCheckIn;
+    }
+    return inside;
+  }
+
+  /// Unsent shelter items of [userId], oldest first.
+  Future<List<OfflineItem>> waitingShelterItems(String userId) async =>
+      (await getAllItems()).where((item) => isWaiting(item, userId)).toList();
+
+  Future<OfflineItem> queueShelterCheckIn({
+    required String userId,
+    required String code,
+    int peopleCount = 0,
+    DateTime? tappedAt,
+  }) => _queueShelterMove(
+    LocalDatabase.requestTypeShelterCheckIn,
+    userId,
+    code,
+    peopleCount,
+    tappedAt,
+  );
+
+  Future<OfflineItem> queueShelterCheckOut({
+    required String userId,
+    required String code,
+    int peopleCount = 0,
+    DateTime? tappedAt,
+  }) => _queueShelterMove(
+    LocalDatabase.requestTypeShelterCheckOut,
+    userId,
+    code,
+    peopleCount,
+    tappedAt,
+  );
+
+  /// Tapping the same button twice for one household adds only one item.
+  Future<OfflineItem> _queueShelterMove(
+    String requestType,
+    String userId,
+    String value,
+    int peopleCount,
+    DateTime? tappedAt,
+  ) async {
+    final code = Household.parseCode(value);
+    if (code == null) {
+      throw ArgumentError.value(value, 'code', 'is not a household ID');
+    }
+
+    final sameHousehold = (await waitingShelterItems(userId))
+        .where((item) => item.decodedPayload['household_code'] == code)
+        .toList();
+    if (sameHousehold.isNotEmpty &&
+        sameHousehold.last.requestType == requestType) {
+      return sameHousehold.last;
+    }
+
+    return _queueShelterItem(requestType, userId, {
+      'household_code': code,
+      'people_count': peopleCount,
+    }, tappedAt);
+  }
+
+  /// Queues a household that has no QR code. The household gets its ID here,
+  /// so the server never saves it twice.
+  Future<OfflineItem> queueManualHousehold({
+    required String userId,
+    required int peopleCount,
+    int elderly = 0,
+    int children = 0,
+    int infants = 0,
+    int disabled = 0,
+    String medicalNotes = '',
+    String dietaryNotes = '',
+    DateTime? tappedAt,
+  }) async {
+    if (peopleCount < 1 || peopleCount > 10000) {
+      throw ArgumentError.value(peopleCount, 'peopleCount', 'must be 1-10000');
+    }
+
+    return _queueShelterItem(
+      LocalDatabase.requestTypeShelterManualHousehold,
+      userId,
+      {
+        'household_id': LocalDatabase.generateFixedId(),
+        'people_count': peopleCount,
+        'elderly': elderly,
+        'children': children,
+        'infants': infants,
+        'disabled': disabled,
+        'medical_notes': medicalNotes.trim(),
+        'dietary_notes': dietaryNotes.trim(),
+      },
+      tappedAt,
+    );
+  }
+
+  /// Puts a refused item at the end of the queue again.
+  Future<OfflineItem> requeueShelterConflict(
+    String userId,
+    ShelterSyncConflict conflict,
+  ) {
+    final code = conflict.code;
+    return code == null
+        ? _queueShelterItem(
+            conflict.requestType,
+            userId,
+            conflict.payload,
+            null,
+          )
+        : _queueShelterMove(
+            conflict.requestType,
+            userId,
+            code,
+            conflict.peopleCount,
+            null,
+          );
+  }
+
+  Future<OfflineItem> _queueShelterItem(
+    String requestType,
+    String userId,
+    Map<String, dynamic> payload,
+    DateTime? tappedAt,
+  ) {
+    final time = (tappedAt ?? DateTime.now()).toUtc();
+    return _queueAndRead(
+      requestType: requestType,
+      createdAt: time,
+      payload: {
+        ...payload,
+        '_rqf_owner_id': userId,
+        'tapped_at': time.toIso8601String(),
+      },
+    );
   }
 }
