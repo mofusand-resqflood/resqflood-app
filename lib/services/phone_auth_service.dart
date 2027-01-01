@@ -12,8 +12,7 @@ class PhoneAuthService {
 
   final SupabaseClient? _clientOverride;
 
-  SupabaseClient get _supabase =>
-      _clientOverride ?? Supabase.instance.client;
+  SupabaseClient get _supabase => _clientOverride ?? Supabase.instance.client;
 
   String formatMalaysianPhone(String rawInput) {
     var number = rawInput.replaceAll(RegExp(r'[\s\-()]'), '');
@@ -36,8 +35,7 @@ class PhoneAuthService {
     final cleaned = value.replaceAll(RegExp(r'[\s\-()]'), '');
     final normalized = cleaned.replaceFirst(RegExp(r'^\+?60'), '');
 
-    if (!RegExp(r'^(?:0?1[02-9][0-9]{7}|0?11[0-9]{8})$')
-        .hasMatch(normalized)) {
+    if (!RegExp(r'^(?:0?1[02-9][0-9]{7}|0?11[0-9]{8})$').hasMatch(normalized)) {
       return 'Enter a valid +60 mobile number (e.g. 12-345 6789)';
     }
 

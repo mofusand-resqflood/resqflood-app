@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../../core/tr.dart';
 
 class IAmSafeSheet extends StatelessWidget {
@@ -26,8 +27,7 @@ class IAmSafeSheet extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const TrText(
-'Not yet'),
+            child: const TrText('Not yet'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
@@ -64,7 +64,9 @@ class IAmSafeSheet extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             TrText(
-'I am safe', style: Theme.of(context).textTheme.headlineSmall),
+              'I am safe',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
             const SizedBox(height: 8),
             Text(
               'Choose what best describes your situation. '

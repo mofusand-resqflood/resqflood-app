@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../../../core/app_routes.dart';
 import '../../../services/member_auth_service.dart';
@@ -8,8 +8,7 @@ class TacticalLoginScreen extends StatefulWidget {
   const TacticalLoginScreen({super.key});
 
   @override
-  State<TacticalLoginScreen> createState() =>
-      _TacticalLoginScreenState();
+  State<TacticalLoginScreen> createState() => _TacticalLoginScreenState();
 }
 
 class _TacticalLoginScreenState extends State<TacticalLoginScreen> {
@@ -57,8 +56,7 @@ class _TacticalLoginScreenState extends State<TacticalLoginScreen> {
         _memberController.text.trim().isEmpty ||
         _pinController.text.length != 6) {
       setState(() {
-        _errorMessage =
-            'Enter your Station ID, Member ID and six-digit PIN.';
+        _errorMessage = 'Enter your Station ID, Member ID and six-digit PIN.';
       });
       return;
     }
@@ -79,10 +77,8 @@ class _TacticalLoginScreenState extends State<TacticalLoginScreen> {
 
       // Authentication has created a real Supabase session.
       // The responder route remains protected by AuthGate.
-      Navigator.of(context).pushNamedAndRemoveUntil(
-        AppRoutes.responder,
-        (route) => false,
-      );
+      Navigator.of(context)
+          .pushNamedAndRemoveUntil(AppRoutes.responder, (route) => false);
     } on MemberAuthException catch (error) {
       if (!mounted) return;
 
@@ -94,8 +90,7 @@ class _TacticalLoginScreenState extends State<TacticalLoginScreen> {
       if (!mounted) return;
 
       setState(() {
-        _errorMessage =
-            'Unable to sign in. Please try again.';
+        _errorMessage = 'Unable to sign in. Please try again.';
         _pinController.clear();
       });
     } finally {
@@ -119,19 +114,14 @@ class _TacticalLoginScreenState extends State<TacticalLoginScreen> {
       labelStyle: const TextStyle(color: Colors.white70),
       filled: true,
       fillColor: const Color(0xFF263238),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-      ),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: const BorderSide(color: Color(0xFF455A64)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(
-          color: Colors.greenAccent,
-          width: 2,
-        ),
+        borderSide: const BorderSide(color: Colors.greenAccent, width: 2),
       ),
     );
   }
@@ -148,13 +138,8 @@ class _TacticalLoginScreenState extends State<TacticalLoginScreen> {
           height: 17,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: entered
-                ? Colors.greenAccent
-                : Colors.transparent,
-            border: Border.all(
-              color: Colors.greenAccent,
-              width: 1.5,
-            ),
+            color: entered ? Colors.greenAccent : Colors.transparent,
+            border: Border.all(color: Colors.greenAccent, width: 1.5),
           ),
         );
       }),
@@ -251,16 +236,12 @@ class _TacticalLoginScreenState extends State<TacticalLoginScreen> {
                       decoration: BoxDecoration(
                         color: Colors.red.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: Colors.redAccent,
-                        ),
+                        border: Border.all(color: Colors.redAccent),
                       ),
                       child: Text(
                         _errorMessage!,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.redAccent,
-                        ),
+                        style: const TextStyle(color: Colors.redAccent),
                       ),
                     ),
                   ],
@@ -302,10 +283,7 @@ class _TacticalLoginScreenState extends State<TacticalLoginScreen> {
                   const Text(
                     'Access is restricted to provisioned responder accounts.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white54,
-                      fontSize: 12,
-                    ),
+                    style: TextStyle(color: Colors.white54, fontSize: 12),
                   ),
                 ],
               ),

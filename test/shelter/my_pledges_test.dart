@@ -116,8 +116,13 @@ void main() {
     ) async {
       await open(tester);
       await send(tester, [
-        {'id': 'old', 'item_name': 'Blankets', 'quantity': 100, 'unit': 'pcs',
-          'status': 'pledged'},
+        {
+          'id': 'old',
+          'item_name': 'Blankets',
+          'quantity': 100,
+          'unit': 'pcs',
+          'status': 'pledged',
+        },
       ]);
       expect(find.text('Blankets (100 pcs)'), findsOneWidget);
       expect(find.textContaining(' · '), findsNothing);

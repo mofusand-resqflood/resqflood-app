@@ -29,7 +29,7 @@ class MemberAuthException implements Exception {
 
 class MemberAuthService {
   MemberAuthService({SupabaseClient? client})
-      : _client = client ?? Supabase.instance.client;
+    : _client = client ?? Supabase.instance.client;
 
   final SupabaseClient _client;
 
@@ -159,9 +159,7 @@ class MemberAuthService {
     }
   }
 
-  MemberAuthException _exceptionFromFunctionError(
-    FunctionException error,
-  ) {
+  MemberAuthException _exceptionFromFunctionError(FunctionException error) {
     final details = _toMap(error.details);
 
     final code = details['error']?.toString() ?? '';
@@ -171,16 +169,15 @@ class MemberAuthService {
       case 'invalid_credentials':
         return MemberAuthException(
           failure: MemberAuthFailure.invalidCredentials,
-          message: message ??
-              'Station ID, Member ID or PIN is incorrect.',
+          message: message ?? 'Station ID, Member ID or PIN is incorrect.',
           attemptsRemaining: _toInt(details['attempts_remaining']),
         );
 
       case 'account_locked':
         return MemberAuthException(
           failure: MemberAuthFailure.accountLocked,
-          message: message ??
-              'Your account is locked. Try again after 15 minutes.',
+          message:
+              message ?? 'Your account is locked. Try again after 15 minutes.',
           lockedUntil: DateTime.tryParse(
             details['locked_until']?.toString() ?? '',
           ),
@@ -189,8 +186,7 @@ class MemberAuthService {
       case 'account_deactivated':
         return MemberAuthException(
           failure: MemberAuthFailure.accountDeactivated,
-          message: message ??
-              'Your responder account is deactivated. Contact an administrator.',
+          message: message ?? 'Your responder account is deactivated. Contact an administrator.',
         );
 
       default:
@@ -222,9 +218,7 @@ class MemberAuthService {
     }
   }
 
-  MemberAuthException _exceptionFromPayload(
-    Map<String, dynamic> data,
-  ) {
+  MemberAuthException _exceptionFromPayload(Map<String, dynamic> data) {
     final code = data['error']?.toString() ?? '';
     final message = data['message']?.toString();
 

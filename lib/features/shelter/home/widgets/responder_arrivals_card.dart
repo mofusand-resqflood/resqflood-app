@@ -29,7 +29,7 @@ class ResponderArrivalsCard extends StatefulWidget {
   /// What the manager must know about one drop-off.
   static String describe(Map<String, dynamic> row) {
     final code = row['household_code']?.toString();
-        final people = row['people_count'] == 1
+    final people = row['people_count'] == 1
         ? '1 person'
         : '${row['people_count']} people';
     return switch (row['check_in_result']) {

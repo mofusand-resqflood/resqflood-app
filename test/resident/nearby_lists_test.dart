@@ -1,5 +1,6 @@
 // RQF-322 open shelters and RQF-323 verified blocked roads (Nearby tab).
 import 'package:geolocator/geolocator.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';

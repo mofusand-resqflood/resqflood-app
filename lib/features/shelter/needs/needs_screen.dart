@@ -142,10 +142,7 @@ class _NeedsScreenState extends State<NeedsScreen> {
               children: const [
                 SizedBox(height: 120),
                 Center(
-                  child: Text(
-                    'No areas to show yet.',
-                    key: Key('needs_empty'),
-                  ),
+                  child: Text('No areas to show yet.', key: Key('needs_empty')),
                 ),
               ],
             );

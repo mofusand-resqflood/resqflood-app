@@ -147,10 +147,9 @@ class _PledgeCard extends StatelessWidget {
 
   final AidPledge pledge;
 
-  String get _quantityText =>
-      pledge.quantity == pledge.quantity.roundToDouble()
-          ? pledge.quantity.toInt().toString()
-          : pledge.quantity.toString();
+  String get _quantityText => pledge.quantity == pledge.quantity.roundToDouble()
+      ? pledge.quantity.toInt().toString()
+      : pledge.quantity.toString();
 
   @override
   Widget build(BuildContext context) {

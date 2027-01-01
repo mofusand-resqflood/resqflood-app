@@ -4,11 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../../models/area_need.dart';
 
 class AreaNeedCard extends StatelessWidget {
-  const AreaNeedCard({
-    super.key,
-    required this.need,
-    required this.onPledge,
-  });
+  const AreaNeedCard({super.key, required this.need, required this.onPledge});
 
   final AreaNeed need;
   final VoidCallback onPledge;
@@ -150,7 +146,7 @@ class AreaNeedCard extends StatelessWidget {
                   Text(
                     item.hasNeed
                         ? '${_number(item.supplied)} of ${_number(item.needed)}'
-                            ' (${item.percent}%)'
+                              ' (${item.percent}%)'
                         : 'No need reported',
                     key: Key('supply_text_${need.id}_${item.category}'),
                     style: theme.textTheme.bodySmall,

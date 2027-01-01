@@ -50,7 +50,7 @@ class _OrgProfileSheetState extends State<OrgProfileSheet> {
         title: const Text('Log out?'),
         content: const Text(
           'You will be returned to Role Selection. Sign in again to continue '
-              'as a Shelter Manager, Responder or Resident.',
+          'as a Shelter Manager, Responder or Resident.',
         ),
         actions: [
           TextButton(
@@ -270,17 +270,17 @@ class _ProfileContent extends StatelessWidget {
             children: profile.authorisedZones
                 .map(
                   (zone) => Chip(
-                avatar: const Icon(
-                  Icons.location_on_outlined,
-                  size: 16,
-                  color: Color(0xFF147D70),
-                ),
-                label: Text(zone, style: const TextStyle(fontSize: 11.5)),
-                visualDensity: VisualDensity.compact,
-                backgroundColor: const Color(0xFFE8F4F1),
-                side: const BorderSide(color: Color(0xFFCDE7E2)),
-              ),
-            )
+                    avatar: const Icon(
+                      Icons.location_on_outlined,
+                      size: 16,
+                      color: Color(0xFF147D70),
+                    ),
+                    label: Text(zone, style: const TextStyle(fontSize: 11.5)),
+                    visualDensity: VisualDensity.compact,
+                    backgroundColor: const Color(0xFFE8F4F1),
+                    side: const BorderSide(color: Color(0xFFCDE7E2)),
+                  ),
+                )
                 .toList(),
           ),
 

@@ -2,7 +2,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resqflood_app/features/responder/requests/case_details_screen.dart';
 import 'package:resqflood_app/services/mission_service.dart';
- 
+
 void main() {
   group('RQF-370 CaseStatusMap', () {
     test('maps the older case words to mission words and back', () {
@@ -10,12 +10,12 @@ void main() {
       expect(CaseStatusMap.toMission('resolved'), 'rescued');
       expect(CaseStatusMap.toMission('assigned'), 'assigned');
       expect(CaseStatusMap.toMission('on_scene'), 'on_scene');
- 
+
       expect(CaseStatusMap.fromMission('on_the_way'), 'in_progress');
       expect(CaseStatusMap.fromMission('rescued'), 'resolved');
       expect(CaseStatusMap.fromMission('transporting'), 'transporting');
     });
- 
+
     test('shows a readable label for every phase', () {
       expect(CaseStatusMap.label('pending'), 'PENDING');
       expect(CaseStatusMap.label('assigned'), 'ASSIGNED');
@@ -25,12 +25,11 @@ void main() {
       expect(CaseStatusMap.label('resolved'), 'COMPLETED');
       expect(CaseStatusMap.label('something_new'), 'SOMETHING NEW');
     });
- 
+
     test('the mission buttons offer the right next step for a case', () {
-      MissionStep? next(String caseStatus) => MissionStatusFlow.nextStep(
-        CaseStatusMap.toMission(caseStatus),
-      );
- 
+      MissionStep? next(String caseStatus) =>
+          MissionStatusFlow.nextStep(CaseStatusMap.toMission(caseStatus));
+
       expect(next('assigned'), MissionStep.enRoute);
       expect(next('in_progress'), MissionStep.onScene);
       expect(next('on_scene'), MissionStep.transporting);
@@ -38,7 +37,7 @@ void main() {
       expect(next('resolved'), isNull);
     });
   });
- 
+
   group('RQF-370 CaseAccept', () {
     test('assigns the team the responder leads', () {
       expect(
@@ -49,7 +48,7 @@ void main() {
         'team-9',
       );
     });
- 
+
     test('assigns the responder when they lead no team', () {
       expect(
         CaseAccept.pickAssignee(userId: 'user-1', ledTeamIds: const []),
@@ -58,4 +57,3 @@ void main() {
     });
   });
 }
- 

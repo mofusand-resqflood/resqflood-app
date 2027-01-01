@@ -230,8 +230,8 @@ class _TeamsScreenState extends State<TeamsScreen> {
                     _loading
                         ? 'Loading...'
                         : _team == null
-                            ? 'You are not assigned to a team yet.'
-                            : _team!.teamName,
+                        ? 'You are not assigned to a team yet.'
+                        : _team!.teamName,
                     key: const Key('teams_team_text'),
                   ),
                   if (!_loading &&
@@ -303,14 +303,17 @@ class _TeamsScreenState extends State<TeamsScreen> {
               'All Zones',
               ...allTeams.map((t) => t.zoneName),
             }.toList();
-            final effectiveZone =
-                zones.contains(_selectedZoneFilter) ? _selectedZoneFilter : 'All Zones';
+            final effectiveZone = zones.contains(_selectedZoneFilter)
+                ? _selectedZoneFilter
+                : 'All Zones';
 
             final filteredTeams = allTeams.where((team) {
-              final matchesStatus = _selectedStatusFilter == 'all' ||
+              final matchesStatus =
+                  _selectedStatusFilter == 'all' ||
                   team.normalizedStatus == _selectedStatusFilter;
               final matchesZone =
-                  effectiveZone == 'All Zones' || team.zoneName == effectiveZone;
+                  effectiveZone == 'All Zones' ||
+                  team.zoneName == effectiveZone;
               return matchesStatus && matchesZone;
             }).toList();
 
@@ -322,10 +325,7 @@ class _TeamsScreenState extends State<TeamsScreen> {
                     const Icon(Icons.radar),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
-                        'Active Teams',
-                        style: textTheme.titleMedium,
-                      ),
+                      child: Text('Active Teams', style: textTheme.titleMedium),
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -339,11 +339,7 @@ class _TeamsScreenState extends State<TeamsScreen> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            Icons.circle,
-                            size: 8,
-                            color: colors.primary,
-                          ),
+                          Icon(Icons.circle, size: 8, color: colors.primary),
                           const SizedBox(width: 6),
                           Text(
                             'Live (${allTeams.length})',

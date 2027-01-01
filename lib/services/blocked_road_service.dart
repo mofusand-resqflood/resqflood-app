@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../models/blocked_road.dart';
 
 class BlockedRoadService {

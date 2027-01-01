@@ -48,12 +48,7 @@ class RoadStatus {
     'culvert_damage',
   ];
 
-  static const List<String> severities = [
-    'critical',
-    'high',
-    'medium',
-    'low',
-  ];
+  static const List<String> severities = ['critical', 'high', 'medium', 'low'];
 
   static const List<String> infrastructureTags = [
     'power_grid',
@@ -158,8 +153,8 @@ class RoadStatus {
       severity: (json['severity'] ?? 'medium').toString(),
       infrastructureTag:
           (json['infrastructure_tag'] ?? '').toString().trim().isEmpty
-              ? null
-              : json['infrastructure_tag'].toString().trim(),
+          ? null
+          : json['infrastructure_tag'].toString().trim(),
     );
   }
 
@@ -224,4 +219,3 @@ class RoadStatus {
     return 'None';
   }
 }
- 

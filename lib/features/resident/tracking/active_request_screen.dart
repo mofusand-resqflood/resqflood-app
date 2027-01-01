@@ -148,8 +148,7 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const TrText(
-'Active Request')),
+      appBar: AppBar(title: const TrText('Active Request')),
       body: StreamBuilder<SosRequest?>(
         stream: _requestStream,
         builder: (context, snapshot) {
@@ -177,7 +176,7 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
               child: Padding(
                 padding: EdgeInsets.all(24),
                 child: TrText(
-'You do not have an active emergency request.',
+                  'You do not have an active emergency request.',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -193,7 +192,7 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
               const SizedBox(height: 12),
 
               const TrText(
-'Your request is being tracked',
+                'Your request is being tracked',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
               ),
@@ -207,7 +206,7 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const TrText(
-'CURRENT STATUS',
+                        'CURRENT STATUS',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -226,7 +225,7 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
                       const Divider(height: 28),
 
                       const TrText(
-'LAST-KNOWN ETA',
+                        'LAST-KNOWN ETA',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -266,7 +265,7 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
 
               // RQF-315: Live ETA map showing resident, team and ETA.
               const TrText(
-'LIVE ETA MAP',
+                'LIVE ETA MAP',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.bold,
@@ -311,7 +310,7 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
 
               // Four-stage rescue progress tracker.
               const TrText(
-'RESCUE PROGRESS',
+                'RESCUE PROGRESS',
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.bold,

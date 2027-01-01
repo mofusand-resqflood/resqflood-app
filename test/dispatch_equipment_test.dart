@@ -35,9 +35,24 @@ const teams = [
 ];
 
 const fullStock = [
-  DispatchEquipment(teamId: 't-boat', category: 'boat', name: 'Rescue Boat', quantity: 1),
-  DispatchEquipment(teamId: 't-boat', category: 'life_jackets', name: 'Life Vests', quantity: 10),
-  DispatchEquipment(teamId: 't-land', category: '4wd_truck', name: '4x4 Truck', quantity: 1),
+  DispatchEquipment(
+    teamId: 't-boat',
+    category: 'boat',
+    name: 'Rescue Boat',
+    quantity: 1,
+  ),
+  DispatchEquipment(
+    teamId: 't-boat',
+    category: 'life_jackets',
+    name: 'Life Vests',
+    quantity: 10,
+  ),
+  DispatchEquipment(
+    teamId: 't-land',
+    category: '4wd_truck',
+    name: '4x4 Truck',
+    quantity: 1,
+  ),
 ];
 
 List<DispatchEquipment> stockWith({
@@ -90,23 +105,92 @@ void main() {
   final samples = <Sample>[
     Sample('1 deep water', 1.2, 2, fullStock, boat, true, true, 't-boat'),
     Sample('2 exactly 0.8m', 0.8, 1, fullStock, boat, true, true, 't-boat'),
-    Sample('3 just under 0.8m', 0.79, 1, fullStock, truck, true, true, 't-land'),
-    Sample('4 crowd at 0.6m', 0.6, 6, fullStock, boat, true, true, 't-boat',
-        reasonHas: 'boat is safer'),
-    Sample('5 small group at 0.6m', 0.6, 4, fullStock, truck, true, true, 't-land'),
-    Sample('6 depth unknown', null, 1, fullStock, truck, true, true, 't-land',
-        reasonHas: 'unknown'),
-    Sample('7 boat unavailable', 1.5, 2, stockWith(boatReady: false), truck,
-        true, true, 't-land',
-        reasonHas: 'not available'),
-    Sample('8 truck out of stock', 0.3, 1, stockWith(truckReady: false), boat,
-        true, true, 't-boat',
-        reasonHas: 'not available'),
-    Sample('9 nothing ready', 1.0, 3,
-        stockWith(boatReady: false, truckReady: false), boat, true, false, null,
-        reasonHas: 'Confirm stock'),
-    Sample('10 no inventory rows', 1.0, 3, const [], boat, false, false, null,
-        reasonHas: 'not checked'),
+    Sample(
+      '3 just under 0.8m',
+      0.79,
+      1,
+      fullStock,
+      truck,
+      true,
+      true,
+      't-land',
+    ),
+    Sample(
+      '4 crowd at 0.6m',
+      0.6,
+      6,
+      fullStock,
+      boat,
+      true,
+      true,
+      't-boat',
+      reasonHas: 'boat is safer',
+    ),
+    Sample(
+      '5 small group at 0.6m',
+      0.6,
+      4,
+      fullStock,
+      truck,
+      true,
+      true,
+      't-land',
+    ),
+    Sample(
+      '6 depth unknown',
+      null,
+      1,
+      fullStock,
+      truck,
+      true,
+      true,
+      't-land',
+      reasonHas: 'unknown',
+    ),
+    Sample(
+      '7 boat unavailable',
+      1.5,
+      2,
+      stockWith(boatReady: false),
+      truck,
+      true,
+      true,
+      't-land',
+      reasonHas: 'not available',
+    ),
+    Sample(
+      '8 truck out of stock',
+      0.3,
+      1,
+      stockWith(truckReady: false),
+      boat,
+      true,
+      true,
+      't-boat',
+      reasonHas: 'not available',
+    ),
+    Sample(
+      '9 nothing ready',
+      1.0,
+      3,
+      stockWith(boatReady: false, truckReady: false),
+      boat,
+      true,
+      false,
+      null,
+      reasonHas: 'Confirm stock',
+    ),
+    Sample(
+      '10 no inventory rows',
+      1.0,
+      3,
+      const [],
+      boat,
+      false,
+      false,
+      null,
+      reasonHas: 'not checked',
+    ),
   ];
 
   group('suggestEquipment, 10 sample cases', () {
@@ -192,7 +276,10 @@ void main() {
   });
 
   group('recommendForCase', () {
-    Map<String, dynamic> aiAnswer({bool withEquipment = true, String teamId = 't-boat'}) {
+    Map<String, dynamic> aiAnswer({
+      bool withEquipment = true,
+      String teamId = 't-boat',
+    }) {
       return {
         'recommended_team_id': teamId,
         'recommended_team_name': 'Alpha Boat Team',
@@ -205,7 +292,8 @@ void main() {
           'equipment_available': true,
           'equipment_quantity': 1,
           'equipment_team_id': 't-boat',
-          'equipment_reason': 'Water depth 1.2m is 0.8m or more, so a boat is needed.',
+          'equipment_reason':
+              'Water depth 1.2m is 0.8m or more, so a boat is needed.',
         },
       };
     }
@@ -227,7 +315,9 @@ void main() {
     });
 
     test('falls back to the rules when the call returns nothing', () async {
-      final service = DispatchService(remoteCaseRecommender: (c, t, e) async => null);
+      final service = DispatchService(
+        remoteCaseRecommender: (c, t, e) async => null,
+      );
       final result = await service.recommendForCase(
         targetCase: caseWith(1.2, 2),
         teams: teams,
@@ -255,7 +345,8 @@ void main() {
 
     test('an older function without equipment fields is not trusted', () async {
       final service = DispatchService(
-        remoteCaseRecommender: (c, t, e) async => aiAnswer(withEquipment: false),
+        remoteCaseRecommender: (c, t, e) async =>
+            aiAnswer(withEquipment: false),
       );
       final result = await service.recommendForCase(
         targetCase: caseWith(1.2, 2),
@@ -269,7 +360,8 @@ void main() {
 
     test('a team that was not asked about is not trusted', () async {
       final service = DispatchService(
-        remoteCaseRecommender: (c, t, e) async => aiAnswer(teamId: 'someone-else'),
+        remoteCaseRecommender: (c, t, e) async =>
+            aiAnswer(teamId: 'someone-else'),
       );
       final result = await service.recommendForCase(
         targetCase: caseWith(1.2, 2),
@@ -282,4 +374,3 @@ void main() {
     });
   });
 }
- 

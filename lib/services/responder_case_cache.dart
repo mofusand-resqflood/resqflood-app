@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,10 +11,7 @@ class ResponderCaseCache {
 
   String _key(String userId) => '$keyPrefix$userId';
 
-  Future<bool> save(
-    String userId,
-    List<Map<String, dynamic>> cases,
-  ) async {
+  Future<bool> save(String userId, List<Map<String, dynamic>> cases) async {
     if (userId.trim().isEmpty) {
       throw ArgumentError.value(userId, 'userId');
     }
@@ -26,17 +23,13 @@ class ResponderCaseCache {
       'cases': cases,
     });
 
-    return SessionWork.write(
-      generation,
-      () async {
-        final preferences = await SharedPreferences.getInstance();
+    return SessionWork.write(generation, () async {
+      final preferences = await SharedPreferences.getInstance();
 
-        if (!await preferences.setString(_key(userId), encoded)) {
-          throw StateError('Case cache could not be saved.');
-        }
-      },
-      userId: userId,
-    );
+      if (!await preferences.setString(_key(userId), encoded)) {
+        throw StateError('Case cache could not be saved.');
+      }
+    }, userId: userId);
   }
 
   Future<List<Map<String, dynamic>>> read(String userId) async {

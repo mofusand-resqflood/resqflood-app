@@ -26,46 +26,45 @@ void main() {
       expect(smsCase.toJson()['source'], 'sms');
     });
 
-    testWidgets('OperationalQualityCard reports SMS and offline-sync origin totals',
-        (tester) async {
-      final cases = [
-        RescueCase(
-          id: '1',
-          caseRef: 'RQF-1',
-          title: 'SMS SOS',
-          priority: 'P1',
-          status: 'pending',
-          isDuplicate: false,
-          isOfflineSync: true,
-          source: 'sms',
-          createdAt: DateTime(2026, 12, 15),
-        ),
-        RescueCase(
-          id: '2',
-          caseRef: 'RQF-2',
-          title: 'Offline Sync SOS',
-          priority: 'P2',
-          status: 'assigned',
-          assignedTeamId: 'TEAM-1',
-          isDuplicate: false,
-          isOfflineSync: true,
-          source: 'offline_sync',
-          createdAt: DateTime(2026, 12, 15),
-        ),
-      ];
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: OperationalQualityCard(cases: cases),
+    testWidgets(
+      'OperationalQualityCard reports SMS and offline-sync origin totals',
+      (tester) async {
+        final cases = [
+          RescueCase(
+            id: '1',
+            caseRef: 'RQF-1',
+            title: 'SMS SOS',
+            priority: 'P1',
+            status: 'pending',
+            isDuplicate: false,
+            isOfflineSync: true,
+            source: 'sms',
+            createdAt: DateTime(2026, 12, 15),
           ),
-        ),
-      );
+          RescueCase(
+            id: '2',
+            caseRef: 'RQF-2',
+            title: 'Offline Sync SOS',
+            priority: 'P2',
+            status: 'assigned',
+            assignedTeamId: 'TEAM-1',
+            isDuplicate: false,
+            isOfflineSync: true,
+            source: 'offline_sync',
+            createdAt: DateTime(2026, 12, 15),
+          ),
+        ];
 
-      expect(find.text('Offline-Origin'), findsOneWidget);
-      expect(find.text('2'), findsOneWidget);
-      expect(find.text('1 SMS · 1 sync'), findsOneWidget);
-    });
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(body: OperationalQualityCard(cases: cases)),
+          ),
+        );
+
+        expect(find.text('Offline-Origin'), findsOneWidget);
+        expect(find.text('2'), findsOneWidget);
+        expect(find.text('1 SMS · 1 sync'), findsOneWidget);
+      },
+    );
   });
 }
- 

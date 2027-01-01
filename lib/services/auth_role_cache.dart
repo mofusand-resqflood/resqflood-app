@@ -1,4 +1,4 @@
-﻿import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'session_work.dart';
 
@@ -9,14 +9,10 @@ class AuthRoleCache {
     try {
       final generation = SessionWork.generation;
 
-      await SessionWork.write(
-        generation,
-        () async {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString(_key(userId), role);
-        },
-        userId: userId,
-      );
+      await SessionWork.write(generation, () async {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_key(userId), role);
+      }, userId: userId);
     } catch (_) {
       // A cache failure must not block authentication.
     }

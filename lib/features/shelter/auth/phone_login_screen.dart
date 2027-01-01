@@ -193,13 +193,13 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                   onPressed: _isLoading ? null : _handleSendOtp,
                   child: _isLoading
                       ? const SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
                       : const Text('Send One-Time Code'),
                 ),
               ],

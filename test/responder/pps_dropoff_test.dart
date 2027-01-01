@@ -247,16 +247,17 @@ void main() {
 
   group('RQF-447 Shelter Manager notice', () {
     final now = DateTime.utc(2026, 12, 29, 10);
-    Map<String, dynamic> row(String rowId, String result, {int minutes = 5}) =>
-        {
-          'id': rowId,
-          'household_code': result == 'not_scanned' ? null : 'HH-8402',
-          'people_count': 4,
-          'check_in_result': result,
-          'arrived_at': now
-              .subtract(Duration(minutes: minutes))
-              .toIso8601String(),
-        };
+    Map<String, dynamic> row(
+      String rowId,
+      String result, {
+      int minutes = 5,
+    }) => {
+      'id': rowId,
+      'household_code': result == 'not_scanned' ? null : 'HH-8402',
+      'people_count': 4,
+      'check_in_result': result,
+      'arrived_at': now.subtract(Duration(minutes: minutes)).toIso8601String(),
+    };
 
     testWidgets('shows drop-offs and a message only for new ones', (
       tester,

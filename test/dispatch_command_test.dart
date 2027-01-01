@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resqflood_app/features/responder/home/widgets/dispatch_command_card.dart';
 import 'package:resqflood_app/services/dispatch_service.dart';
@@ -170,105 +170,114 @@ void main() {
     expect(cluster, equals(['case-02']));
   });
 
-  test('Evaluates all 10 sample cases with rule-based fallback when AI fails',
-      () async {
-    final service = DispatchService(
-      remoteRecommender: (_, __, ___) async {
-        throw Exception('Edge Function timeout');
-      },
-    );
+  test(
+    'Evaluates all 10 sample cases with rule-based fallback when AI fails',
+    () async {
+      final service = DispatchService(
+        remoteRecommender: (_, __, ___) async {
+          throw Exception('Edge Function timeout');
+        },
+      );
 
-    for (final sample in tenSampleCases) {
-      final rec = await service.getNextRecommendation(
-        overrideCases: [sample],
+      for (final sample in tenSampleCases) {
+        final rec = await service.getNextRecommendation(
+          overrideCases: [sample],
+          overrideTeams: sampleTeams,
+        );
+        expect(rec, isNotNull, reason: 'Failed on ${sample.caseRef}');
+        expect(rec!.isRuleFallback, isTrue);
+        expect(rec.recommendedTeamId, isNotEmpty);
+        expect(rec.reason, contains(rec.recommendedTeamName));
+        expect(rec.score, inInclusiveRange(0, 100));
+      }
+
+      // Verify top overall recommendation across the full 10-case batch
+      final batchTop = await service.getNextRecommendation(
+        overrideCases: tenSampleCases,
         overrideTeams: sampleTeams,
       );
-      expect(rec, isNotNull, reason: 'Failed on ${sample.caseRef}');
-      expect(rec!.isRuleFallback, isTrue);
-      expect(rec.recommendedTeamId, isNotEmpty);
-      expect(rec.reason, contains(rec.recommendedTeamName));
-      expect(rec.score, inInclusiveRange(0, 100));
-    }
+      expect(batchTop!.targetCase.id, equals('case-01'));
+      expect(batchTop.recommendedTeamId, equals('team-alpha'));
+      expect(batchTop.hasDuplicates, isTrue);
+      expect(batchTop.duplicateCount, equals(1));
+    },
+  );
 
-    // Verify top overall recommendation across the full 10-case batch
-    final batchTop = await service.getNextRecommendation(
-      overrideCases: tenSampleCases,
-      overrideTeams: sampleTeams,
-    );
-    expect(batchTop!.targetCase.id, equals('case-01'));
-    expect(batchTop.recommendedTeamId, equals('team-alpha'));
-    expect(batchTop.hasDuplicates, isTrue);
-    expect(batchTop.duplicateCount, equals(1));
-  });
+  testWidgets(
+    'DispatchCommandCard displays recommendation and handles Accept & Override',
+    (tester) async {
+      final assignments = <({String caseId, String teamId, bool isOverride})>[];
 
-  testWidgets('DispatchCommandCard displays recommendation and handles Accept & Override',
-      (tester) async {
-    final assignments = <({String caseId, String teamId, bool isOverride})>[];
+      final service = DispatchService(
+        remoteRecommender: (targetCase, teams, allCases) async => {
+          'case_id': targetCase.id,
+          'recommended_team_id': 'team-alpha',
+          'recommended_team_name': 'Alpha Swift Boat',
+          'score': 98,
+          'reason': 'Critical priority with 1.6m depth; Alpha Swift Boat is 0.1 km away.',
+          'source': 'ai',
+          'duplicate_cluster_ids': ['case-02'],
+        },
+        assignmentWriter:
+            ({
+              required String caseId,
+              required String teamId,
+              required bool isOverride,
+            }) async {
+              assignments.add((
+                caseId: caseId,
+                teamId: teamId,
+                isOverride: isOverride,
+              ));
+            },
+      );
 
-    final service = DispatchService(
-      remoteRecommender: (targetCase, teams, allCases) async => {
-        'case_id': targetCase.id,
-        'recommended_team_id': 'team-alpha',
-        'recommended_team_name': 'Alpha Swift Boat',
-        'score': 98,
-        'reason': 'Critical priority with 1.6m depth; Alpha Swift Boat is 0.1 km away.',
-        'source': 'ai',
-        'duplicate_cluster_ids': ['case-02'],
-      },
-      assignmentWriter: ({
-        required String caseId,
-        required String teamId,
-        required bool isOverride,
-      }) async {
-        assignments.add((
-          caseId: caseId,
-          teamId: teamId,
-          isOverride: isOverride,
-        ));
-      },
-    );
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: DispatchCommandCard(
-              dispatchService: service,
-              initialCases: [tenSampleCases[0], tenSampleCases[1], tenSampleCases[4]],
-              initialTeams: sampleTeams,
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: DispatchCommandCard(
+                dispatchService: service,
+                initialCases: [
+                  tenSampleCases[0],
+                  tenSampleCases[1],
+                  tenSampleCases[4],
+                ],
+                initialTeams: sampleTeams,
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('AI Dispatch Command'), findsOneWidget);
-    expect(find.text('AI Recommended'), findsOneWidget);
-    expect(find.text('SOS-001'), findsOneWidget);
-    expect(find.text('Alpha Swift Boat'), findsOneWidget);
-    expect(find.text('Cluster: +1 within 75m/3h'), findsOneWidget);
+      expect(find.text('AI Dispatch Command'), findsOneWidget);
+      expect(find.text('AI Recommended'), findsOneWidget);
+      expect(find.text('SOS-001'), findsOneWidget);
+      expect(find.text('Alpha Swift Boat'), findsOneWidget);
+      expect(find.text('Cluster: +1 within 75m/3h'), findsOneWidget);
 
-    // 1. Tap Accept on SOS-001 -> assigns team-alpha
-    await tester.tap(find.text('Accept'));
-    await tester.pumpAndSettle();
+      // 1. Tap Accept on SOS-001 -> assigns team-alpha
+      await tester.tap(find.text('Accept'));
+      await tester.pumpAndSettle();
 
-    expect(assignments.length, equals(1));
-    expect(assignments.first.caseId, equals('case-01'));
-    expect(assignments.first.teamId, equals('team-alpha'));
-    expect(assignments.first.isOverride, isFalse);
+      expect(assignments.length, equals(1));
+      expect(assignments.first.caseId, equals('case-01'));
+      expect(assignments.first.teamId, equals('team-alpha'));
+      expect(assignments.first.isOverride, isFalse);
 
-    // Next highest priority case (SOS-002) is now shown; tap Override -> pick Bravo 4x4 Unit
-    expect(find.text('SOS-002'), findsOneWidget);
-    await tester.tap(find.text('Override'));
-    await tester.pumpAndSettle();
+      // Next highest priority case (SOS-002) is now shown; tap Override -> pick Bravo 4x4 Unit
+      expect(find.text('SOS-002'), findsOneWidget);
+      await tester.tap(find.text('Override'));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Bravo 4x4 Unit').last);
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Bravo 4x4 Unit').last);
+      await tester.pumpAndSettle();
 
-    expect(assignments.length, equals(2));
-    expect(assignments.last.caseId, equals('case-02'));
-    expect(assignments.last.teamId, equals('team-bravo'));
-    expect(assignments.last.isOverride, isTrue);
-  });
+      expect(assignments.length, equals(2));
+      expect(assignments.last.caseId, equals('case-02'));
+      expect(assignments.last.teamId, equals('team-bravo'));
+      expect(assignments.last.isOverride, isTrue);
+    },
+  );
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../models/stock_item.dart';
 import '../../../services/stock_service.dart';
 import 'widgets/inventory_filter_bar.dart';
@@ -49,17 +50,19 @@ class _StockScreenState extends State<StockScreen> {
 
               // Apply Filters
               final filteredItems = allItems.where((item) {
-                final matchesSearch = item.name
-                    .toLowerCase()
-                    .contains(_searchQuery.toLowerCase());
-                final matchesCategory = _selectedCategory == 'All' ||
+                final matchesSearch = item.name.toLowerCase().contains(
+                  _searchQuery.toLowerCase(),
+                );
+                final matchesCategory =
+                    _selectedCategory == 'All' ||
                     item.category == _selectedCategory;
                 final matchesLowStock = !_showLowStockOnly || item.isLowStock;
                 return matchesSearch && matchesCategory && matchesLowStock;
               }).toList();
 
-              final itemCount =
-              filteredItems.isEmpty ? 2 : filteredItems.length + 1;
+              final itemCount = filteredItems.isEmpty
+                  ? 2
+                  : filteredItems.length + 1;
 
               return ListView.builder(
                 padding: const EdgeInsets.all(16),

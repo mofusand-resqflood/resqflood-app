@@ -1,6 +1,8 @@
 // ResQFlood | First Responder | Teams (RQF-379)
 import 'dart:async';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../models/team.dart';
 
 typedef JsonRow = Map<String, dynamic>;
@@ -132,9 +134,7 @@ class TeamService {
 
   /// Computes active mission counts grouped by assigned team ID. Rows can come
   /// from `requests`, `cases`, or both.
-  static Map<String, int> computeActiveLoadByTeam(
-    List<JsonRow> requestRows,
-  ) {
+  static Map<String, int> computeActiveLoadByTeam(List<JsonRow> requestRows) {
     final counts = <String, int>{};
     for (final row in requestRows) {
       final teamId = (row['assigned_team_id'] ?? row['assigned_team'] ?? '')
@@ -201,4 +201,3 @@ class TeamService {
     return teams;
   }
 }
- 

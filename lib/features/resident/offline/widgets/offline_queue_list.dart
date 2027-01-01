@@ -3,10 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../models/offline_item.dart';
 
 class OfflineQueueList extends StatelessWidget {
-  const OfflineQueueList({
-    super.key,
-    required this.items,
-  });
+  const OfflineQueueList({super.key, required this.items});
 
   final List<OfflineItem> items;
 
@@ -102,8 +99,9 @@ class OfflineQueueList extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 10),
             child: ListTile(
               leading: CircleAvatar(
-                backgroundColor:
-                    Theme.of(context).colorScheme.surfaceContainerHighest,
+                backgroundColor: Theme.of(context)
+                    .colorScheme
+                    .surfaceContainerHighest,
                 child: Icon(
                   item.requestType == 'sos'
                       ? Icons.sos_outlined

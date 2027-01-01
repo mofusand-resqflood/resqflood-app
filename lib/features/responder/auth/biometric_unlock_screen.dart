@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -19,8 +19,7 @@ class BiometricUnlockScreen extends StatefulWidget {
   final bool autoPrompt;
 
   @override
-  State<BiometricUnlockScreen> createState() =>
-      _BiometricUnlockScreenState();
+  State<BiometricUnlockScreen> createState() => _BiometricUnlockScreenState();
 }
 
 class _BiometricUnlockScreenState extends State<BiometricUnlockScreen> {
@@ -67,10 +66,7 @@ class _BiometricUnlockScreenState extends State<BiometricUnlockScreen> {
       if (widget.onUnlocked != null) {
         widget.onUnlocked!(restored);
       } else {
-        Navigator.of(context).pushNamedAndRemoveUntil(
-          '/',
-          (_) => false,
-        );
+        Navigator.of(context).pushNamedAndRemoveUntil('/', (_) => false);
       }
       return;
     }
@@ -88,10 +84,8 @@ class _BiometricUnlockScreenState extends State<BiometricUnlockScreen> {
       return;
     }
 
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      '/responder/login',
-      (_) => false,
-    );
+    Navigator.of(context)
+        .pushNamedAndRemoveUntil('/responder/login', (_) => false);
   }
 
   @override
@@ -113,9 +107,7 @@ class _BiometricUnlockScreenState extends State<BiometricUnlockScreen> {
               ),
               const Spacer(),
               Icon(
-                _hasFace
-                    ? Icons.face_unlock_outlined
-                    : Icons.fingerprint,
+                _hasFace ? Icons.face_unlock_outlined : Icons.fingerprint,
                 size: 80,
               ),
               const SizedBox(height: 24),

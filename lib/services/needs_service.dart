@@ -68,8 +68,7 @@ class NeedsService {
   static Future<List<Map<String, dynamic>>> _loadFromSupabase(
     String columns,
   ) async {
-    final data =
-        await Supabase.instance.client.from(viewName).select(columns);
+    final data = await Supabase.instance.client.from(viewName).select(columns);
     return List<Map<String, dynamic>>.from(data);
   }
 }

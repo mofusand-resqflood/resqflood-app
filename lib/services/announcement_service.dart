@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -30,10 +30,7 @@ class AnnouncementService {
 
           if (announcements.isNotEmpty) {
             try {
-              await _cacheLatestAnnouncement(
-                announcements.first,
-                generation,
-              );
+              await _cacheLatestAnnouncement(announcements.first, generation);
             } catch (error) {
               debugPrint('Announcement cache write failed: $error');
             }

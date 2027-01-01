@@ -154,11 +154,9 @@ class _AiSummaryCardState extends State<AiSummaryCard> {
                 ),
                 items: SosAiExtraction.allowedHelpTypes
                     .map(
-                      (type) => DropdownMenuItem(
-                    value: type,
-                    child: Text(type),
-                  ),
-                )
+                      (type) =>
+                          DropdownMenuItem(value: type, child: Text(type)),
+                    )
                     .toList(),
                 onChanged: (value) {
                   if (value != null) {
