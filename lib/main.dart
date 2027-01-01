@@ -1,5 +1,7 @@
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -11,6 +13,7 @@ import 'core/theme.dart';
 import 'l10n/app_localizations.dart';
 import 'services/secure_session_storage.dart';
 import 'services/session_service.dart';
+import 'services/push_notification_service.dart';
 import 'services/settings_service.dart';
 import 'services/sync_service.dart';
 
@@ -20,6 +23,9 @@ const _supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 // App language. Owned by SettingsService so the profile language selector
 // (RQF-333) can change it and store it on the device.
 final ValueNotifier<Locale> appLocale = SettingsService.instance.locale;
+
+// Stable navigator key for notification-tap navigation.
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -66,10 +72,7 @@ Future<void> main() async {
     debugPrint('STARTUP 4: Supabase initialised.');
 
     debugPrint('STARTUP 5: Configuring session service...');
-    SessionService.instance.configure(
-      Supabase.instance.client,
-      storage,
-    );
+    SessionService.instance.configure(Supabase.instance.client, storage);
     debugPrint('STARTUP 5: Session service configured.');
 
     debugPrint('STARTUP 6: Starting sync service...');
@@ -82,6 +85,7 @@ Future<void> main() async {
 
     debugPrint('STARTUP 8: Launching ResQFlood...');
     runApp(const ResQFloodApp());
+    unawaited(_startPushNotifications());
   } catch (error, stackTrace) {
     debugPrint('');
     debugPrint('========== RESQFLOOD STARTUP FAILURE ==========');
@@ -111,6 +115,26 @@ Future<void> main() async {
   }
 }
 
+Future<void> _startPushNotifications() async {
+  final service = PushNotificationService.instance;
+
+  service.notificationTaps.listen(_handlePushNotificationTap);
+  await service.initialize();
+
+  final initialMessage = service.takeInitialMessage();
+  if (initialMessage != null) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _handlePushNotificationTap(initialMessage);
+    });
+  }
+}
+
+void _handlePushNotificationTap(RemoteMessage message) {
+  // Requests is the safe destination until request-to-case ID mapping
+  // is confirmed. Do not treat request_id as a cases.id.
+  rootNavigatorKey.currentState?.pushNamed(AppRoutes.responderRequests);
+}
+
 class ResQFloodApp extends StatelessWidget {
   const ResQFloodApp({super.key});
 
@@ -120,6 +144,7 @@ class ResQFloodApp extends StatelessWidget {
     builder: (context, _) => ValueListenableBuilder<Locale>(
       valueListenable: appLocale,
       builder: (context, locale, _) => MaterialApp(
+        navigatorKey: rootNavigatorKey,
         key: ValueKey(SessionService.instance.navigationEpoch),
         title: 'ResQFlood',
         debugShowCheckedModeBanner: false,
@@ -138,42 +163,41 @@ class ResQFloodApp extends StatelessWidget {
           final service = SessionService.instance;
           if (!service.blocking) return _withLargeText(child!);
 
-          return _withLargeText(Scaffold(
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: service.error == null
-                    ? const Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          CircularProgressIndicator(),
-                          SizedBox(height: 16),
-                          Text(
-                            'Signing out and clearing local account data…',
-                          ),
-                        ],
-                      )
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            service.error!,
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 16),
-                          FilledButton(
-                            onPressed: () async {
-                              try {
-                                await service.signOut();
-                              } catch (_) {}
-                            },
-                            child: const Text('Retry cleanup'),
-                          ),
-                        ],
-                      ),
+          return _withLargeText(
+            Scaffold(
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: service.error == null
+                      ? const Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CircularProgressIndicator(),
+                            SizedBox(height: 16),
+                            Text(
+                              'Signing out and clearing local account data…',
+                            ),
+                          ],
+                        )
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(service.error!, textAlign: TextAlign.center),
+                            const SizedBox(height: 16),
+                            FilledButton(
+                              onPressed: () async {
+                                try {
+                                  await service.signOut();
+                                } catch (_) {}
+                              },
+                              child: const Text('Retry cleanup'),
+                            ),
+                          ],
+                        ),
+                ),
               ),
             ),
-          ));
+          );
         },
       ),
     ),
