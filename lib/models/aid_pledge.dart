@@ -246,8 +246,9 @@ class AidPledge {
   /// Builds a rich `item_name` summary for the base `public.aid_pledges` schema
   /// when extended RQF-427 columns are not present on the table.
   String toStructuredItemSummary() {
-    final buffer =
-    StringBuffer('$aidType [$category] -> $destinationPps ($targetArea)');
+    final buffer = StringBuffer(
+      '$aidType [$category] -> $destinationPps ($targetArea)',
+    );
     if (convoyRequirements.isNotEmpty) {
       buffer.write(' | Convoy: ${convoyRequirements.join(', ')}');
     }
@@ -340,14 +341,15 @@ class AidPledge {
           : defaultUnit,
       targetArea: (json['target_area'] as String?)?.trim() ?? '',
       destinationPps: (json['destination_pps'] as String?)?.trim() ?? '',
-      deliveryTime: DateTime.tryParse(json['delivery_time']?.toString() ?? '')
-          ?.toLocal() ??
+      deliveryTime:
+          DateTime.tryParse(json['delivery_time']?.toString() ?? '')
+              ?.toLocal() ??
           DateTime.now(),
       convoyRequirements: reqs,
       notes: (json['notes'] as String?) ?? '',
       status: fromDbStatus(json['status']?.toString()),
-      rejectionReason: (rawRejectionReason != null &&
-          rawRejectionReason.isNotEmpty)
+      rejectionReason:
+          (rawRejectionReason != null && rawRejectionReason.isNotEmpty)
           ? rawRejectionReason
           : null,
       createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '')
