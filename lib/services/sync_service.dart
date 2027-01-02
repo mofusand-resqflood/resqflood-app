@@ -1,4 +1,5 @@
 ﻿import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -14,6 +15,7 @@ import '../core/responder_roles.dart';
 import 'mission_service.dart';
 import 'offline_queue_service.dart';
 import 'panic_alert_service.dart';
+import 'recovery_report_service.dart';
 import 'sos_submission_transport.dart';
 
 typedef SyncItemHandler = Future<void> Function(OfflineItem item);
@@ -608,6 +610,30 @@ class SyncService with WidgetsBindingObserver {
     }
   }
 
+  /// RQF-445: uploads the queued photo and returns its storage path.
+  Future<String?> _uploadRecoveryPhoto(
+    SupabaseClient client,
+    String userId,
+    String clientId,
+    Object? base64Photo,
+  ) async {
+    if (base64Photo is! String || base64Photo.isEmpty) return null;
+
+    final bytes = base64Decode(base64Photo);
+    final type = RecoveryReportService.imageType(bytes);
+    final path = '$userId/$clientId.${type.split('/').last}';
+
+    try {
+      await client.storage
+          .from(RecoveryReportService.photoBucket)
+          .uploadBinary(path, bytes, fileOptions: FileOptions(contentType: type));
+    } on StorageException catch (error) {
+      // 409: an earlier try already uploaded this photo.
+      if (error.statusCode != '409') rethrow;
+    }
+    return path;
+  }
+
   Future<void> _defaultSyncItemHandler(OfflineItem item) async {
     if (LocalDatabase.isShelterRequestType(item.requestType)) {
       // RQF-437: check-in, check-out or manual household saved offline.
@@ -826,6 +852,13 @@ class SyncService with WidgetsBindingObserver {
 
         if (existingReport != null) return;
 
+        final photoPath = await _uploadRecoveryPhoto(
+          client,
+          user.id,
+          item.clientId,
+          data['photo_base64'],
+        );
+
         await client.from('post_flood_reports').insert({
           'client_id': item.clientId,
           'user_id': user.id,
@@ -839,9 +872,7 @@ class SyncService with WidgetsBindingObserver {
           if (data['notes'] is String &&
               (data['notes'] as String).trim().isNotEmpty)
             'notes': (data['notes'] as String).trim(),
-          if (data['photo_path'] is String &&
-              (data['photo_path'] as String).isNotEmpty)
-            'photo_path': data['photo_path'],
+          'photo_path': ?photoPath,
           if (data['latitude'] is num)
             'latitude': (data['latitude'] as num).toDouble(),
           if (data['longitude'] is num)

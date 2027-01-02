@@ -8,19 +8,26 @@ class IAmSafeSheet extends StatelessWidget {
     required this.onSafeAtHome,
     required this.onArrivedAtPps,
     this.requestId,
+    this.onClosed,
   });
 
-  final Future<void> Function() onSafeAtHome;
-  final Future<void> Function() onArrivedAtPps;
+  /// Both return false when the request could not be closed.
+  final Future<Object?> Function() onSafeAtHome;
+  final Future<Object?> Function() onArrivedAtPps;
+
+  /// RQF-445: the request being closed, saved with the recovery report.
   final String? requestId;
 
+  /// Replaces the recovery report form in tests.
+  final Future<void> Function(BuildContext context)? onClosed;
+
   Future<void> _confirm(
-      BuildContext context, {
-        required String title,
-        required String message,
-        required String confirmLabel,
-        required Future<void> Function() onConfirm,
-      }) async {
+    BuildContext context, {
+    required String title,
+    required String message,
+    required String confirmLabel,
+    required Future<Object?> Function() onConfirm,
+  }) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -29,7 +36,8 @@ class IAmSafeSheet extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const TrText('Not yet'),
+            child: const TrText(
+'Not yet'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
@@ -40,14 +48,20 @@ class IAmSafeSheet extends StatelessWidget {
     );
 
     if (confirmed == true && context.mounted) {
-      final rootNavigator = Navigator.of(context);
+      final navigator = Navigator.of(context);
       Navigator.pop(context);
-      await onConfirm();
-      if (rootNavigator.mounted) {
-        await PostFloodReportSheet.show(
-          rootNavigator.context,
-          requestId: requestId,
-        );
+      final closed = await onConfirm();
+      // RQF-445: offer the recovery report only after the request is closed.
+      if (closed != false && navigator.mounted) {
+        final open = onClosed;
+        if (open != null) {
+          await open(navigator.context);
+        } else {
+          await PostFloodReportSheet.show(
+            navigator.context,
+            requestId: requestId,
+          );
+        }
       }
     }
   }
@@ -73,13 +87,11 @@ class IAmSafeSheet extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             TrText(
-              'I am safe',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
+'I am safe', style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 8),
             Text(
               'Choose what best describes your situation. '
-                  'This will update your active rescue request.',
+              'This will update your active rescue request.',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: 20),
@@ -91,7 +103,8 @@ class IAmSafeSheet extends StatelessWidget {
               onPressed: () => _confirm(
                 context,
                 title: 'Confirm you are safe at home?',
-                message: 'Your rescue request will be cancelled and '
+                message:
+                    'Your rescue request will be cancelled and '
                     'the assigned responder will be released.',
                 confirmLabel: 'Yes, I am safe',
                 onConfirm: onSafeAtHome,
@@ -106,7 +119,8 @@ class IAmSafeSheet extends StatelessWidget {
               onPressed: () => _confirm(
                 context,
                 title: 'Confirm arrival at PPS?',
-                message: 'Your rescue request will be closed. '
+                message:
+                    'Your rescue request will be closed. '
                     'You can then show your QR pass for shelter check-in.',
                 confirmLabel: 'Confirm arrival',
                 onConfirm: onArrivedAtPps,

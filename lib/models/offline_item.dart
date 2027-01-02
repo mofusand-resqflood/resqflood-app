@@ -24,7 +24,7 @@ enum OfflineItemType {
       default:
         throw ArgumentError(
           'Unsupported OfflineItemType "$raw". '
-              'Expected one of: sos, update, road_report, blocked_road, recovery_report.',
+          'Expected one of: sos, update, road_report, blocked_road, recovery_report.',
         );
     }
   }
@@ -38,7 +38,7 @@ enum OfflineItemStatus {
 
   static OfflineItemStatus fromString(String value) {
     return OfflineItemStatus.values.firstWhere(
-          (status) => status.name == value,
+      (status) => status.name == value,
       orElse: () => OfflineItemStatus.pending,
     );
   }
@@ -67,11 +67,11 @@ class OfflineItem {
     this.nextRetryAt,
     this.lastError,
   }) : clientId = clientId ?? '',
-        requestType = requestType ?? type!.value,
-        payload = payload is String ? payload : jsonEncode(payload),
-        status = status is OfflineItemStatus
-            ? status
-            : OfflineItemStatus.fromString(status?.toString() ?? 'pending');
+       requestType = requestType ?? type!.value,
+       payload = payload is String ? payload : jsonEncode(payload),
+       status = status is OfflineItemStatus
+           ? status
+           : OfflineItemStatus.fromString(status?.toString() ?? 'pending');
 
   OfflineItemType get type => OfflineItemType.fromString(requestType);
 

@@ -12,15 +12,11 @@ import '../../../../services/sos_service.dart';
 import '../../../../services/sync_service.dart';
 
 typedef RecoveryReportSubmitter = Future<bool> Function(
-    Map<String, dynamic> payload,
-    );
+  Map<String, dynamic> payload,
+);
 
 class PostFloodReportSheet extends StatefulWidget {
-  const PostFloodReportSheet({
-    super.key,
-    this.requestId,
-    this.onSubmit,
-  });
+  const PostFloodReportSheet({super.key, this.requestId, this.onSubmit});
 
   final String? requestId;
 
@@ -29,10 +25,10 @@ class PostFloodReportSheet extends StatefulWidget {
   final RecoveryReportSubmitter? onSubmit;
 
   static Future<void> show(
-      BuildContext context, {
-        String? requestId,
-        RecoveryReportSubmitter? onSubmit,
-      }) {
+    BuildContext context, {
+    String? requestId,
+    RecoveryReportSubmitter? onSubmit,
+  }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -40,10 +36,8 @@ class PostFloodReportSheet extends StatefulWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) => PostFloodReportSheet(
-        requestId: requestId,
-        onSubmit: onSubmit,
-      ),
+      builder: (_) =>
+          PostFloodReportSheet(requestId: requestId, onSubmit: onSubmit),
     );
   }
 
@@ -116,7 +110,7 @@ class _PostFloodReportSheetState extends State<PostFloodReportSheet> {
         _longitude = pos.longitude;
         _isGettingLocation = false;
         _statusMessage =
-        'GPS captured (${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)})';
+            'GPS captured (${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)})';
       });
     } catch (_) {
       if (!mounted) return;
@@ -136,6 +130,8 @@ class _PostFloodReportSheetState extends State<PostFloodReportSheet> {
     try {
       final file = await _picker.pickImage(
         source: ImageSource.camera,
+        maxWidth: 1280,
+        maxHeight: 1280,
         imageQuality: 85,
       );
       if (file == null) {
@@ -220,10 +216,9 @@ class _PostFloodReportSheetState extends State<PostFloodReportSheet> {
 
         try {
           await SyncService.instance.syncPendingItems();
-          final pending =
-          await OfflineQueueService.instance.pendingRecoveryReports();
-          syncedImmediately =
-          !pending.any((item) => item.clientId == clientId);
+          final pending = await OfflineQueueService.instance
+              .pendingRecoveryReports();
+          syncedImmediately = !pending.any((item) => item.clientId == clientId);
         } catch (_) {
           syncedImmediately = false;
         }
@@ -326,8 +321,9 @@ class _PostFloodReportSheetState extends State<PostFloodReportSheet> {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed:
-                      _isSubmitting || _isPickingPhoto ? null : _pickPhoto,
+                      onPressed: _isSubmitting || _isPickingPhoto
+                          ? null
+                          : _pickPhoto,
                       icon: const Icon(Icons.photo_camera_outlined),
                       label: Text(
                         _compressedPhotoBytes == null
@@ -343,9 +339,7 @@ class _PostFloodReportSheetState extends State<PostFloodReportSheet> {
                           ? null
                           : _captureGps,
                       icon: const Icon(Icons.my_location_outlined),
-                      label: Text(
-                        _latitude == null ? 'Add GPS' : 'Update GPS',
-                      ),
+                      label: Text(_latitude == null ? 'Add GPS' : 'Update GPS'),
                     ),
                   ),
                 ],
@@ -394,8 +388,9 @@ class _PostFloodReportSheetState extends State<PostFloodReportSheet> {
                 children: [
                   Expanded(
                     child: TextButton(
-                      onPressed:
-                      _isSubmitting ? null : () => Navigator.pop(context),
+                      onPressed: _isSubmitting
+                          ? null
+                          : () => Navigator.pop(context),
                       child: const TrText('Skip'),
                     ),
                   ),
@@ -406,10 +401,10 @@ class _PostFloodReportSheetState extends State<PostFloodReportSheet> {
                       onPressed: _isSubmitting ? null : _handleSubmit,
                       child: _isSubmitting
                           ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
                           : const TrText('Submit report'),
                     ),
                   ),
