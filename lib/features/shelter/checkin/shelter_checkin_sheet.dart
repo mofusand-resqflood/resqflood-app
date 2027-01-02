@@ -19,6 +19,7 @@ import '../../../services/sync_service.dart';
 import 'widgets/aid_distribution_sheet.dart';
 import 'widgets/checkin_actions_bar.dart';
 import 'widgets/flag_need_sheet.dart';
+import 'widgets/manual_household_form.dart';
 import 'widgets/household_result_card.dart';
 import 'widgets/qr_scanner_view.dart';
 
@@ -579,6 +580,22 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
                 ],
               ),
             ],
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: _loading
+                  ? null
+                  : () async {
+                      final created = await ManualHouseholdForm.show(
+                        context,
+                        _service,
+                      );
+                      if (created == null || !mounted) return;
+                      _manualCodeController.text = created.code;
+                      await _onScanned(created.code);
+                    },
+              icon: const Icon(Icons.person_add_alt_1),
+              label: const Text('Register household manually'),
+            ),
             if (_loading) ...[
               const SizedBox(height: 20),
               const Center(child: CircularProgressIndicator()),
@@ -747,20 +764,17 @@ class _HouseholdStatusLookupCardState extends State<HouseholdStatusLookupCard> {
                   onPressed: _loading ? null : _search,
                   child: _loading
                       ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
                       : const Text('Lookup'),
                 ),
               ],
             ),
             if (_error != null) ...[
               const SizedBox(height: 12),
-              Text(
-                _error!,
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
+              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
             ],
             if (_result != null) ...[
               const SizedBox(height: 12),
@@ -780,31 +794,35 @@ class _StatusBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (Color color, IconData icon, String title, String subtitle) =
-    switch (result.status) {
+    final (
+      Color color,
+      IconData icon,
+      String title,
+      String subtitle,
+    ) = switch (result.status) {
       'checked_in' => (
-      Colors.green,
-      Icons.check_circle_outline,
-      '${result.householdCode}: Checked In',
-      'Shelter: ${result.shelterName ?? 'Unknown'}',
+        Colors.green,
+        Icons.check_circle_outline,
+        '${result.householdCode}: Checked In',
+        'Shelter: ${result.shelterName ?? 'Unknown'}',
       ),
       'checked_out' => (
-      Colors.orange,
-      Icons.logout,
-      '${result.householdCode}: Checked Out',
-      'Last shelter: ${result.shelterName ?? 'Unknown'}',
+        Colors.orange,
+        Icons.logout,
+        '${result.householdCode}: Checked Out',
+        'Last shelter: ${result.shelterName ?? 'Unknown'}',
       ),
       'not_checked_in' => (
-      Colors.blueGrey,
-      Icons.info_outline,
-      '${result.householdCode}: Not Checked In',
-      'No check-in found in your district.',
+        Colors.blueGrey,
+        Icons.info_outline,
+        '${result.householdCode}: Not Checked In',
+        'No check-in found in your district.',
       ),
       _ => (
-      Colors.red,
-      Icons.help_outline,
-      '${result.householdCode}: Not Found',
-      'No household registered with this code.',
+        Colors.red,
+        Icons.help_outline,
+        '${result.householdCode}: Not Found',
+        'No household registered with this code.',
       ),
     };
 
