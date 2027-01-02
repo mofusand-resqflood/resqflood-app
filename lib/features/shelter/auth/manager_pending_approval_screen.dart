@@ -78,7 +78,9 @@ class ManagerPendingApprovalScreen extends StatelessWidget {
               ),
               const SizedBox(height: 24),
               Text(
-                _isRejected ? 'Account Not Approved' : 'Waiting for approval',
+                _isRejected
+                    ? 'Account Not Approved'
+                    : 'Waiting for approval',
                 key: const Key('pending_approval_title'),
                 style: theme.textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.bold,
@@ -172,13 +174,13 @@ class ManagerPendingApprovalScreen extends StatelessWidget {
                 onPressed: isChecking ? null : onCheckStatus,
                 icon: isChecking
                     ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
                     : const Icon(Icons.refresh),
                 label: Text(
                   isChecking ? 'Checking status...' : 'Check Approval Status',

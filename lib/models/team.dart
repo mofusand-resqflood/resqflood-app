@@ -73,14 +73,8 @@ class Team {
 
   factory Team.fromJson(Map<String, dynamic> json) {
     final rawZone = (json['zone_name'] ?? json['zone'] ?? '').toString().trim();
-    final parsedLoad = _parseInt(
-      json['current_load'] ?? json['active_cases'],
-      fallback: 0,
-    );
-    final parsedMax = _parseInt(
-      json['max_load'] ?? json['capacity'],
-      fallback: 3,
-    );
+    final parsedLoad = _parseInt(json['current_load'] ?? json['active_cases'], fallback: 0);
+    final parsedMax = _parseInt(json['max_load'] ?? json['capacity'], fallback: 3);
 
     return Team(
       id: (json['id'] ?? '').toString(),

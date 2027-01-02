@@ -1,32 +1,32 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
+ 
 import '../../../../models/case_update.dart';
-
+ 
 class CaseTimeline extends StatefulWidget {
   final String caseId;
-
+ 
   /// Tests pass their own rows. In the app this stays null and the rows are
   /// streamed live from `case_updates` for this case.
   final Stream<List<Map<String, dynamic>>>? updatesStream;
-
+ 
   const CaseTimeline({super.key, required this.caseId, this.updatesStream});
-
+ 
   @override
   State<CaseTimeline> createState() => _CaseTimelineState();
 }
-
+ 
 class _CaseTimelineState extends State<CaseTimeline> {
   late final Stream<List<Map<String, dynamic>>> _stream;
-
+ 
   @override
   void initState() {
     super.initState();
     // Opened once, so a rebuild of the details screen does not reconnect.
     _stream = widget.updatesStream ?? _openStream();
   }
-
+ 
   Stream<List<Map<String, dynamic>>> _openStream() {
     try {
       return Supabase.instance.client
@@ -38,11 +38,11 @@ class _CaseTimelineState extends State<CaseTimeline> {
       return Stream.error(error);
     }
   }
-
+ 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-
+ 
     return StreamBuilder<List<Map<String, dynamic>>>(
       stream: _stream,
       builder: (context, snapshot) {
@@ -52,7 +52,7 @@ class _CaseTimelineState extends State<CaseTimeline> {
             child: Center(child: CircularProgressIndicator()),
           );
         }
-
+ 
         if (snapshot.hasError) {
           return Padding(
             padding: const EdgeInsets.all(12),
@@ -63,11 +63,11 @@ class _CaseTimelineState extends State<CaseTimeline> {
             ),
           );
         }
-
+ 
         final updates = (snapshot.data ?? [])
             .map((row) => CaseUpdate.fromJson(row))
             .toList();
-
+ 
         if (updates.isEmpty) {
           return const Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
@@ -77,7 +77,7 @@ class _CaseTimelineState extends State<CaseTimeline> {
             ),
           );
         }
-
+ 
         return Column(
           children: List.generate(updates.length, (index) {
             final update = updates[index];
@@ -93,30 +93,29 @@ class _CaseTimelineState extends State<CaseTimeline> {
     );
   }
 }
-
+ 
 class _TimelineTile extends StatelessWidget {
   final CaseUpdate update;
   final bool isLast;
   final TextTheme textTheme;
-
+ 
   const _TimelineTile({
     required this.update,
     required this.isLast,
     required this.textTheme,
   });
-
+ 
   @override
   Widget build(BuildContext context) {
     // Today: "10:42 AM". Earlier days also show the date: "16 Dec, 10:42 AM".
     final now = DateTime.now();
-    final sameDay =
-        update.createdAt.year == now.year &&
+    final sameDay = update.createdAt.year == now.year &&
         update.createdAt.month == now.month &&
         update.createdAt.day == now.day;
     final timeText = sameDay
         ? DateFormat.jm().format(update.createdAt)
         : DateFormat('d MMM, h:mm a').format(update.createdAt);
-
+ 
     Color dotColor;
     IconData icon;
     switch (update.updateType.toLowerCase()) {
@@ -132,7 +131,7 @@ class _TimelineTile extends StatelessWidget {
         dotColor = Colors.blueGrey;
         icon = Icons.notes;
     }
-
+ 
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -154,7 +153,10 @@ class _TimelineTile extends StatelessWidget {
                 ),
                 if (!isLast)
                   Expanded(
-                    child: Container(width: 2, color: Colors.grey.shade300),
+                    child: Container(
+                      width: 2,
+                      color: Colors.grey.shade300,
+                    ),
                   ),
               ],
             ),

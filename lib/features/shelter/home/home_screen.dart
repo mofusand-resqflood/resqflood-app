@@ -49,9 +49,8 @@ class HomeScreen extends StatelessWidget {
   /// Opens the tab or screen that matches the tapped number.
   void _onMetricTap(BuildContext context, ShelterMetricType type) {
     final VoidCallback? open = switch (type) {
-      ShelterMetricType.pledges =>
-        onOpenPledges ??
-            () => Navigator.of(context).pushNamed(AppRoutes.shelterPledges),
+      ShelterMetricType.pledges => onOpenPledges ??
+          () => Navigator.of(context).pushNamed(AppRoutes.shelterPledges),
       ShelterMetricType.families => onOpenHouseholds,
       ShelterMetricType.space => onOpenOccupancy,
       ShelterMetricType.lowStock => onOpenStockTab,
@@ -60,8 +59,9 @@ class HomeScreen extends StatelessWidget {
       open();
       return;
     }
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('Opening ${type.name}...')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Opening ${type.name}...')),
+    );
   }
 
   @override
@@ -90,14 +90,19 @@ class HomeScreen extends StatelessWidget {
             onMetricTap: (type) => _onMetricTap(context, type),
           ),
         ),
-        ActiveDeliveryCard(onOpenLiveTracking: onOpenLiveTracking),
+        ActiveDeliveryCard(
+          onOpenLiveTracking: onOpenLiveTracking,
+        ),
         QuickLaunchpad(
           onOpenNeeds: onOpenNeedsTab,
           onOpenStock: onOpenStockTab,
           onOpenCheckin: onOpenHouseholds,
           pledgeService: service,
         ),
-        TopNeedCard(sectors: topNeedSectors, pledgeService: service),
+        TopNeedCard(
+          sectors: topNeedSectors,
+          pledgeService: service,
+        ),
         ValueListenableBuilder<List<AidPledge>>(
           valueListenable: service.pledgesNotifier,
           builder: (context, pledges, _) {
@@ -117,12 +122,10 @@ class HomeScreen extends StatelessWidget {
                   ...pledges.map((pledge) {
                     final qtyText =
                         pledge.quantity == pledge.quantity.roundToDouble()
-                        ? pledge.quantity.toInt().toString()
-                        : pledge.quantity.toString();
+                            ? pledge.quantity.toInt().toString()
+                            : pledge.quantity.toString();
                     return Card(
-                      key: Key(
-                        'offered_pledge_card_${pledge.id ?? pledge.aidType}',
-                      ),
+                      key: Key('offered_pledge_card_${pledge.id ?? pledge.aidType}'),
                       margin: const EdgeInsets.only(bottom: 10),
                       child: ListTile(
                         leading: CircleAvatar(

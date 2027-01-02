@@ -54,7 +54,9 @@ OsrmRouteService fakeService(
           ),
       ];
       final isVia = points.length > 2;
-      final line = isVia && bypassWorks ? points : [points.first, points.last];
+      final line = isVia && bypassWorks
+          ? points
+          : [points.first, points.last];
       return OsrmHttpResponse(200, _body(line, isVia ? 3100 : 2200));
     },
   );
@@ -132,7 +134,11 @@ void main() {
   ) async {
     RouteComparison? shown;
     await tester.pumpWidget(
-      panel(fakeService([]), avoid: const [], onRouteChanged: (c) => shown = c),
+      panel(
+        fakeService([]),
+        avoid: const [],
+        onRouteChanged: (c) => shown = c,
+      ),
     );
     await tester.pumpAndSettle();
     expect(shown?.safe.points.last, victim);
@@ -171,9 +177,7 @@ void main() {
     expect(calls, hasLength(2));
   });
 
-  testWidgets('opening with nothing to route to does not crash', (
-    tester,
-  ) async {
+  testWidgets('opening with nothing to route to does not crash', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(

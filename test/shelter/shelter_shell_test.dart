@@ -28,17 +28,16 @@ void main() {
   });
 
   group('RQF-409 ShelterShell', () {
-    testWidgets(
-      'shows the six tabs: Home, Needs, Stock, Check-in, Deliver, Chat',
-      (tester) async {
-        await tester.pumpWidget(_buildShell());
-        await tester.pump();
+    testWidgets('shows the six tabs: Home, Needs, Stock, Check-in, Deliver, Chat', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_buildShell());
+      await tester.pump();
 
-        for (final tab in _tabs) {
-          expect(_navLabel(tab), findsOneWidget);
-        }
-      },
-    );
+      for (final tab in _tabs) {
+        expect(_navLabel(tab), findsOneWidget);
+      }
+    });
 
     testWidgets('keeps all six tabs mounted in one IndexedStack', (
       tester,
@@ -124,3 +123,5 @@ void main() {
     });
   });
 }
+
+ 

@@ -74,9 +74,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
     setState(() => _isLoading = true);
 
     final fullName = _nameController.text.trim();
-    final formattedPhone = _authService.formatMalaysianPhone(
-      _phoneController.text.trim(),
-    );
+    final formattedPhone =
+    _authService.formatMalaysianPhone(_phoneController.text.trim());
     final homeAddress = _addressController.text.trim();
 
     try {
@@ -132,8 +131,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
               children: [
                 Text(
                   'Create Resident Account',
-                  style: Theme.of(context).textTheme.headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.bold),
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -211,13 +211,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
                   onPressed: _isLoading ? null : _handleSignUp,
                   child: _isLoading
                       ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
+                    height: 20,
+                    width: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
                       : const Text('Send Verification Code'),
                 ),
               ],

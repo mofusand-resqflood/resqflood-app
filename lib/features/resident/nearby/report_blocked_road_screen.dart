@@ -1,12 +1,10 @@
 import 'dart:async';
 import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
 import '../../../services/offline_queue_service.dart';
 
 /// A GPS point for the report.
@@ -42,8 +40,7 @@ class ReportBlockedRoadScreen extends StatefulWidget {
   final Future<void> Function(Map<String, dynamic> payload)? queueReport;
 
   @override
-  State<ReportBlockedRoadScreen> createState() =>
-      _ReportBlockedRoadScreenState();
+  State<ReportBlockedRoadScreen> createState() => _ReportBlockedRoadScreenState();
 }
 
 class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
@@ -84,8 +81,7 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
       LocationPermission permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.denied)
-          throw Exception('Location permissions denied.');
+        if (permission == LocationPermission.denied) throw Exception('Location permissions denied.');
       }
 
       final position = await Geolocator.getCurrentPosition();
@@ -100,10 +96,7 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
       if (mounted) {
         setState(() => _isFetchingLocation = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Could not get location: $e'),
-            backgroundColor: Colors.red,
-          ),
+          SnackBar(content: Text('Could not get location: $e'), backgroundColor: Colors.red),
         );
       }
     }
@@ -155,9 +148,7 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
 
     if (_latitude == null || _longitude == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Waiting for GPS location... Please try again.'),
-        ),
+        const SnackBar(content: Text('Waiting for GPS location... Please try again.')),
       );
       return;
     }
@@ -213,15 +204,14 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
     try {
       // 3. Try to save directly to Supabase (Online). The report stays
       // "pending" until a responder verifies it.
-      await (widget.insertReport ?? _insertOnServer)(reportData)
-          .timeout(roadReportNetworkTimeout);
+      await (widget.insertReport ?? _insertOnServer)(
+        reportData,
+      ).timeout(roadReportNetworkTimeout);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              'Report submitted. It is pending verification.$photoNote',
-            ),
+            content: Text('Report submitted. It is pending verification.$photoNote'),
             backgroundColor: Colors.green,
           ),
         );
@@ -264,10 +254,7 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
       } catch (queueError) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Failed to save report: $queueError'),
-              backgroundColor: Colors.red,
-            ),
+            SnackBar(content: Text('Failed to save report: $queueError'), backgroundColor: Colors.red),
           );
         }
       }
@@ -339,11 +326,7 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
             OutlinedButton.icon(
               onPressed: _pickImage,
               icon: const Icon(Icons.camera_alt),
-              label: Text(
-                _imageFile == null
-                    ? 'Take a Photo (Optional)'
-                    : 'Photo Attached',
-              ),
+              label: Text(_imageFile == null ? 'Take a Photo (Optional)' : 'Photo Attached'),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 16),
               ),
@@ -356,19 +339,19 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
                 borderRadius: BorderRadius.circular(8),
                 child: kIsWeb
                     ? Image.network(
-                        _imageFile!.path,
-                        height: 200,
-                        fit: BoxFit.cover,
-                      )
+                  _imageFile!.path,
+                  height: 200,
+                  fit: BoxFit.cover,
+                )
                     : Image.file(
-                        File(_imageFile!.path),
-                        height: 200,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => const SizedBox(
-                          height: 200,
-                          child: Center(child: Icon(Icons.image_not_supported)),
-                        ),
-                      ),
+                  File(_imageFile!.path),
+                  height: 200,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const SizedBox(
+                    height: 200,
+                    child: Center(child: Icon(Icons.image_not_supported)),
+                  ),
+                ),
               ),
             ],
 
@@ -380,14 +363,7 @@ class _ReportBlockedRoadScreenState extends State<ReportBlockedRoadScreen> {
               child: FilledButton(
                 onPressed: _isLoading ? null : _submitReport,
                 child: _isLoading
-                    ? const SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: CircularProgressIndicator(
-                          color: Colors.white,
-                          strokeWidth: 2,
-                        ),
-                      )
+                    ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                     : const Text('Submit Report'),
               ),
             ),

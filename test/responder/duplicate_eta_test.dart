@@ -246,10 +246,7 @@ void main() {
       );
 
       expect(find.byKey(const Key('eta_delay_banner')), findsOneWidget);
-      expect(
-        find.text('Your rescue team is delayed by 45 min'),
-        findsOneWidget,
-      );
+      expect(find.text('Your rescue team is delayed by 45 min'), findsOneWidget);
       expect(find.text('blocked bridge'), findsOneWidget);
       expect(find.textContaining('2:05 PM'), findsOneWidget);
     });

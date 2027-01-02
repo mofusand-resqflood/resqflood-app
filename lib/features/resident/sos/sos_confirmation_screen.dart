@@ -113,7 +113,8 @@ class _SosConfirmationScreenState extends State<SosConfirmationScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const TrText('Rescue request'),
+        title: const TrText(
+'Rescue request'),
         automaticallyImplyLeading: false,
       ),
       body: SafeArea(
@@ -147,7 +148,7 @@ class _SosConfirmationScreenState extends State<SosConfirmationScreen> {
             if (result != null) ...[
               const SizedBox(height: 24),
               const TrText(
-                'Case ID',
+'Case ID',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
@@ -155,7 +156,7 @@ class _SosConfirmationScreenState extends State<SosConfirmationScreen> {
               SelectableText(result.id, textAlign: TextAlign.center),
               const SizedBox(height: 8),
               const TrText(
-                'Use this same case ID when contacting responders.',
+'Use this same case ID when contacting responders.',
                 textAlign: TextAlign.center,
               ),
             ],
@@ -168,14 +169,16 @@ class _SosConfirmationScreenState extends State<SosConfirmationScreen> {
                   (_) => false,
                 );
               },
-              child: const TrText('Return to Home'),
+              child: const TrText(
+'Return to Home'),
             ),
             if (!queued)
               TextButton(
                 onPressed: () {
                   Navigator.pushNamed(context, AppRoutes.activeRequest);
                 },
-                child: const TrText('View active request'),
+                child: const TrText(
+'View active request'),
               ),
           ],
         ),

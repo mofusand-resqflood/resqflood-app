@@ -5,17 +5,18 @@
 // on who may update; this service also checks the role first so the screen
 // can show a clear message.
 import 'package:supabase_flutter/supabase_flutter.dart';
-
+ 
 import '../models/equipment_item.dart';
 import '../models/rescue_case.dart';
-
+ 
 typedef EquipmentStreamLoader = Stream<List<EquipmentItem>> Function();
 typedef RoleReader = Future<String?> Function();
-typedef EquipmentWriter = Future<List<Map<String, dynamic>>> Function(
-  String equipmentId,
-  Map<String, dynamic> values,
-);
-
+typedef EquipmentWriter =
+    Future<List<Map<String, dynamic>>> Function(
+      String equipmentId,
+      Map<String, dynamic> values,
+    );
+ 
 class EquipmentService {
   EquipmentService({
     EquipmentStreamLoader? streamLoader,
@@ -24,16 +25,16 @@ class EquipmentService {
   }) : _streamLoader = streamLoader,
        _roleReader = roleReader,
        _writer = writer;
-
+ 
   final EquipmentStreamLoader? _streamLoader;
   final RoleReader? _roleReader;
   final EquipmentWriter? _writer;
-
+ 
   /// Streams equipment joined with team names for grouping by unit.
   Stream<List<EquipmentItem>> watchEquipment() {
     final loader = _streamLoader;
     if (loader != null) return loader();
-
+ 
     // Supabase may not be started (for example in widget tests). Give the
     // screen an error to show instead of crashing the build.
     final SupabaseClient client;
@@ -44,19 +45,19 @@ class EquipmentService {
         Exception('Equipment is not available right now.'),
       );
     }
-
+ 
     return client
         .from('equipment')
         .stream(primaryKey: ['id'])
         .order('name', ascending: true)
         .asyncMap((rows) async {
           final teams = await client.from('teams').select('id, name');
-
+ 
           final teamMap = {
             for (final t in teams)
               t['id'].toString(): t['name']?.toString() ?? 'Unit',
           };
-
+ 
           return rows.map((row) {
             final merged = Map<String, dynamic>.from(row);
             merged['team_name'] =
@@ -65,11 +66,11 @@ class EquipmentService {
           }).toList();
         });
   }
-
+ 
   Future<String?> _currentRole() async {
     final reader = _roleReader;
     if (reader != null) return reader();
-
+ 
     final client = Supabase.instance.client;
     final userId = client.auth.currentUser?.id;
     if (userId == null) return null;
@@ -80,7 +81,7 @@ class EquipmentService {
         .maybeSingle();
     return profile?['role']?.toString();
   }
-
+ 
   /// Updates quantity and availability.
   ///
   /// RLS can silently match zero rows (for example a team lead editing
@@ -101,13 +102,13 @@ class EquipmentService {
     if (quantity < 0) {
       throw Exception('Quantity cannot be negative.');
     }
-
+ 
     final values = <String, dynamic>{
       'quantity': quantity,
       'is_available': isAvailable,
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     };
-
+ 
     final writer = _writer;
     final List<Map<String, dynamic>> changed;
     if (writer != null) {
@@ -120,12 +121,12 @@ class EquipmentService {
           .select('id');
       changed = [for (final row in rows) Map<String, dynamic>.from(row)];
     }
-
+ 
     if (changed.isEmpty) {
       throw Exception('You can only update the equipment of your own unit.');
     }
   }
-
+ 
   /// RQF-390: 4 passed is ready, 2 or 3 is low readiness, fewer is unready.
   static String computeReadinessStatus({
     required bool fuelBatteryOk,
@@ -227,7 +228,7 @@ class EquipmentService {
     }
     return required;
   }
-
+ 
   /// Picks the team that has the most ready gear for the case.
   /// Only teams in [availableTeamIds] count, so the suggestion is never a
   /// team that cannot be assigned. Returns null when no team qualifies.
@@ -244,7 +245,7 @@ class EquipmentService {
       scores[item.teamId] = (scores[item.teamId] ?? 0) + item.quantity;
     }
     if (scores.isEmpty) return null;
-
+ 
     final ids = scores.keys.toList()..sort();
     var best = ids.first;
     for (final id in ids) {
@@ -252,7 +253,7 @@ class EquipmentService {
     }
     return best;
   }
-
+ 
   /// AI suggestion connected to equipment: only ready gear counts
   /// (available and quantity above zero).
   Future<String?> suggestTeamForCase(
@@ -266,7 +267,7 @@ class EquipmentService {
       availableTeamIds: availableTeamIds,
     );
   }
-
+ 
   /// Summary counts of ready equipment by category.
   Future<Map<String, int>> availableEquipmentCounts() async {
     final items = await watchEquipment().first;
@@ -279,3 +280,4 @@ class EquipmentService {
     return counts;
   }
 }
+ 

@@ -25,18 +25,8 @@ RescueCase deepWaterCase() {
 }
 
 final teams = [
-  Team(
-    id: 't-boat',
-    name: 'Alpha Boat Team',
-    zoneName: 'Zone A',
-    status: 'available',
-  ),
-  Team(
-    id: 't-land',
-    name: 'Beta Land Team',
-    zoneName: 'Zone B',
-    status: 'available',
-  ),
+  Team(id: 't-boat', name: 'Alpha Boat Team', zoneName: 'Zone A', status: 'available'),
+  Team(id: 't-land', name: 'Beta Land Team', zoneName: 'Zone B', status: 'available'),
 ];
 
 EquipmentItem gear(String id, String category, String teamId) {
@@ -103,9 +93,8 @@ void main() {
     expect(reasonText(tester), contains('Fibre Rescue Boat'));
   });
 
-  testWidgets('says the stock was not checked when the inventory fails', (
-    tester,
-  ) async {
+  testWidgets('says the stock was not checked when the inventory fails',
+      (tester) async {
     await showCard(tester, teamList: teams, equipment: EquipmentService());
 
     expect(find.text('Stock not checked'), findsOneWidget);
@@ -154,3 +143,4 @@ void main() {
     expect(find.byKey(const Key('suggestion_none')), findsOneWidget);
   });
 }
+ 

@@ -58,20 +58,13 @@ class SectorNeed {
     if (total <= 0) return 0;
     final covered = items.fold<int>(
       0,
-      (sum, item) =>
-          sum +
-          math.min(
-            math.max(0, item.availableStock),
-            math.max(0, item.unmetQuantity),
-          ),
+          (sum, item) => sum + math.min(math.max(0, item.availableStock), math.max(0, item.unmetQuantity)),
     );
     return math.min(100, ((covered / total) * 100).round());
   }
 
   double get score =>
-      ((severity * 20) +
-      (math.min(unmetTotal, 100) * 0.5) +
-      (stockMatchPercent * 0.5));
+      ((severity * 20) + (math.min(unmetTotal, 100) * 0.5) + (stockMatchPercent * 0.5));
 
   Map<String, dynamic> toJson() => {
     'area': area,
@@ -129,17 +122,12 @@ class TopNeedRecommendation {
     if (n.contains('infant') || n.contains('baby') || n.contains('elder')) {
       return 'Baby & Elderly Care';
     }
-    if (n.contains('water') ||
-        n.contains('rice') ||
-        n.contains('food') ||
+    if (n.contains('water') || n.contains('rice') || n.contains('food') ||
         n.contains('meal')) {
       return 'Food & Water';
     }
     if (n.contains('hygiene') || n.contains('sanitary')) return 'Hygiene';
-    if (n.contains('bedding') ||
-        n.contains('blanket') ||
-        n.contains('mattress') ||
-        n.contains('tent')) {
+    if (n.contains('bedding') || n.contains('blanket') || n.contains('mattress') || n.contains('tent')) {
       return 'Bedding & Shelter';
     }
     if (n.contains('medic') || n.contains('first aid')) return 'Medical';
@@ -147,9 +135,9 @@ class TopNeedRecommendation {
   }
 
   factory TopNeedRecommendation.fromSector(
-    SectorNeed sector, {
-    required bool usedFallback,
-  }) {
+      SectorNeed sector, {
+        required bool usedFallback,
+      }) {
     final unmet = sector.unmetTotal;
     final match = sector.stockMatchPercent;
     return TopNeedRecommendation(
@@ -170,9 +158,9 @@ class TopNeedRecommendation {
     final rawItems = json['items'];
     final items = rawItems is List
         ? rawItems
-              .whereType<Map<String, dynamic>>()
-              .map(SectorNeedItem.fromJson)
-              .toList()
+        .whereType<Map<String, dynamic>>()
+        .map(SectorNeedItem.fromJson)
+        .toList()
         : <SectorNeedItem>[];
     return TopNeedRecommendation(
       area: (json['area'] as String?)?.trim() ?? 'Unknown Area',
@@ -193,66 +181,36 @@ const List<SectorNeed> kSampleSectors = [
     area: 'Sector 1',
     severity: 2,
     items: [
-      SectorNeedItem(
-        name: 'Blankets',
-        unmetQuantity: 40,
-        unit: 'pcs',
-        availableStock: 25,
-      ),
+      SectorNeedItem(name: 'Blankets', unmetQuantity: 40, unit: 'pcs', availableStock: 25),
     ],
   ),
   SectorNeed(
     area: 'Sector 2',
     severity: 3,
     items: [
-      SectorNeedItem(
-        name: 'Rice Packs',
-        unmetQuantity: 60,
-        unit: 'kg',
-        availableStock: 40,
-      ),
+      SectorNeedItem(name: 'Rice Packs', unmetQuantity: 60, unit: 'kg', availableStock: 40),
     ],
   ),
   SectorNeed(
     area: 'Sector 3',
     severity: 4,
     items: [
-      SectorNeedItem(
-        name: 'Hygiene Kits',
-        unmetQuantity: 55,
-        unit: 'kits',
-        availableStock: 20,
-      ),
+      SectorNeedItem(name: 'Hygiene Kits', unmetQuantity: 55, unit: 'kits', availableStock: 20),
     ],
   ),
   SectorNeed(
     area: 'Sector 4',
     severity: 5,
     items: [
-      SectorNeedItem(
-        name: 'Drinking Water',
-        unmetQuantity: 120,
-        unit: 'bottles',
-        availableStock: 100,
-      ),
-      SectorNeedItem(
-        name: 'Infant Nutrition',
-        unmetQuantity: 45,
-        unit: 'packs',
-        availableStock: 35,
-      ),
+      SectorNeedItem(name: 'Drinking Water', unmetQuantity: 120, unit: 'bottles', availableStock: 100),
+      SectorNeedItem(name: 'Infant Nutrition', unmetQuantity: 45, unit: 'packs', availableStock: 35),
     ],
   ),
   SectorNeed(
     area: 'Sector 5',
     severity: 3,
     items: [
-      SectorNeedItem(
-        name: 'Flashlights',
-        unmetQuantity: 30,
-        unit: 'pcs',
-        availableStock: 30,
-      ),
+      SectorNeedItem(name: 'Flashlights', unmetQuantity: 30, unit: 'pcs', availableStock: 30),
     ],
   ),
 ];
@@ -267,9 +225,7 @@ class DispatchMatchService {
 
   /// Rule-based fallback: picks the sector with the largest total unmet need
   /// (tie-broken by highest severity).
-  static TopNeedRecommendation computeRuleBasedTopNeed(
-    List<SectorNeed> sectors,
-  ) {
+  static TopNeedRecommendation computeRuleBasedTopNeed(List<SectorNeed> sectors) {
     final sorted = List<SectorNeed>.from(sectors)
       ..sort((a, b) {
         final byUnmet = b.unmetTotal.compareTo(a.unmetTotal);

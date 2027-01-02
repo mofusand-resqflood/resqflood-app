@@ -17,7 +17,10 @@ class ChatMessageItem {
 }
 
 class MessageBubble extends StatelessWidget {
-  const MessageBubble({super.key, required this.message});
+  const MessageBubble({
+    super.key,
+    required this.message,
+  });
 
   final ChatMessageItem message;
 
@@ -26,8 +29,7 @@ class MessageBubble extends StatelessWidget {
     final theme = Theme.of(context);
     final isUser = message.isUser;
     final isOffline = message.status == ChatbotResponseStatus.offline;
-    final isWarning =
-        message.status == ChatbotResponseStatus.outsideProcedures ||
+    final isWarning = message.status == ChatbotResponseStatus.outsideProcedures ||
         message.status == ChatbotResponseStatus.error;
 
     Color bubbleColor;
@@ -100,24 +102,24 @@ class MessageBubble extends StatelessWidget {
                 children: message.matchedTopics
                     .map(
                       (topic) => Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.green.shade50,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: Colors.green.shade200),
-                        ),
-                        child: Text(
-                          'Approved Guide: $topic',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: Colors.green.shade800,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.green.shade50,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.green.shade200),
+                    ),
+                    child: Text(
+                      'Approved Guide: $topic',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: Colors.green.shade800,
+                        fontWeight: FontWeight.w600,
                       ),
-                    )
+                    ),
+                  ),
+                )
                     .toList(),
               ),
               const SizedBox(height: 8),

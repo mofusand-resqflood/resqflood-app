@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 import '../../../models/saved_topic.dart';
 import '../../../services/chatbot_service.dart';
@@ -6,7 +6,10 @@ import '../../../services/topic_repository.dart';
 import 'chatbot_screen.dart';
 import 'topic_detail_screen.dart';
 
-enum AskTabSection { savedTopics, askAi }
+enum AskTabSection {
+  savedTopics,
+  askAi,
+}
 
 class ChatbotTab extends StatefulWidget {
   const ChatbotTab({

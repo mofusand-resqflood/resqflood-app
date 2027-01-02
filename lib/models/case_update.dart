@@ -7,7 +7,7 @@ class CaseUpdate {
   final String actorName;
   final String actorRole;
   final DateTime createdAt;
-
+ 
   CaseUpdate({
     required this.id,
     required this.caseId,
@@ -18,7 +18,7 @@ class CaseUpdate {
     required this.actorRole,
     required this.createdAt,
   });
-
+ 
   factory CaseUpdate.fromJson(Map<String, dynamic> json) {
     return CaseUpdate(
       id: json['id']?.toString() ?? '',
@@ -36,7 +36,7 @@ class CaseUpdate {
           : DateTime.now(),
     );
   }
-
+ 
   Map<String, dynamic> toJson() {
     return {
       'case_id': caseId,
@@ -47,7 +47,7 @@ class CaseUpdate {
       'actor_role': actorRole,
     };
   }
-
+ 
   String get formattedRole {
     switch (actorRole.toLowerCase()) {
       case 'resident':

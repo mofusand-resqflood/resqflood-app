@@ -78,8 +78,7 @@ class AiService {
     }
 
     final connectivityResults = await Connectivity().checkConnectivity();
-    final isOffline =
-        connectivityResults.isEmpty ||
+    final isOffline = connectivityResults.isEmpty ||
         connectivityResults.every((r) => r == ConnectivityResult.none);
 
     if (isOffline) {
@@ -90,7 +89,10 @@ class AiService {
 
     try {
       final response = await Supabase.instance.client.functions
-          .invoke('extract-sos-info', body: {'message': trimmed})
+          .invoke(
+        'extract-sos-info',
+        body: {'message': trimmed},
+      )
           .timeout(_timeout);
 
       if (response.status != 200) {

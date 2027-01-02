@@ -275,10 +275,8 @@ class PpsDropoffException implements Exception {
 }
 
 /// Saves the drop-off of one mission. Tests replace this with a fake.
-typedef PpsDropoffRecorder = Future<PpsDropoffResult> Function(
-  String missionId,
-  PpsDropoff dropoff,
-);
+typedef PpsDropoffRecorder =
+    Future<PpsDropoffResult> Function(String missionId, PpsDropoff dropoff);
 
 /// Result of one saved status change.
 class MissionStatusUpdate {
@@ -382,7 +380,9 @@ class SupabaseMissionStatusBackend implements MissionStatusBackend {
       'id, status, latitude, longitude, last_known_eta_minutes, updated_at';
 
   @override
-  Future<Map<String, dynamic>?> fetchCurrentMission({String? requestId}) async {
+  Future<Map<String, dynamic>?> fetchCurrentMission({
+    String? requestId,
+  }) async {
     final userId = _db.auth.currentUser?.id;
     if (userId == null) return null;
 

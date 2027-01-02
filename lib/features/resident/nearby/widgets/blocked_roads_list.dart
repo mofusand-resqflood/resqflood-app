@@ -11,15 +11,18 @@ class BlockedRoadsList extends StatelessWidget {
   final BlockedRoadService? blockedRoadService;
 
   String _verificationTimeLabel(DateTime? verifiedAt) {
-    if (verifiedAt == null) {
-      return 'Verification time unavailable';
-    }
-
-    final localTime = verifiedAt.toLocal();
-    final formatted = DateFormat('dd/MM/yyyy HH:mm', 'en_US').format(localTime);
-
-    return 'Verified: $formatted (local time)';
+  if (verifiedAt == null) {
+    return 'Verification time unavailable';
   }
+
+  final localTime = verifiedAt.toLocal();
+  final formatted = DateFormat(
+    'dd/MM/yyyy HH:mm',
+    'en_US',
+  ).format(localTime);
+
+  return 'Verified: $formatted (local time)';
+}
 
   @override
   Widget build(BuildContext context) {
@@ -93,11 +96,11 @@ class BlockedRoadsList extends StatelessWidget {
                         Text(
                           _verificationTimeLabel(road.verifiedAt),
                           style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.red.shade700,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          fontSize: 11,
+                          color: Colors.red.shade700,
+                          fontWeight: FontWeight.w600,
                         ),
+                      ),
                       ],
                     ),
                   ),

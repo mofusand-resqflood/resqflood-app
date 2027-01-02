@@ -43,7 +43,6 @@ class _UnloadingChecklistSectionState extends State<UnloadingChecklistSection> {
       return Stream<T>.value(empty);
     }
   }
-
   final TextEditingController _notesController = TextEditingController();
   bool _confirming = false;
   String? _error;
@@ -67,9 +66,7 @@ class _UnloadingChecklistSectionState extends State<UnloadingChecklistSection> {
       );
       messenger.showSnackBar(
         const SnackBar(
-          content: Text(
-            'Unloading checklist confirmed. Proof of delivery can now be signed.',
-          ),
+          content: Text('Unloading checklist confirmed. Proof of delivery can now be signed.'),
           backgroundColor: Colors.green,
         ),
       );
@@ -94,9 +91,7 @@ class _UnloadingChecklistSectionState extends State<UnloadingChecklistSection> {
             final checkedCount = items.where((i) => i.isChecked).length;
             final allChecked = ConvoyCargoItem.allChecked(items);
             final canConfirm = !complete && !_confirming && allChecked;
-            final discrepancyCount = items
-                .where((i) => i.hasDiscrepancy)
-                .length;
+            final discrepancyCount = items.where((i) => i.hasDiscrepancy).length;
 
             return Container(
               key: const Key('unloading_checklist_section'),
@@ -111,10 +106,7 @@ class _UnloadingChecklistSectionState extends State<UnloadingChecklistSection> {
                 children: [
                   Row(
                     children: [
-                      const Icon(
-                        Icons.fact_check_outlined,
-                        color: Color(0xFF0A3D8A),
-                      ),
+                      const Icon(Icons.fact_check_outlined, color: Color(0xFF0A3D8A)),
                       const SizedBox(width: 8),
                       const Expanded(
                         child: Text(
@@ -129,10 +121,7 @@ class _UnloadingChecklistSectionState extends State<UnloadingChecklistSection> {
                       if (complete)
                         Container(
                           key: const Key('checklist_confirmed_badge'),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
                             color: Colors.green.shade50,
                             borderRadius: BorderRadius.circular(8),
@@ -173,10 +162,7 @@ class _UnloadingChecklistSectionState extends State<UnloadingChecklistSection> {
                         if (discrepancyCount > 0) ...[
                           const SizedBox(width: 8),
                           Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
                               color: Colors.orange.shade50,
                               borderRadius: BorderRadius.circular(8),
@@ -196,7 +182,7 @@ class _UnloadingChecklistSectionState extends State<UnloadingChecklistSection> {
                     ),
                     const SizedBox(height: 8),
                     ...items.map(
-                      (cargo) => _CargoChecklistTile(
+                          (cargo) => _CargoChecklistTile(
                         cargo: cargo,
                         disabled: complete || _confirming,
                         service: _service,
@@ -238,13 +224,13 @@ class _UnloadingChecklistSectionState extends State<UnloadingChecklistSection> {
                         onPressed: canConfirm ? _confirm : null,
                         icon: _confirming
                             ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
                             : const Icon(Icons.verified_outlined),
                         label: Text(
                           complete
@@ -335,9 +321,7 @@ class _CargoChecklistTile extends StatelessWidget {
           Checkbox(
             key: Key('cargo_check_${cargo.id}'),
             value: cargo.isChecked,
-            onChanged: disabled
-                ? null
-                : (v) => _toggleChecked(context, v == true),
+            onChanged: disabled ? null : (v) => _toggleChecked(context, v == true),
           ),
           Expanded(
             child: Column(
@@ -353,8 +337,8 @@ class _CargoChecklistTile extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   'Expected: $expectedText ${cargo.unit} · Received: $receivedText ${cargo.unit}'
-                  '${cargo.damagedQuantity > 0 ? ' · Damaged: ${_fmt(cargo.damagedQuantity)}' : ''}'
-                  '${cargo.missingQuantity > 0 ? ' · Missing: ${_fmt(cargo.missingQuantity)}' : ''}',
+                      '${cargo.damagedQuantity > 0 ? ' · Damaged: ${_fmt(cargo.damagedQuantity)}' : ''}'
+                      '${cargo.missingQuantity > 0 ? ' · Missing: ${_fmt(cargo.missingQuantity)}' : ''}',
                   style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
                 ),
                 if ((cargo.storageNote ?? '').trim().isNotEmpty)
@@ -362,10 +346,7 @@ class _CargoChecklistTile extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(
                       'Note: ${cargo.storageNote}',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Colors.grey.shade600,
-                      ),
+                      style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                     ),
                   ),
               ],
@@ -407,18 +388,14 @@ class _CargoAdjustSheetState extends State<_CargoAdjustSheet> {
   @override
   void initState() {
     super.initState();
-    _receivedController = TextEditingController(
-      text: _fmt(widget.cargo.effectiveReceived),
-    );
-    _damagedController = TextEditingController(
-      text: _fmt(widget.cargo.damagedQuantity),
-    );
-    _missingController = TextEditingController(
-      text: _fmt(widget.cargo.missingQuantity),
-    );
-    _noteController = TextEditingController(
-      text: widget.cargo.storageNote ?? '',
-    );
+    _receivedController =
+        TextEditingController(text: _fmt(widget.cargo.effectiveReceived));
+    _damagedController =
+        TextEditingController(text: _fmt(widget.cargo.damagedQuantity));
+    _missingController =
+        TextEditingController(text: _fmt(widget.cargo.missingQuantity));
+    _noteController =
+        TextEditingController(text: widget.cargo.storageNote ?? '');
   }
 
   @override
@@ -498,10 +475,7 @@ class _CargoAdjustSheetState extends State<_CargoAdjustSheet> {
               const SizedBox(height: 12),
               Text(
                 widget.cargo.itemName,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               Text(
                 'Expected: ${_fmt(widget.cargo.expectedQuantity)} ${widget.cargo.unit}',
@@ -514,9 +488,7 @@ class _CargoAdjustSheetState extends State<_CargoAdjustSheet> {
                     child: TextField(
                       key: const Key('cargo_received_field'),
                       controller: _receivedController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       decoration: InputDecoration(
                         labelText: 'Received (${widget.cargo.unit})',
                         border: const OutlineInputBorder(),

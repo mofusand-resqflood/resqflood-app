@@ -14,24 +14,24 @@ import 'package:resqflood_app/services/offline_pack_service.dart';
 const _center = LatLng(3.0738, 101.5183);
 
 Shelter _shelter(String id, double lat, double lng) => Shelter(
-  id: id,
-  name: 'Shelter $id',
-  address: 'Address $id',
-  latitude: lat,
-  longitude: lng,
-  capacity: 100,
-  currentOccupancy: 40,
-  status: 'open',
-);
+      id: id,
+      name: 'Shelter $id',
+      address: 'Address $id',
+      latitude: lat,
+      longitude: lng,
+      capacity: 100,
+      currentOccupancy: 40,
+      status: 'open',
+    );
 
 BlockedRoad _road(String id, double lat, double lng) => BlockedRoad(
-  id: id,
-  roadName: 'Road $id',
-  note: 'Flooded',
-  latitude: lat,
-  longitude: lng,
-  status: 'verified',
-);
+      id: id,
+      roadName: 'Road $id',
+      note: 'Flooded',
+      latitude: lat,
+      longitude: lng,
+      status: 'verified',
+    );
 
 /// In-memory stand-in for Supabase and the tile server.
 class FakeRemote implements OfflinePackRemote {
@@ -133,7 +133,8 @@ void main() {
       final plan = service.planFor(_area);
       final progress = <OfflinePackProgress>[];
 
-      final manifest = await service.download(plan, onProgress: progress.add);
+      final manifest =
+          await service.download(plan, onProgress: progress.add);
 
       // Progress goes up and ends at 100%.
       expect(progress.first.fraction, 0);
@@ -187,19 +188,9 @@ void main() {
     });
 
     test('uses the server depth model when there is one', () async {
-      remote.serverModel = Uint8List.fromList([
-        0,
-        0,
-        0,
-        0,
-        0x54,
-        0x46,
-        0x4C,
-        0x33,
-        1,
-        2,
-        3,
-      ]);
+      remote.serverModel = Uint8List.fromList(
+        [0, 0, 0, 0, 0x54, 0x46, 0x4C, 0x33, 1, 2, 3],
+      );
       final manifest = await service.download(service.planFor(_area));
       expect(manifest.depthModelSource, DepthModelSource.server);
       expect(manifest.depthModelValid, isTrue);
@@ -274,8 +265,11 @@ void main() {
     bool shows(String key) => find.byKey(Key(key)).evaluate().isNotEmpty;
 
     Widget app() => MaterialApp(
-      home: DownloadMyAreaScreen(service: service, locate: () async => _center),
-    );
+          home: DownloadMyAreaScreen(
+            service: service,
+            locate: () async => _center,
+          ),
+        );
 
     testWidgets('downloads, shows size, then deletes', (tester) async {
       await tester.pumpWidget(app());
@@ -309,9 +303,8 @@ void main() {
       expect(await tester.runAsync(service.loadManifest), isNull);
     });
 
-    testWidgets('shows progress while downloading and can cancel', (
-      tester,
-    ) async {
+    testWidgets('shows progress while downloading and can cancel',
+        (tester) async {
       remote.holdTiles = Completer<void>();
       await tester.pumpWidget(app());
       await settle(tester, () => shows('downloadAreaChooseCard'));

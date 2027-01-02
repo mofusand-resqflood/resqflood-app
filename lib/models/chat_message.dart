@@ -23,8 +23,7 @@ class ChatChannel {
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? 'Channel',
       description: json['description']?.toString() ?? '',
-      channelType: (json['channel_type'] ?? json['type'] ?? 'agency')
-          .toString(),
+      channelType: (json['channel_type'] ?? json['type'] ?? 'agency').toString(),
       organisationId: json['organisation_id']?.toString(),
       district: json['district']?.toString(),
       createdAt: created == null

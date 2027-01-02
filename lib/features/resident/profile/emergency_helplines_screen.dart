@@ -34,10 +34,8 @@ class _EmergencyHelplinesScreenState extends State<EmergencyHelplinesScreen> {
     final messenger = ScaffoldMessenger.of(context);
 
     try {
-      final launched = await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
+      final launched =
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
 
       if (!launched) {
         await Clipboard.setData(ClipboardData(text: number));
@@ -75,9 +73,7 @@ class _EmergencyHelplinesScreenState extends State<EmergencyHelplinesScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          isMalay ? 'Talian Bantuan Banjir' : 'Flood Emergency Helplines',
-        ),
+        title: Text(isMalay ? 'Talian Bantuan Banjir' : 'Flood Emergency Helplines'),
       ),
       body: FutureBuilder<List<EmergencyHelpline>>(
         future: _future,
@@ -136,9 +132,7 @@ class _EmergencyHelplinesScreenState extends State<EmergencyHelplinesScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-              ...helplines.map(
-                (item) => _buildCard(context, item, isMalay, theme),
-              ),
+              ...helplines.map((item) => _buildCard(context, item, isMalay, theme)),
             ],
           );
         },
@@ -147,11 +141,11 @@ class _EmergencyHelplinesScreenState extends State<EmergencyHelplinesScreen> {
   }
 
   Widget _buildCard(
-    BuildContext context,
-    EmergencyHelpline item,
-    bool isMalay,
-    ThemeData theme,
-  ) {
+      BuildContext context,
+      EmergencyHelpline item,
+      bool isMalay,
+      ThemeData theme,
+      ) {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -178,14 +172,15 @@ class _EmergencyHelplinesScreenState extends State<EmergencyHelplinesScreen> {
               ],
             ),
             const SizedBox(height: 6),
-            Text(item.service(isMalay), style: theme.textTheme.bodySmall),
+            Text(
+              item.service(isMalay),
+              style: theme.textTheme.bodySmall,
+            ),
             if (item.notes(isMalay).isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(
                 item.notes(isMalay),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: Colors.grey.shade700,
-                ),
+                style: theme.textTheme.bodySmall?.copyWith(color: Colors.grey.shade700),
               ),
             ],
             const SizedBox(height: 10),

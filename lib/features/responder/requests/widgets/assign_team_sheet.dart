@@ -174,36 +174,31 @@ class _AssignTeamSheetState extends State<AssignTeamSheet> {
                 child: _teams.isEmpty
                     ? const Center(child: Text('No available teams found.'))
                     : ListView.builder(
-                        itemCount: _teams.length,
-                        itemBuilder: (context, index) {
-                          final team = _teams[index];
-                          return Card(
-                            margin: const EdgeInsets.only(bottom: 8),
-                            child: ListTile(
-                              leading: const Icon(
-                                Icons.groups,
-                                color: Colors.blue,
-                              ),
-                              title: Text(team.name),
-                              subtitle: Text('Zone: ${team.zoneName}'),
-                              trailing: _isAssigning
-                                  ? const SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : FilledButton(
-                                      onPressed: _isAssigning
-                                          ? null
-                                          : () => _assign(team),
-                                      child: const Text('Assign'),
-                                    ),
-                            ),
-                          );
-                        },
+                  itemCount: _teams.length,
+                  itemBuilder: (context, index) {
+                    final team = _teams[index];
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: ListTile(
+                        leading: const Icon(Icons.groups, color: Colors.blue),
+                        title: Text(team.name),
+                        subtitle: Text('Zone: ${team.zoneName}'),
+                        trailing: _isAssigning
+                            ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                            : FilledButton(
+                          onPressed: _isAssigning
+                              ? null
+                              : () => _assign(team),
+                          child: const Text('Assign'),
+                        ),
                       ),
+                    );
+                  },
+                ),
               ),
             ],
           ],

@@ -89,14 +89,16 @@ void main() {
       );
 
       // Backward / repeated taps do not add new items.
-      await queue.queueMissionStatus(requestId: 'case-1', toStatus: 'on_scene');
+      await queue.queueMissionStatus(
+        requestId: 'case-1',
+        toStatus: 'on_scene',
+      );
 
       final items = await queue.pendingResponderItems();
-      expect(items.map((item) => item.decodedPayload['to_status']), [
-        'on_the_way',
-        'on_scene',
-        'transporting',
-      ]);
+      expect(
+        items.map((item) => item.decodedPayload['to_status']),
+        ['on_the_way', 'on_scene', 'transporting'],
+      );
       expect(await queue.latestQueuedMissionStatus('case-1'), 'transporting');
       expect(
         await queue.effectiveMissionStatus('case-1', 'assigned'),
@@ -194,11 +196,8 @@ void main() {
         expect(sync.authorizedRole, SyncAccountRole.responder);
 
         final t = DateTime.utc(2026, 12, 12, 9);
-        for (final (i, status) in [
-          'on_the_way',
-          'on_scene',
-          'transporting',
-        ].indexed) {
+        for (final (i, status) in ['on_the_way', 'on_scene', 'transporting']
+            .indexed) {
           await queue.queueMissionStatus(
             requestId: 'case-1',
             toStatus: status,

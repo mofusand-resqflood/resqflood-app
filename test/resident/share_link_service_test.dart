@@ -112,10 +112,7 @@ void main() {
         ),
       );
       expect(result.message, contains('Accuracy: about 12 m'));
-      expect(
-        result.message,
-        contains('Rescue request status: Team on the way'),
-      );
+      expect(result.message, contains('Rescue request status: Team on the way'));
     });
 
     test('labels a last known location', () async {

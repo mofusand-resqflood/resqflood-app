@@ -94,29 +94,31 @@ void main() {
     });
 
     test('supply is capped at 100 percent', () {
-      const bar = SupplyProgress(category: 'Medical', needed: 10, supplied: 50);
+      const bar = SupplyProgress(
+        category: 'Medical',
+        needed: 10,
+        supplied: 50,
+      );
       expect(bar.ratio, 1.0);
       expect(bar.percent, 100);
     });
 
-    test(
-      'pledge prefill has the area selected and the most unmet category',
-      () {
-        final prefill = AreaNeed.fromRow(_row()).toPledgePrefill();
+    test('pledge prefill has the area selected and the most unmet category',
+        () {
+      final prefill = AreaNeed.fromRow(_row()).toPledgePrefill();
 
-        expect(prefill.sourceLabel, 'Area Needs');
-        expect(prefill.targetArea, 'Shah Alam, Selangor');
-        expect(prefill.destinationPps, 'SMK Shah Alam Shelter');
-        expect(prefill.category, 'Food & Water');
-        expect(
-          prefill.convoyRequirements,
-          containsAll([
-            AidPledge.convoy4wdHighClearance,
-            AidPledge.convoyWaterproofWrap,
-          ]),
-        );
-      },
-    );
+      expect(prefill.sourceLabel, 'Area Needs');
+      expect(prefill.targetArea, 'Shah Alam, Selangor');
+      expect(prefill.destinationPps, 'SMK Shah Alam Shelter');
+      expect(prefill.category, 'Food & Water');
+      expect(
+        prefill.convoyRequirements,
+        containsAll([
+          AidPledge.convoy4wdHighClearance,
+          AidPledge.convoyWaterproofWrap,
+        ]),
+      );
+    });
 
     test('a clear road and no water need no convoy requirement', () {
       final prefill = AreaNeed.fromRow(
@@ -143,21 +145,19 @@ void main() {
       expect(requested, NeedsService.columns.join(','));
     });
 
-    test(
-      'no selected column can hold a name, phone number or household code',
-      () {
-        for (final column in NeedsService.columns) {
-          for (final word in NeedsService.personalFieldWords) {
-            expect(
-              column.contains(word),
-              isFalse,
-              reason: 'Column $column looks personal ($word)',
-            );
-          }
+    test('no selected column can hold a name, phone number or household code',
+        () {
+      for (final column in NeedsService.columns) {
+        for (final word in NeedsService.personalFieldWords) {
+          expect(
+            column.contains(word),
+            isFalse,
+            reason: 'Column $column looks personal ($word)',
+          );
         }
-        expect(NeedsService.columns.contains('*'), isFalse);
-      },
-    );
+      }
+      expect(NeedsService.columns.contains('*'), isFalse);
+    });
 
     test('most severe area comes first, then the most evacuees', () async {
       final service = _serviceWith([
@@ -193,9 +193,8 @@ void main() {
       );
     }
 
-    testWidgets('shows severity, people, water, road, bars and stock match', (
-      tester,
-    ) async {
+    testWidgets('shows severity, people, water, road, bars and stock match',
+        (tester) async {
       final need = AreaNeed.fromRow(_row(severity: 'critical'));
       await pumpCard(tester, need);
 
@@ -212,9 +211,8 @@ void main() {
       expect(find.text('Offer Help'), findsOneWidget);
     });
 
-    testWidgets('says so when there is no water reading or stock match', (
-      tester,
-    ) async {
+    testWidgets('says so when there is no water reading or stock match',
+        (tester) async {
       final need = AreaNeed.fromRow(
         _row(water: null, stockMatch: null, road: 'clear', blocked: 0),
       );
@@ -263,9 +261,8 @@ void main() {
       expect(find.text('Dewan Klang'), findsOneWidget);
     });
 
-    testWidgets('Offer Help opens the pledge form with the area selected', (
-      tester,
-    ) async {
+    testWidgets('Offer Help opens the pledge form with the area selected',
+        (tester) async {
       await pumpScreen(tester, _serviceWith([_row()]));
       await tester.pumpAndSettle();
 
@@ -283,9 +280,8 @@ void main() {
       );
     });
 
-    testWidgets('shows an error with a retry button when loading fails', (
-      tester,
-    ) async {
+    testWidgets('shows an error with a retry button when loading fails',
+        (tester) async {
       var calls = 0;
       final service = NeedsService(
         rowLoader: (_) async {
@@ -305,9 +301,8 @@ void main() {
       expect(find.byType(AreaNeedCard), findsOneWidget);
     });
 
-    testWidgets('shows an empty message when there are no areas', (
-      tester,
-    ) async {
+    testWidgets('shows an empty message when there are no areas',
+        (tester) async {
       await pumpScreen(tester, _serviceWith(const []));
       await tester.pumpAndSettle();
 

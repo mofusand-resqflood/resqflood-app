@@ -1,8 +1,6 @@
 import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-
 import '../models/emergency_helpline.dart';
 import '../models/saved_topic.dart';
 
@@ -45,10 +43,8 @@ class GoBagCategory {
     final rawItems = json['items'];
     final items = rawItems is List
         ? rawItems
-              .map(
-                (e) => GoBagItem.fromJson(Map<String, dynamic>.from(e as Map)),
-              )
-              .toList()
+        .map((e) => GoBagItem.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList()
         : const <GoBagItem>[];
 
     return GoBagCategory(
@@ -89,17 +85,14 @@ class TopicRepository {
   /// Loads the offline flood readiness / go-bag checklist from evacuation.json.
   Future<List<GoBagCategory>> getGoBagChecklist() async {
     try {
-      final response = await rootBundle.loadString(
-        'assets/topics/evacuation.json',
-      );
+      final response =
+      await rootBundle.loadString('assets/topics/evacuation.json');
       final data = jsonDecode(response);
       final list = data is Map ? data['go_bag_checklist'] : null;
       if (list is List) {
         return list
-            .map(
-              (e) =>
-                  GoBagCategory.fromJson(Map<String, dynamic>.from(e as Map)),
-            )
+            .map((e) =>
+            GoBagCategory.fromJson(Map<String, dynamic>.from(e as Map)))
             .toList();
       }
     } catch (e) {
@@ -112,18 +105,13 @@ class TopicRepository {
   /// Loads emergency helplines from bundled assets so they work offline.
   Future<List<EmergencyHelpline>> getEmergencyHelplines() async {
     try {
-      final response = await rootBundle.loadString(
-        'assets/topics/emergency_helplines.json',
-      );
+      final response =
+      await rootBundle.loadString('assets/topics/emergency_helplines.json');
       final data = jsonDecode(response);
       final list = data is Map ? data['helplines'] : null;
       if (list is List) {
         return list
-            .map(
-              (e) => EmergencyHelpline.fromJson(
-                Map<String, dynamic>.from(e as Map),
-              ),
-            )
+            .map((e) => EmergencyHelpline.fromJson(Map<String, dynamic>.from(e as Map)))
             .toList();
       }
     } catch (e) {
@@ -132,18 +120,12 @@ class TopicRepository {
 
     // Fallback to evacuation.json embedded helplines
     try {
-      final response = await rootBundle.loadString(
-        'assets/topics/evacuation.json',
-      );
+      final response = await rootBundle.loadString('assets/topics/evacuation.json');
       final data = jsonDecode(response);
       final list = data is Map ? data['helplines'] : null;
       if (list is List) {
         return list
-            .map(
-              (e) => EmergencyHelpline.fromJson(
-                Map<String, dynamic>.from(e as Map),
-              ),
-            )
+            .map((e) => EmergencyHelpline.fromJson(Map<String, dynamic>.from(e as Map)))
             .toList();
       }
     } catch (e) {

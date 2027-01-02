@@ -236,7 +236,10 @@ class _TopNeedCardContent extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Depot Stock Match', style: theme.textTheme.labelMedium),
+                Text(
+                  'Depot Stock Match',
+                  style: theme.textTheme.labelMedium,
+                ),
                 Text(
                   '${rec.stockMatchPercent}%',
                   key: const Key('top_need_stock_match'),

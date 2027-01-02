@@ -10,7 +10,12 @@ class AlertBanner extends StatefulWidget {
   /// Tests pass a fixed time. The app leaves this null.
   final DateTime Function()? clock;
 
-  const AlertBanner({super.key, this.onTap, this.alertStream, this.clock});
+  const AlertBanner({
+    super.key,
+    this.onTap,
+    this.alertStream,
+    this.clock,
+  });
 
   /// The newest alert that is published, already started and not expired.
   static Map<String, dynamic>? pickLatest(
@@ -32,10 +37,8 @@ class AlertBanner extends StatefulWidget {
     if (valid.isEmpty) return null;
 
     valid.sort((a, b) {
-      final da =
-          read(a['published_at']) ?? DateTime.fromMillisecondsSinceEpoch(0);
-      final db =
-          read(b['published_at']) ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final da = read(a['published_at']) ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final db = read(b['published_at']) ?? DateTime.fromMillisecondsSinceEpoch(0);
       return db.compareTo(da);
     });
     return valid.first;

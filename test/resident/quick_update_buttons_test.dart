@@ -13,8 +13,7 @@ class _Fakes {
   Object? sendError;
 
   final sent = <({String requestId, String note})>[];
-  final queued =
-      <({String clientId, Map<String, dynamic> payload, DateTime createdAt})>[];
+  final queued = <({String clientId, Map<String, dynamic> payload, DateTime createdAt})>[];
 
   Future<void> send(String requestId, String note) async {
     final error = sendError;
@@ -74,9 +73,8 @@ void main() {
   });
 
   for (final type in QuickUpdateType.values) {
-    testWidgets('online: ${type.label} is sent with a timestamp', (
-      tester,
-    ) async {
+    testWidgets('online: ${type.label} is sent with a timestamp',
+        (tester) async {
       final fakes = await pump(tester);
 
       await tester.tap(find.byKey(ValueKey('quick_update_${type.name}')));
@@ -86,18 +84,14 @@ void main() {
       expect(fakes.sent, hasLength(1));
       expect(fakes.sent.single.requestId, requestId);
       expect(fakes.sent.single.note, contains('QUICK UPDATE: ${type.label}'));
-      expect(
-        fakes.sent.single.note,
-        contains('Tapped at: 9 Dec 2026, 5:05 PM'),
-      );
+      expect(fakes.sent.single.note, contains('Tapped at: 9 Dec 2026, 5:05 PM'));
       expect(fakes.sent.single.note, contains('[ref:'));
 
       expect(find.text('${type.label}: sent at 5:05 PM'), findsOneWidget);
     });
 
-    testWidgets('offline: ${type.label} is queued with a timestamp', (
-      tester,
-    ) async {
+    testWidgets('offline: ${type.label} is queued with a timestamp',
+        (tester) async {
       final fakes = await pump(tester, online: false);
 
       await tester.tap(find.byKey(ValueKey('quick_update_${type.name}')));
@@ -111,15 +105,17 @@ void main() {
       expect(item.payload['request_id'], requestId);
       expect(item.payload['update_type'], type.name);
       expect(item.payload['note'], contains('[ref:${item.clientId}]'));
-      expect(item.payload['tapped_at'], tappedAt.toUtc().toIso8601String());
+      expect(
+        item.payload['tapped_at'],
+        tappedAt.toUtc().toIso8601String(),
+      );
 
       expect(find.text('${type.label}: queued at 5:05 PM'), findsOneWidget);
     });
   }
 
-  testWidgets('a network error while online falls back to the queue', (
-    tester,
-  ) async {
+  testWidgets('a network error while online falls back to the queue',
+      (tester) async {
     final fakes = await pump(tester);
     fakes.sendError = TimeoutException('no network');
 
@@ -142,11 +138,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fakes.queued, isEmpty);
+    expect(find.byKey(const ValueKey('quick_update_last_result')), findsNothing);
     expect(
-      find.byKey(const ValueKey('quick_update_last_result')),
-      findsNothing,
+      find.textContaining('could not accept this update'),
+      findsOneWidget,
     );
-    expect(find.textContaining('could not accept this update'), findsOneWidget);
   });
 
   test('SMS template has the case, update and time', () {

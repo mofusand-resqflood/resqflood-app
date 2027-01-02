@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -12,7 +12,8 @@ abstract interface class TrackingRequestCacheStore {
 }
 
 class TrackingRequestCache implements TrackingRequestCacheStore {
-  String _cacheKey(String userId) => 'rqf307.active_request.v1.$userId';
+  String _cacheKey(String userId) =>
+      'rqf307.active_request.v1.$userId';
 
   @override
   Future<SosRequest?> read(String userId) async {
@@ -51,16 +52,22 @@ class TrackingRequestCache implements TrackingRequestCacheStore {
   @override
   Future<void> write(String userId, SosRequest request) async {
     if (request.residentId != userId) {
-      throw ArgumentError('Tracking cache resident ID does not match its key.');
+      throw ArgumentError(
+        'Tracking cache resident ID does not match its key.',
+      );
     }
 
     final generation = SessionWork.generation;
 
-    await SessionWork.write(generation, () async {
-      final prefs = await SharedPreferences.getInstance();
-      final json = jsonEncode(request.toTrackingCache());
-      await prefs.setString(_cacheKey(userId), json);
-    }, userId: userId);
+    await SessionWork.write(
+      generation,
+      () async {
+        final prefs = await SharedPreferences.getInstance();
+        final json = jsonEncode(request.toTrackingCache());
+        await prefs.setString(_cacheKey(userId), json);
+      },
+      userId: userId,
+    );
   }
 
   @override

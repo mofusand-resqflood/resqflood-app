@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
 import '../../../../models/shelter.dart';
 import '../../../../services/mission_service.dart';
 import '../../../shelter/checkin/widgets/qr_scanner_view.dart';
@@ -107,10 +106,7 @@ class _NearbySheltersSheetState extends State<NearbySheltersSheet> {
   }
 
   void _handleSelection(Shelter shelter) {
-    final isFull =
-        shelter.freePlaces <= 0 ||
-        shelter.status.toLowerCase() == 'full' ||
-        shelter.status.toLowerCase() == 'closed';
+    final isFull = shelter.freePlaces <= 0 || shelter.status.toLowerCase() == 'full' || shelter.status.toLowerCase() == 'closed';
 
     if (isFull) {
       // Show Warning Dialog for Full Shelters
@@ -118,9 +114,7 @@ class _NearbySheltersSheetState extends State<NearbySheltersSheet> {
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Shelter Full'),
-          content: Text(
-            '${shelter.name} is currently marked as ${shelter.status.toUpperCase()}. Do you still want to proceed to this location?',
-          ),
+          content: Text('${shelter.name} is currently marked as ${shelter.status.toUpperCase()}. Do you still want to proceed to this location?'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context), // Close dialog only
@@ -129,10 +123,7 @@ class _NearbySheltersSheetState extends State<NearbySheltersSheet> {
             FilledButton(
               onPressed: () {
                 Navigator.pop(context); // Close dialog
-                Navigator.pop(
-                  context,
-                  shelter,
-                ); // Return the shelter to the map screen
+                Navigator.pop(context, shelter); // Return the shelter to the map screen
               },
               style: FilledButton.styleFrom(backgroundColor: Colors.red),
               child: const Text('Proceed Anyway'),
@@ -161,10 +152,7 @@ class _NearbySheltersSheetState extends State<NearbySheltersSheet> {
             child: Container(
               width: 40,
               height: 4,
-              decoration: BoxDecoration(
-                color: Colors.grey.shade300,
-                borderRadius: BorderRadius.circular(2),
-              ),
+              decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)),
             ),
           ),
           const SizedBox(height: 16),
@@ -182,101 +170,84 @@ class _NearbySheltersSheetState extends State<NearbySheltersSheet> {
           if (_isLoading)
             const Expanded(child: Center(child: CircularProgressIndicator()))
           else if (_error != null)
-            Expanded(
-              child: Center(
-                child: Text(
-                  'Error: $_error',
-                  style: const TextStyle(color: Colors.red),
-                ),
-              ),
-            )
+            Expanded(child: Center(child: Text('Error: $_error', style: const TextStyle(color: Colors.red))))
           else if (_shelters.isEmpty)
-            const Expanded(child: Center(child: Text('No shelters found.')))
-          else
-            Expanded(
-              child: ListView.builder(
-                itemCount: _shelters.length,
-                itemBuilder: (context, index) {
-                  final shelter = _shelters[index];
-                  final isFull =
-                      shelter.freePlaces <= 0 ||
-                      shelter.status.toLowerCase() == 'full' ||
-                      shelter.status.toLowerCase() == 'closed';
+              const Expanded(child: Center(child: Text('No shelters found.')))
+            else
+              Expanded(
+                child: ListView.builder(
+                  itemCount: _shelters.length,
+                  itemBuilder: (context, index) {
+                    final shelter = _shelters[index];
+                    final isFull = shelter.freePlaces <= 0 || shelter.status.toLowerCase() == 'full' || shelter.status.toLowerCase() == 'closed';
 
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(
-                        color: isFull
-                            ? Colors.red.shade300
-                            : Colors.green.shade300,
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(color: isFull ? Colors.red.shade300 : Colors.green.shade300),
                       ),
-                    ),
-                    child: ListTile(
-                      onTap: () => _handleSelection(shelter),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      leading: CircleAvatar(
-                        backgroundColor: isFull
-                            ? Colors.red.shade50
-                            : Colors.green.shade50,
-                        child: Icon(
-                          isFull
-                              ? Icons.warning_amber_rounded
-                              : Icons.home_work,
-                          color: isFull ? Colors.red : Colors.green,
+                      child: ListTile(
+                        onTap: () => _handleSelection(shelter),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        leading: CircleAvatar(
+                          backgroundColor: isFull ? Colors.red.shade50 : Colors.green.shade50,
+                          child: Icon(
+                            isFull ? Icons.warning_amber_rounded : Icons.home_work,
+                            color: isFull ? Colors.red : Colors.green,
+                          ),
+                        ),
+                        title: Text(shelter.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SizedBox(height: 4),
+                            Text(
+                              shelter.distance == null
+                                  ? 'Location unknown'
+                                  : '${(shelter.distance! / 1000).toStringAsFixed(1)} km away',
+                            ),
+                            const SizedBox(height: 4),
+                            // RQF-431: Open, Nearly Full, Full or Closed.
+                            Text(
+                              shelter.statusLabel,
+                              key: Key('shelter_status_${shelter.id}'),
+                              style: TextStyle(
+                                color: shelter.statusColor,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            // RQF-434: arrivals are being sent elsewhere.
+                            if (shelter.diversionNote(_shelters)
+                                case final note?)
+                              Text(
+                                note,
+                                key: Key('shelter_diversion_${shelter.id}'),
+                                style: TextStyle(
+                                  color: Colors.deepOrange.shade800,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            Text(
+                              isFull ? 'FULL / CLOSED' : '${shelter.freePlaces} spaces available',
+                              style: TextStyle(
+                                color: isFull ? Colors.red : Colors.green.shade700,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                        trailing: Icon(
+                          isFull ? Icons.block : Icons.arrow_forward_ios,
+                          size: isFull ? 24 : 16,
+                          color: isFull ? Colors.red : Colors.grey,
                         ),
                       ),
-                      title: Text(
-                        shelter.name,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const SizedBox(height: 4),
-                          Text(
-                            shelter.distance == null
-                                ? 'Location unknown'
-                                : '${(shelter.distance! / 1000).toStringAsFixed(1)} km away',
-                          ),
-                          const SizedBox(height: 4),
-                          // RQF-431: Open, Nearly Full, Full or Closed.
-                          Text(
-                            shelter.statusLabel,
-                            key: Key('shelter_status_${shelter.id}'),
-                            style: TextStyle(
-                              color: shelter.statusColor,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            isFull
-                                ? 'FULL / CLOSED'
-                                : '${shelter.freePlaces} spaces available',
-                            style: TextStyle(
-                              color: isFull
-                                  ? Colors.red
-                                  : Colors.green.shade700,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                      trailing: Icon(
-                        isFull ? Icons.block : Icons.arrow_forward_ios,
-                        size: isFull ? 24 : 16,
-                        color: isFull ? Colors.red : Colors.grey,
-                      ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
-            ),
         ],
       ),
     );

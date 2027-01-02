@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
@@ -64,61 +64,76 @@ void main() {
     await LocalDatabase.instance.closeForTesting();
   });
 
-  test('session moves from legacy prefs to secure storage and survives a new store', () async {
-    SharedPreferences.setMockInitialValues({
-      legacyKey: 'serialized-test-session',
-    });
+  test(
+    'session moves from legacy prefs to secure storage and survives a new store',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        legacyKey: 'serialized-test-session',
+      });
 
-    final secrets = MemorySecrets();
+      final secrets = MemorySecrets();
 
-    final first = SecureSessionStorage(
-      legacySessionKey: legacyKey,
-      secrets: secrets,
-    );
+      final first = SecureSessionStorage(
+        legacySessionKey: legacyKey,
+        secrets: secrets,
+      );
 
-    await first.initialize();
+      await first.initialize();
 
-    expect(await first.accessToken(), 'serialized-test-session');
+      expect(
+        await first.accessToken(),
+        'serialized-test-session',
+      );
 
-    expect(
-      (await SharedPreferences.getInstance()).containsKey(legacyKey),
-      isFalse,
-    );
+      expect(
+        (await SharedPreferences.getInstance())
+            .containsKey(legacyKey),
+        isFalse,
+      );
 
-    final second = SecureSessionStorage(
-      legacySessionKey: legacyKey,
-      secrets: secrets,
-    );
+      final second = SecureSessionStorage(
+        legacySessionKey: legacyKey,
+        secrets: secrets,
+      );
 
-    await second.initialize();
+      await second.initialize();
 
-    expect(await second.hasAccessToken(), isTrue);
-    expect(await second.accessToken(), 'serialized-test-session');
-  });
+      expect(await second.hasAccessToken(), isTrue);
+      expect(
+        await second.accessToken(),
+        'serialized-test-session',
+      );
+    },
+  );
 
-  test('logout fences session persistence until cleanup finishes', () async {
-    final secrets = MemorySecrets();
+  test(
+    'logout fences session persistence until cleanup finishes',
+    () async {
+      final secrets = MemorySecrets();
 
-    final storage = SecureSessionStorage(
-      legacySessionKey: legacyKey,
-      secrets: secrets,
-    );
+      final storage = SecureSessionStorage(
+        legacySessionKey: legacyKey,
+        secrets: secrets,
+      );
 
-    await storage.initialize();
-    await storage.persistSession('before-logout');
-    await storage.beginLogout();
-    await storage.persistSession('late-event');
+      await storage.initialize();
+      await storage.persistSession('before-logout');
+      await storage.beginLogout();
+      await storage.persistSession('late-event');
 
-    expect(await storage.hasAccessToken(), isFalse);
+      expect(await storage.hasAccessToken(), isFalse);
 
-    await storage.clearCredentials();
-    await storage.finishLogout();
+      await storage.clearCredentials();
+      await storage.finishLogout();
 
-    storage.isCurrentSession = (_) => false;
-    await storage.persistSession('stale-event-after-logout');
+      storage.isCurrentSession = (_) => false;
+      await storage.persistSession(
+        'stale-event-after-logout',
+      );
 
-    expect(secrets.values, isEmpty);
-  });
+      expect(secrets.values, isEmpty);
+    },
+  );
 
   test(
     'signout drains sync, clears credentials/caches and retains the SOS outbox',
@@ -134,11 +149,13 @@ void main() {
       await OfflineQueueService.instance.addToQueue(
         requestType: 'sos',
         clientId: 'unsent-case-1',
-        payload: '{"version":2,"actor_id":"user-a","case_id":"unsent-case-1"}',
+        payload:
+            '{"version":2,"actor_id":"user-a","case_id":"unsent-case-1"}',
       );
 
       final secrets = MemorySecrets();
-      secrets.values['responder_saved_session'] = 'test-biometric-session';
+      secrets.values['responder_saved_session'] =
+          'test-biometric-session';
 
       final cases = ResponderCaseCache();
 
@@ -149,7 +166,10 @@ void main() {
         isTrue,
       );
 
-      expect((await cases.read('user-a')).single['id'], 'case-1');
+      expect(
+        (await cases.read('user-a')).single['id'],
+        'case-1',
+      );
       expect(await cases.read('user-b'), isEmpty);
 
       final storage = SecureSessionStorage(
@@ -187,9 +207,14 @@ void main() {
 
       final preferences = await SharedPreferences.getInstance();
 
-      expect(preferences.getString('auth_role_user-a'), isNull);
       expect(
-        preferences.getString('${ResponderCaseCache.keyPrefix}user-a'),
+        preferences.getString('auth_role_user-a'),
+        isNull,
+      );
+      expect(
+        preferences.getString(
+          '${ResponderCaseCache.keyPrefix}user-a',
+        ),
         isNull,
       );
 
@@ -197,18 +222,39 @@ void main() {
       expect(await cases.read('user-a'), isEmpty);
       SessionWork.release(null);
 
-      expect(preferences.getString('rqf307.active_request.v1.user-a'), isNull);
-      expect(preferences.getDouble('resident_last_latitude'), isNull);
-      expect(preferences.getString('cached_latest_announcement'), isNull);
+      expect(
+        preferences.getString(
+          'rqf307.active_request.v1.user-a',
+        ),
+        isNull,
+      );
+      expect(
+        preferences.getDouble('resident_last_latitude'),
+        isNull,
+      );
+      expect(
+        preferences.getString('cached_latest_announcement'),
+        isNull,
+      );
 
-      final outbox = await OfflineQueueService.instance.getAllItems();
+      final outbox =
+          await OfflineQueueService.instance.getAllItems();
 
       expect(outbox, hasLength(1));
       expect(outbox.single.clientId, 'unsent-case-1');
-      expect(OfflineQueueService.ownerIdOf(outbox.single), 'user-a');
-      expect(outbox.single.status, OfflineItemStatus.pending);
+      expect(
+        OfflineQueueService.ownerIdOf(outbox.single),
+        'user-a',
+      );
+      expect(
+        outbox.single.status,
+        OfflineItemStatus.pending,
+      );
 
-      expect(preferences.getString('language_code'), 'ms');
+      expect(
+        preferences.getString('language_code'),
+        'ms',
+      );
       expect(storage.logoutPending, isFalse);
 
       await storage.persistSession('new-login-session');
@@ -220,70 +266,83 @@ void main() {
 
       await restarted.initialize();
 
-      expect(await restarted.accessToken(), 'new-login-session');
+      expect(
+        await restarted.accessToken(),
+        'new-login-session',
+      );
 
       service.dispose();
     },
   );
 
-  test('failed cleanup stays blocked and succeeds when retried', () async {
-    final secrets = MemorySecrets()..failClear = true;
+  test(
+    'failed cleanup stays blocked and succeeds when retried',
+    () async {
+      final secrets = MemorySecrets()..failClear = true;
 
-    final storage = SecureSessionStorage(
-      legacySessionKey: legacyKey,
-      secrets: secrets,
-    );
+      final storage = SecureSessionStorage(
+        legacySessionKey: legacyKey,
+        secrets: secrets,
+      );
 
-    await storage.initialize();
+      await storage.initialize();
 
-    final service = SessionService.forTesting(
-      storage: storage,
-      pauseSync: () async {},
-      signOutSession: () async {},
-      hasSession: () => false,
-      removeChannels: () async {},
-    );
+      final service = SessionService.forTesting(
+        storage: storage,
+        pauseSync: () async {},
+        signOutSession: () async {},
+        hasSession: () => false,
+        removeChannels: () async {},
+      );
 
-    await expectLater(service.signOut(), throwsStateError);
+      await expectLater(
+        service.signOut(),
+        throwsStateError,
+      );
 
-    expect(service.blocking, isTrue);
-    expect(service.error, isNotNull);
-    expect(storage.logoutPending, isTrue);
+      expect(service.blocking, isTrue);
+      expect(service.error, isNotNull);
+      expect(storage.logoutPending, isTrue);
 
-    secrets.failClear = false;
-    await service.signOut();
+      secrets.failClear = false;
+      await service.signOut();
 
-    expect(service.blocking, isFalse);
-    expect(storage.logoutPending, isFalse);
+      expect(service.blocking, isFalse);
+      expect(storage.logoutPending, isFalse);
 
-    service.dispose();
-  });
+      service.dispose();
+    },
+  );
 
-  test('interrupted logout is completed before session restoration', () async {
-    SharedPreferences.setMockInitialValues({
-      SecureSessionStorage.logoutPendingKey: true,
-      'auth_role_user-a': 'shelter_manager',
-    });
+  test(
+    'interrupted logout is completed before session restoration',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        SecureSessionStorage.logoutPendingKey: true,
+        'auth_role_user-a': 'shelter_manager',
+      });
 
-    final secrets = MemorySecrets();
+      final secrets = MemorySecrets();
 
-    final storage = SecureSessionStorage(
-      legacySessionKey: legacyKey,
-      secrets: secrets,
-    );
+      final storage = SecureSessionStorage(
+        legacySessionKey: legacyKey,
+        secrets: secrets,
+      );
 
-    secrets.values[storage.sessionKey] = 'must-not-restore';
+      secrets.values[storage.sessionKey] = 'must-not-restore';
 
-    await SessionService.prepareStartup(storage);
+      await SessionService.prepareStartup(storage);
 
-    expect(await storage.hasAccessToken(), isFalse);
-    expect(secrets.values, isEmpty);
+      expect(await storage.hasAccessToken(), isFalse);
+      expect(secrets.values, isEmpty);
 
-    expect(
-      (await SharedPreferences.getInstance()).getString('auth_role_user-a'),
-      isNull,
-    );
-  });
+      expect(
+        (await SharedPreferences.getInstance())
+            .getString('auth_role_user-a'),
+        isNull,
+      );
+    },
+  );
 
   test(
     'logout drains started cache writes and rejects late/foreign writes',
@@ -292,10 +351,14 @@ void main() {
       final started = Completer<void>();
       final finish = Completer<void>();
 
-      final write = SessionWork.write(generation, () async {
-        started.complete();
-        await finish.future;
-      }, userId: 'user-a');
+      final write = SessionWork.write(
+        generation,
+        () async {
+          started.complete();
+          await finish.future;
+        },
+        userId: 'user-a',
+      );
 
       await started.future;
       SessionWork.freeze();
@@ -312,7 +375,13 @@ void main() {
       await write;
       await drain;
 
-      expect(await SessionWork.write(generation, () async {}), isFalse);
+      expect(
+        await SessionWork.write(
+          generation,
+          () async {},
+        ),
+        isFalse,
+      );
 
       SessionWork.release('user-b');
 
@@ -327,33 +396,43 @@ void main() {
     },
   );
 
-  test('outbox ownership is explicit and never inferred during replay', () {
-    OfflineItem item(Map<String, dynamic> payload, {String type = 'sos'}) =>
-        OfflineItem(
-          requestType: type,
-          payload: payload,
-          createdAt: DateTime(2026),
-        );
+  test(
+    'outbox ownership is explicit and never inferred during replay',
+    () {
+      OfflineItem item(
+        Map<String, dynamic> payload, {
+        String type = 'sos',
+      }) => OfflineItem(
+        requestType: type,
+        payload: payload,
+        createdAt: DateTime(2026),
+      );
 
-    expect(
-      OfflineQueueService.ownerIdOf(item({'version': 2, 'actor_id': 'user-a'})),
-      'user-a',
-    );
+      expect(
+        OfflineQueueService.ownerIdOf(
+          item({'version': 2, 'actor_id': 'user-a'}),
+        ),
+        'user-a',
+      );
 
-    expect(
-      OfflineQueueService.ownerIdOf(
-        item({'_rqf_owner_id': 'user-b'}, type: 'road_report'),
-      ),
-      'user-b',
-    );
+      expect(
+        OfflineQueueService.ownerIdOf(
+          item(
+            {'_rqf_owner_id': 'user-b'},
+            type: 'road_report',
+          ),
+        ),
+        'user-b',
+      );
 
-    expect(
-      OfflineQueueService.ownerIdOf(
-        item({'description': 'unowned legacy SOS'}),
-      ),
-      isNull,
-    );
-  });
+      expect(
+        OfflineQueueService.ownerIdOf(
+          item({'description': 'unowned legacy SOS'}),
+        ),
+        isNull,
+      );
+    },
+  );
 
   test(
     'a GPS fix started before logout cannot publish for the next login',

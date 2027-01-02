@@ -210,29 +210,29 @@ class DispatchRecommendation {
 }
 
 typedef RemoteDispatchRecommender = Future<JsonMap?> Function(
-  DispatchCandidateCase targetCase,
-  List<DispatchCandidateTeam> teams,
-  List<DispatchCandidateCase> allCases,
-);
+    DispatchCandidateCase targetCase,
+    List<DispatchCandidateTeam> teams,
+    List<DispatchCandidateCase> allCases,
+    );
 
 typedef DispatchAssignmentWriter = Future<void> Function({
-  required String caseId,
-  required String teamId,
-  required bool isOverride,
+required String caseId,
+required String teamId,
+required bool isOverride,
 });
 
-typedef DispatchSnapshotLoader =
-    Future<
-      ({List<DispatchCandidateCase> cases, List<DispatchCandidateTeam> teams})
-    >
-    Function();
+typedef DispatchSnapshotLoader = Future<
+    ({
+    List<DispatchCandidateCase> cases,
+    List<DispatchCandidateTeam> teams,
+    })> Function();
 
 /// RQF-372: asks `recommend_dispatch` about one case and the unit inventory.
 typedef RemoteCaseRecommender = Future<JsonMap?> Function(
-  DispatchCandidateCase targetCase,
-  List<DispatchCandidateTeam> teams,
-  List<DispatchEquipment> equipment,
-);
+    DispatchCandidateCase targetCase,
+    List<DispatchCandidateTeam> teams,
+    List<DispatchEquipment> equipment,
+    );
 
 class DispatchService {
   DispatchService({
@@ -240,10 +240,10 @@ class DispatchService {
     DispatchAssignmentWriter? assignmentWriter,
     DispatchSnapshotLoader? snapshotLoader,
     RemoteCaseRecommender? remoteCaseRecommender,
-  }) : _remoteRecommender = remoteRecommender,
-       _assignmentWriter = assignmentWriter,
-       _snapshotLoader = snapshotLoader,
-       _remoteCaseRecommender = remoteCaseRecommender;
+  })  : _remoteRecommender = remoteRecommender,
+        _assignmentWriter = assignmentWriter,
+        _snapshotLoader = snapshotLoader,
+        _remoteCaseRecommender = remoteCaseRecommender;
 
   final RemoteDispatchRecommender? _remoteRecommender;
   final DispatchAssignmentWriter? _assignmentWriter;
@@ -263,17 +263,16 @@ class DispatchService {
   static const Duration duplicateTimeWindow = Duration(hours: 3);
 
   static double haversineMeters(
-    double lat1,
-    double lon1,
-    double lat2,
-    double lon2,
-  ) {
+      double lat1,
+      double lon1,
+      double lat2,
+      double lon2,
+      ) {
     const earthRadiusM = 6371000.0;
     double toRad(double deg) => deg * math.pi / 180.0;
     final dLat = toRad(lat2 - lat1);
     final dLon = toRad(lon2 - lon1);
-    final a =
-        math.pow(math.sin(dLat / 2), 2) +
+    final a = math.pow(math.sin(dLat / 2), 2) +
         math.cos(toRad(lat1)) *
             math.cos(toRad(lat2)) *
             math.pow(math.sin(dLon / 2), 2);
@@ -281,9 +280,9 @@ class DispatchService {
   }
 
   static List<String> findDuplicateCluster(
-    DispatchCandidateCase target,
-    List<DispatchCandidateCase> allCases,
-  ) {
+      DispatchCandidateCase target,
+      List<DispatchCandidateCase> allCases,
+      ) {
     if (target.latitude == null || target.longitude == null) {
       return const [];
     }
@@ -339,9 +338,7 @@ class DispatchService {
     if (category == '4wd_truck') return truckType;
     final name = item.name.toLowerCase();
     if (name.contains('boat')) return boatType;
-    if (name.contains('4wd') ||
-        name.contains('4x4') ||
-        name.contains('truck')) {
+    if (name.contains('4wd') || name.contains('4x4') || name.contains('truck')) {
       return truckType;
     }
     return null;
@@ -357,8 +354,7 @@ class DispatchService {
     final headcount = math.max(1, targetCase.peopleCount);
     final depth = targetCase.waterDepthMeters;
 
-    final needsBoat =
-        depth != null &&
+    final needsBoat = depth != null &&
         (depth >= boatDepthMeters ||
             (depth >= boatDepthWithCrowdMeters && headcount >= crowdHeadcount));
     final preferred = needsBoat ? boatType : truckType;
@@ -376,9 +372,8 @@ class DispatchService {
       depthReason =
           'Water depth ${depth.toStringAsFixed(1)}m is under 0.8m, so a 4WD Truck can reach.';
     }
-    final crowdReason = headcount >= crowdHeadcount
-        ? ' $headcount people may need extra trips.'
-        : '';
+    final crowdReason =
+        headcount >= crowdHeadcount ? ' $headcount people may need extra trips.' : '';
 
     if (equipment.isEmpty) {
       return EquipmentSuggestion(
@@ -476,11 +471,7 @@ class DispatchService {
   static List<DispatchCandidateTeam> candidateTeamsFromTeams(List<Team> teams) {
     return [
       for (final team in teams)
-        DispatchCandidateTeam(
-          id: team.id,
-          name: team.name,
-          zone: team.zoneName,
-        ),
+        DispatchCandidateTeam(id: team.id, name: team.name, zone: team.zoneName),
     ];
   }
 
@@ -577,16 +568,11 @@ class DispatchService {
     }
     final parts = <String>['${targetCase.priority.toUpperCase()} priority'];
 
-    if (targetCase.waterDepthMeters != null &&
-        targetCase.waterDepthMeters! > 0) {
-      parts.add(
-        '${targetCase.waterDepthMeters!.toStringAsFixed(1)}m water depth',
-      );
+    if (targetCase.waterDepthMeters != null && targetCase.waterDepthMeters! > 0) {
+      parts.add('${targetCase.waterDepthMeters!.toStringAsFixed(1)}m water depth');
     }
     if (top.distanceKm != null) {
-      parts.add(
-        '${top.teamName} is ${top.distanceKm!.toStringAsFixed(1)} km away',
-      );
+      parts.add('${top.teamName} is ${top.distanceKm!.toStringAsFixed(1)} km away');
     } else {
       parts.add('${top.teamName} assigned to station');
     }
@@ -609,7 +595,7 @@ class DispatchService {
       reason: equipmentSuggestion == null
           ? 'Recommended ${top.teamName}: ${parts.join(', ')}.'
           : 'Recommended ${top.teamName}: ${parts.join(', ')}. '
-                '${equipmentSuggestion.reason}',
+              '${equipmentSuggestion.reason}',
       isRuleFallback: true,
       duplicateClusterIds: duplicates,
       rankedTeams: ranked,
@@ -651,17 +637,12 @@ class DispatchService {
           targetCase: targetCase,
           recommendedTeamId: teamId,
           recommendedTeamName:
-              remote['recommended_team_name'] as String? ??
-              teams.firstWhere((t) => t.id == teamId).name,
+              remote['recommended_team_name'] as String? ?? teams.firstWhere((t) => t.id == teamId).name,
           score: (remote['score'] as num?)?.round() ?? fallback.score,
-          reason: reason != null && reason.isNotEmpty
-              ? reason
-              : fallback.reason,
+          reason: reason != null && reason.isNotEmpty ? reason : fallback.reason,
           isRuleFallback: (remote['source'] as String?) != 'ai',
           duplicateClusterIds: fallback.duplicateClusterIds,
-          rankedTeams: rankedTeams.isNotEmpty
-              ? rankedTeams
-              : fallback.rankedTeams,
+          rankedTeams: rankedTeams.isNotEmpty ? rankedTeams : fallback.rankedTeams,
           equipment: EquipmentSuggestion.fromJson(remote),
         );
       }
@@ -673,10 +654,10 @@ class DispatchService {
   }
 
   Future<JsonMap?> _invokeCaseRecommender(
-    DispatchCandidateCase targetCase,
-    List<DispatchCandidateTeam> teams,
-    List<DispatchEquipment> equipment,
-  ) async {
+      DispatchCandidateCase targetCase,
+      List<DispatchCandidateTeam> teams,
+      List<DispatchEquipment> equipment,
+      ) async {
     if (_remoteCaseRecommender != null) {
       return _remoteCaseRecommender(targetCase, teams, equipment);
     }
@@ -717,13 +698,9 @@ class DispatchService {
       final dupA = findDuplicateCluster(a, snapshot.cases).length * 8;
       final dupB = findDuplicateCluster(b, snapshot.cases).length * 8;
       final urgencyA =
-          _criticalityPoints(a.priority) +
-          _waterDepthPoints(a.waterDepthMeters) +
-          dupA;
+          _criticalityPoints(a.priority) + _waterDepthPoints(a.waterDepthMeters) + dupA;
       final urgencyB =
-          _criticalityPoints(b.priority) +
-          _waterDepthPoints(b.waterDepthMeters) +
-          dupB;
+          _criticalityPoints(b.priority) + _waterDepthPoints(b.waterDepthMeters) + dupB;
       final byUrgency = urgencyB.compareTo(urgencyA);
       if (byUrgency != 0) return byUrgency;
       return a.createdAt.compareTo(b.createdAt);
@@ -740,8 +717,7 @@ class DispatchService {
       if (remoteJson != null &&
           remoteJson['recommended_team_id'] is String &&
           (remoteJson['recommended_team_id'] as String).isNotEmpty) {
-        final rankedRaw =
-            remoteJson['ranked_teams'] as List<dynamic>? ?? const [];
+        final rankedRaw = remoteJson['ranked_teams'] as List<dynamic>? ?? const [];
         final rankedTeams = rankedRaw
             .whereType<JsonMap>()
             .map(RankedDispatchTeam.fromJson)
@@ -753,27 +729,23 @@ class DispatchService {
           allCases: snapshot.cases,
         );
 
-        final dupIds =
-            (remoteJson['duplicate_cluster_ids'] as List<dynamic>?)
-                ?.map((e) => e.toString())
-                .toList() ??
+        final dupIds = (remoteJson['duplicate_cluster_ids'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .toList() ??
             fallback.duplicateClusterIds;
 
         return DispatchRecommendation(
           targetCase: targetCase,
           recommendedTeamId: remoteJson['recommended_team_id'] as String,
           recommendedTeamName:
-              remoteJson['recommended_team_name'] as String? ??
-              fallback.recommendedTeamName,
+          remoteJson['recommended_team_name'] as String? ?? fallback.recommendedTeamName,
           score: (remoteJson['score'] as num?)?.round() ?? fallback.score,
           reason: (remoteJson['reason'] as String?)?.trim().isNotEmpty == true
               ? (remoteJson['reason'] as String).trim()
               : fallback.reason,
           isRuleFallback: (remoteJson['source'] as String?) != 'ai',
           duplicateClusterIds: dupIds,
-          rankedTeams: rankedTeams.isNotEmpty
-              ? rankedTeams
-              : fallback.rankedTeams,
+          rankedTeams: rankedTeams.isNotEmpty ? rankedTeams : fallback.rankedTeams,
         );
       }
     } catch (_) {
@@ -788,10 +760,10 @@ class DispatchService {
   }
 
   Future<JsonMap?> _invokeRemoteRecommender(
-    DispatchCandidateCase targetCase,
-    List<DispatchCandidateTeam> teams,
-    List<DispatchCandidateCase> allCases,
-  ) async {
+      DispatchCandidateCase targetCase,
+      List<DispatchCandidateTeam> teams,
+      List<DispatchCandidateCase> allCases,
+      ) async {
     if (_remoteRecommender != null) {
       return _remoteRecommender(targetCase, teams, allCases);
     }
@@ -847,14 +819,18 @@ class DispatchService {
     final client = Supabase.instance.client;
     await client.rpc(
       'assign_request_team',
-      params: {'p_request_id': caseId, 'p_team_id': teamId},
+      params: {
+        'p_request_id': caseId,
+        'p_team_id': teamId,
+      },
     );
   }
 
   Future<
-    ({List<DispatchCandidateCase> cases, List<DispatchCandidateTeam> teams})
-  >
-  _loadLiveSnapshot() async {
+      ({
+      List<DispatchCandidateCase> cases,
+      List<DispatchCandidateTeam> teams,
+      })> _loadLiveSnapshot() async {
     if (_snapshotLoader != null) {
       return _snapshotLoader();
     }
@@ -864,16 +840,16 @@ class DispatchService {
       client = Supabase.instance.client;
     } catch (_) {
       return (
-        cases: const <DispatchCandidateCase>[],
-        teams: const <DispatchCandidateTeam>[],
+      cases: const <DispatchCandidateCase>[],
+      teams: const <DispatchCandidateTeam>[],
       );
     }
 
     final requestRows = await client
         .from('requests')
         .select(
-          'id, description, priority, water_depth_max_m, latitude, longitude, people_count, created_at, station_id, status, assigned_team_id',
-        )
+      'id, description, priority, water_depth_max_m, latitude, longitude, people_count, created_at, station_id, status, assigned_team_id',
+    )
         .inFilter('status', ['pending', 'acknowledged'])
         .isFilter('assigned_team_id', null)
         .order('created_at', ascending: true)
@@ -882,11 +858,10 @@ class DispatchService {
     final cases = (requestRows as List<dynamic>).map((raw) {
       final row = raw as JsonMap;
       final id = row['id'] as String? ?? '';
-      final shortRef = id.length >= 6
-          ? 'SOS-${id.substring(0, 6).toUpperCase()}'
-          : 'SOS-$id';
+      final shortRef = id.length >= 6 ? 'SOS-${id.substring(0, 6).toUpperCase()}' : 'SOS-$id';
       final desc = (row['description'] as String? ?? '').trim();
-      final depth = (row['water_depth_max_m'] as num?)?.toDouble();
+      final depth =
+              (row['water_depth_max_m'] as num?)?.toDouble();
 
       return DispatchCandidateCase(
         id: id,
@@ -915,10 +890,10 @@ class DispatchService {
     final List<dynamic> teamRows = dutyTeamIds.isEmpty
         ? <dynamic>[]
         : await client
-              .from('teams')
-              .select('id, name, station_id, zone_name, status')
-              .inFilter('id', dutyTeamIds)
-              .eq('status', 'available');
+            .from('teams')
+            .select('id, name, station_id, zone_name, status')
+            .inFilter('id', dutyTeamIds)
+            .eq('status', 'available');
 
     final latestLoc = <String, ({double lat, double lon})>{};
     try {
@@ -932,10 +907,7 @@ class DispatchService {
         final tid = row['team_id'] as String? ?? '';
         final lat = (row['latitude'] as num?)?.toDouble();
         final lon = (row['longitude'] as num?)?.toDouble();
-        if (tid.isNotEmpty &&
-            lat != null &&
-            lon != null &&
-            !latestLoc.containsKey(tid)) {
+        if (tid.isNotEmpty && lat != null && lon != null && !latestLoc.containsKey(tid)) {
           latestLoc[tid] = (lat: lat, lon: lon);
         }
       }
@@ -946,12 +918,7 @@ class DispatchService {
     final activeRows = await client
         .from('requests')
         .select('assigned_team_id')
-        .inFilter('status', [
-          'assigned',
-          'on_the_way',
-          'on_scene',
-          'transporting',
-        ])
+        .inFilter('status', ['assigned', 'on_the_way', 'on_scene', 'transporting'])
         .not('assigned_team_id', 'is', null);
 
     final workload = <String, int>{};

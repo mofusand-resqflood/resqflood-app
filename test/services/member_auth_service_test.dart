@@ -49,64 +49,54 @@ Future<MemberAuthException> _signInError(MemberAuthService service) async {
 
 void main() {
   group('RQF-355 MemberAuthService', () {
-    test(
-      'rejects an empty station, member or a PIN that is not 6 digits',
-      () async {
-        final fake = _FakeHttp((_) async => _json(200, {}));
-        final service = _service(fake);
+    test('rejects an empty station, member or a PIN that is not 6 digits',
+        () async {
+      final fake = _FakeHttp((_) async => _json(200, {}));
+      final service = _service(fake);
 
-        for (final pin in ['', '12345', '1234567', 'abcdef']) {
-          await expectLater(
-            service.signIn(stationId: 'ST-01', memberId: 'M-01', pin: pin),
-            throwsA(
-              isA<MemberAuthException>().having(
-                (e) => e.failure,
-                'failure',
-                MemberAuthFailure.invalidCredentials,
-              ),
-            ),
-          );
-        }
+      for (final pin in ['', '12345', '1234567', 'abcdef']) {
         await expectLater(
-          service.signIn(stationId: ' ', memberId: 'M-01', pin: '123456'),
-          throwsA(isA<MemberAuthException>()),
+          service.signIn(stationId: 'ST-01', memberId: 'M-01', pin: pin),
+          throwsA(isA<MemberAuthException>().having(
+            (e) => e.failure,
+            'failure',
+            MemberAuthFailure.invalidCredentials,
+          )),
         );
-        expect(fake.calls, 0, reason: 'bad input must not reach the server');
-      },
-    );
+      }
+      await expectLater(
+        service.signIn(stationId: ' ', memberId: 'M-01', pin: '123456'),
+        throwsA(isA<MemberAuthException>()),
+      );
+      expect(fake.calls, 0, reason: 'bad input must not reach the server');
+    });
 
     test('wrong PIN shows invalid credentials', () async {
-      final fake = _FakeHttp(
-        (_) async => _json(401, {
-          'error': 'invalid_credentials',
-          'message': 'Incorrect Station ID, Member ID or PIN.',
-        }),
-      );
+      final fake = _FakeHttp((_) async => _json(401, {
+            'error': 'invalid_credentials',
+            'message': 'Incorrect Station ID, Member ID or PIN.',
+          }));
       final error = await _signInError(_service(fake));
       expect(error.failure, MemberAuthFailure.invalidCredentials);
     });
 
     test('locked account reports the lock and its end time', () async {
       final until = DateTime.now().toUtc().add(const Duration(minutes: 15));
-      final fake = _FakeHttp(
-        (_) async => _json(423, {
-          'error': 'account_locked',
-          'message': 'Too many incorrect PIN attempts.',
-          'locked_until': until.toIso8601String(),
-        }),
-      );
+      final fake = _FakeHttp((_) async => _json(423, {
+            'error': 'account_locked',
+            'message': 'Too many incorrect PIN attempts.',
+            'locked_until': until.toIso8601String(),
+          }));
       final error = await _signInError(_service(fake));
       expect(error.failure, MemberAuthFailure.accountLocked);
       expect(error.lockedUntil, isNotNull);
     });
 
     test('deactivated account is reported', () async {
-      final fake = _FakeHttp(
-        (_) async => _json(403, {
-          'error': 'account_deactivated',
-          'message': 'This responder account is deactivated.',
-        }),
-      );
+      final fake = _FakeHttp((_) async => _json(403, {
+            'error': 'account_deactivated',
+            'message': 'This responder account is deactivated.',
+          }));
       final error = await _signInError(_service(fake));
       expect(error.failure, MemberAuthFailure.accountDeactivated);
     });

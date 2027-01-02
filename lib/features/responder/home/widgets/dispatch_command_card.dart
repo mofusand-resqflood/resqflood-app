@@ -1,4 +1,4 @@
-// ResQFlood | First Responder | Home: AI Dispatch Command Card (RQF-364)
+﻿// ResQFlood | First Responder | Home: AI Dispatch Command Card (RQF-364)
 import 'package:flutter/material.dart';
 
 import '../../../../services/dispatch_service.dart';
@@ -15,8 +15,7 @@ class DispatchCommandCard extends StatefulWidget {
   final DispatchService? dispatchService;
   final List<DispatchCandidateCase>? initialCases;
   final List<DispatchCandidateTeam>? initialTeams;
-  final void Function(String caseId, String teamId, bool isOverride)?
-  onAssigned;
+  final void Function(String caseId, String teamId, bool isOverride)? onAssigned;
 
   @override
   State<DispatchCommandCard> createState() => _DispatchCommandCardState();
@@ -85,7 +84,11 @@ class _DispatchCommandCardState extends State<DispatchCommandCard> {
         teamId: rec.recommendedTeamId,
       );
 
-      widget.onAssigned?.call(rec.targetCase.id, rec.recommendedTeamId, false);
+      widget.onAssigned?.call(
+        rec.targetCase.id,
+        rec.recommendedTeamId,
+        false,
+      );
 
       if (_remainingCases != null) {
         _remainingCases!.removeWhere((c) => c.id == rec.targetCase.id);
@@ -133,14 +136,16 @@ class _DispatchCommandCardState extends State<DispatchCommandCard> {
             children: [
               Text(
                 'Override Team for ${rec.targetCase.caseRef}',
-                style: Theme.of(sheetContext).textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.bold),
+                style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
               ),
               const SizedBox(height: 4),
               Text(
                 'Select an alternative available team:',
-                style: Theme.of(sheetContext).textTheme.bodySmall
-                    ?.copyWith(color: Colors.grey.shade600),
+                style: Theme.of(sheetContext).textTheme.bodySmall?.copyWith(
+                      color: Colors.grey.shade600,
+                    ),
               ),
               const SizedBox(height: 12),
               Flexible(
@@ -162,9 +167,7 @@ class _DispatchCommandCardState extends State<DispatchCommandCard> {
                       ),
                       leading: Icon(
                         Icons.groups_rounded,
-                        color: isRecommended
-                            ? Colors.blue
-                            : Colors.grey.shade700,
+                        color: isRecommended ? Colors.blue : Colors.grey.shade700,
                       ),
                       title: Text(team.teamName),
                       subtitle: Text(
@@ -199,7 +202,11 @@ class _DispatchCommandCardState extends State<DispatchCommandCard> {
         teamId: selectedTeam.teamId,
       );
 
-      widget.onAssigned?.call(rec.targetCase.id, selectedTeam.teamId, true);
+      widget.onAssigned?.call(
+        rec.targetCase.id,
+        selectedTeam.teamId,
+        true,
+      );
 
       if (_remainingCases != null) {
         _remainingCases!.removeWhere((c) => c.id == rec.targetCase.id);
@@ -303,9 +310,7 @@ class _DispatchCommandCardState extends State<DispatchCommandCard> {
                   ),
                 IconButton(
                   tooltip: 'Refresh recommendation',
-                  onPressed: _isLoading || _isSubmitting
-                      ? null
-                      : _loadRecommendation,
+                  onPressed: _isLoading || _isSubmitting ? null : _loadRecommendation,
                   icon: const Icon(Icons.refresh, size: 20),
                 ),
               ],
@@ -331,9 +336,7 @@ class _DispatchCommandCardState extends State<DispatchCommandCard> {
             if (_isLoading)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 20),
-                child: Center(
-                  child: CircularProgressIndicator(strokeWidth: 2.5),
-                ),
+                child: Center(child: CircularProgressIndicator(strokeWidth: 2.5)),
               )
             else if (_recommendation == null)
               Padding(

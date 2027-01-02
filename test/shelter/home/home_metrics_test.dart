@@ -223,7 +223,11 @@ void main() {
 
     testWidgets('each metric reports its own tap', (tester) async {
       final taps = <ShelterMetricType>[];
-      await _pumpGrid(tester, Stream.value(_compute(_mine)), onTap: taps.add);
+      await _pumpGrid(
+        tester,
+        Stream.value(_compute(_mine)),
+        onTap: taps.add,
+      );
 
       await tester.tap(find.byKey(const Key('metric_active_pledges')));
       await tester.tap(find.byKey(const Key('metric_families_aided')));
@@ -268,14 +272,10 @@ void main() {
 
     testWidgets('shows the newest valid alert', (tester) async {
       await _pumpBanner(tester, [
-        alert(
-          'Water levels rising',
-          publishedAt: now.subtract(const Duration(hours: 5)),
-        ),
-        alert(
-          'Flash Surge Alert, Sector 4',
-          publishedAt: now.subtract(const Duration(minutes: 10)),
-        ),
+        alert('Water levels rising',
+            publishedAt: now.subtract(const Duration(hours: 5))),
+        alert('Flash Surge Alert, Sector 4',
+            publishedAt: now.subtract(const Duration(minutes: 10))),
       ]);
 
       expect(find.text('LATEST COMMAND ALERT'), findsOneWidget);
@@ -290,10 +290,8 @@ void main() {
         alert('Draft alert', published: false),
         alert('Old alert', expiresAt: now.subtract(const Duration(hours: 1))),
         alert('Later alert', publishedAt: now.add(const Duration(hours: 2))),
-        alert(
-          'Valid alert',
-          publishedAt: now.subtract(const Duration(hours: 3)),
-        ),
+        alert('Valid alert',
+            publishedAt: now.subtract(const Duration(hours: 3))),
       ]);
 
       expect(find.text('Valid alert'), findsOneWidget);
@@ -311,9 +309,11 @@ void main() {
     testWidgets('a long alert does not overflow on a small screen', (
       tester,
     ) async {
-      await _pumpBanner(tester, [
-        alert('Flash Surge Alert, Sector 4 ' * 6),
-      ], size: const Size(320, 640));
+      await _pumpBanner(
+        tester,
+        [alert('Flash Surge Alert, Sector 4 ' * 6)],
+        size: const Size(320, 640),
+      );
 
       expect(tester.takeException(), isNull);
     });

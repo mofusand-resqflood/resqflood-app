@@ -89,7 +89,8 @@ class SessionService extends ChangeNotifier {
       if (current == null) return false;
 
       final decoded = jsonDecode(raw);
-      return decoded is Map && decoded['access_token'] == current.accessToken;
+      return decoded is Map &&
+          decoded['access_token'] == current.accessToken;
     };
 
     _subscription = client.auth.onAuthStateChange.listen((state) {
@@ -176,7 +177,8 @@ class SessionService extends ChangeNotifier {
       _navigationEpoch++;
       notifyListeners();
     } catch (_) {
-      _error = 'Sign-out cleanup could not finish. Retry before using another account.';
+      _error =
+          'Sign-out cleanup could not finish. Retry before using another account.';
       notifyListeners();
       rethrow;
     }
@@ -198,7 +200,8 @@ class SessionService extends ChangeNotifier {
     await ResponderCaseCache.clearAll();
 
     final preferences = await SharedPreferences.getInstance();
-    for (final key in preferences.getKeys().where(isAccountCacheKey).toList()) {
+    for (final key
+        in preferences.getKeys().where(isAccountCacheKey).toList()) {
       if (!await preferences.remove(key)) {
         throw StateError('Account cache cleanup failed.');
       }
@@ -214,3 +217,4 @@ class SessionService extends ChangeNotifier {
     super.dispose();
   }
 }
+ 

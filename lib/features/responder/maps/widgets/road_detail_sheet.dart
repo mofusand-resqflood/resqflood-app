@@ -17,12 +17,11 @@ class RoadDetailSheet extends StatefulWidget {
 
   /// RQF-388: called when the responder saves hazard tags.
   final Future<void> Function({
-    required String hazardType,
-    required String severity,
-    required String note,
-    String? infrastructureTag,
-  })?
-  onUpdateHazard;
+  required String hazardType,
+  required String severity,
+  required String note,
+  String? infrastructureTag,
+  })? onUpdateHazard;
 
   @override
   State<RoadDetailSheet> createState() => _RoadDetailSheetState();
@@ -63,8 +62,9 @@ class _RoadDetailSheetState extends State<RoadDetailSheet> {
 
   Future<void> _saveHazard() async {
     if (_hazardType == null || _hazardType!.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Select a hazard type.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Select a hazard type.')),
+      );
       return;
     }
     if (widget.onUpdateHazard == null) return;
@@ -162,11 +162,7 @@ class _RoadDetailSheetState extends State<RoadDetailSheet> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
-                            Icons.verified,
-                            size: 14,
-                            color: Colors.green,
-                          ),
+                          const Icon(Icons.verified, size: 14, color: Colors.green),
                           const SizedBox(width: 4),
                           Text(
                             'VERIFIED',
@@ -307,12 +303,10 @@ class _RoadDetailSheetState extends State<RoadDetailSheet> {
                     border: OutlineInputBorder(),
                   ),
                   items: RoadStatus.hazardTypes
-                      .map(
-                        (type) => DropdownMenuItem(
-                          value: type,
-                          child: Text(type.replaceAll('_', ' ').toUpperCase()),
-                        ),
-                      )
+                      .map((type) => DropdownMenuItem(
+                    value: type,
+                    child: Text(type.replaceAll('_', ' ').toUpperCase()),
+                  ))
                       .toList(),
                   onChanged: (v) => setState(() => _hazardType = v),
                 ),
@@ -325,18 +319,18 @@ class _RoadDetailSheetState extends State<RoadDetailSheet> {
                     border: OutlineInputBorder(),
                   ),
                   items: RoadStatus.severities
-                      .map(
-                        (sev) => DropdownMenuItem(
-                          value: sev,
-                          child: Text(sev.toUpperCase()),
-                        ),
-                      )
+                      .map((sev) => DropdownMenuItem(
+                    value: sev,
+                    child: Text(sev.toUpperCase()),
+                  ))
                       .toList(),
                   onChanged: (v) => setState(() => _severity = v ?? 'medium'),
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String?>(
-                  key: ValueKey('road_infra_${_infrastructureTag ?? "none"}'),
+                  key: ValueKey(
+                    'road_infra_${_infrastructureTag ?? "none"}',
+                  ),
                   initialValue: _infrastructureTag,
                   decoration: const InputDecoration(
                     labelText: 'Infrastructure Tag',
@@ -348,7 +342,7 @@ class _RoadDetailSheetState extends State<RoadDetailSheet> {
                       child: Text('None'),
                     ),
                     ...RoadStatus.infrastructureTags.map(
-                      (tag) => DropdownMenuItem<String?>(
+                          (tag) => DropdownMenuItem<String?>(
                         value: tag,
                         child: Text(tag.replaceAll('_', ' ').toUpperCase()),
                       ),
@@ -374,13 +368,13 @@ class _RoadDetailSheetState extends State<RoadDetailSheet> {
                     onPressed: _isSavingHazard ? null : _saveHazard,
                     icon: _isSavingHazard
                         ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
                         : const Icon(Icons.warning_amber_rounded),
                     label: Text(
                       _isSavingHazard ? 'Saving...' : 'Save Hazard Tag',
@@ -399,13 +393,13 @@ class _RoadDetailSheetState extends State<RoadDetailSheet> {
                     onPressed: _isVerifying ? null : _verify,
                     icon: _isVerifying
                         ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
                         : const Icon(Icons.verified_user),
                     label: Text(
                       _isVerifying ? 'Verifying...' : 'Verify Report',

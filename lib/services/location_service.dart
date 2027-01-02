@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -37,7 +37,10 @@ class ResidentLocation {
 }
 
 class LocationResult {
-  const LocationResult({required this.location, this.issue});
+  const LocationResult({
+    required this.location,
+    this.issue,
+  });
 
   final ResidentLocation? location;
   final LocationIssue? issue;
@@ -59,7 +62,8 @@ class LocationService {
     final generation = SessionWork.generation;
 
     try {
-      final servicesEnabled = await Geolocator.isLocationServiceEnabled();
+      final servicesEnabled =
+          await Geolocator.isLocationServiceEnabled();
 
       if (!servicesEnabled) {
         final permission = await Geolocator.checkPermission();
@@ -73,7 +77,8 @@ class LocationService {
 
       var permission = await Geolocator.checkPermission();
 
-      if (permission == LocationPermission.denied && requestPermission) {
+      if (permission == LocationPermission.denied &&
+          requestPermission) {
         permission = await Geolocator.requestPermission();
       }
 
@@ -188,13 +193,18 @@ class LocationService {
       return LocationResult(location: null, issue: issue);
     }
 
-    final candidates = <ResidentLocation>[?storedLocation, ?deviceLocation];
+    final candidates = <ResidentLocation>[
+      ?storedLocation,
+      ?deviceLocation,
+    ];
 
     if (candidates.isEmpty) {
       return LocationResult(location: null, issue: issue);
     }
 
-    candidates.sort((a, b) => b.capturedAt.compareTo(a.capturedAt));
+    candidates.sort(
+      (a, b) => b.capturedAt.compareTo(a.capturedAt),
+    );
 
     return LocationResult(
       location: candidates.first.asLastKnown(),
@@ -209,7 +219,8 @@ class LocationService {
       final latitude = preferences.getDouble(_latitudeKey);
       final longitude = preferences.getDouble(_longitudeKey);
       final accuracy = preferences.getDouble(_accuracyKey);
-      final capturedAtMilliseconds = preferences.getInt(_capturedAtKey);
+      final capturedAtMilliseconds =
+          preferences.getInt(_capturedAtKey);
 
       if (latitude == null ||
           longitude == null ||
@@ -221,7 +232,9 @@ class LocationService {
         latitude: latitude,
         longitude: longitude,
         accuracyMeters: accuracy ?? 0,
-        capturedAt: DateTime.fromMillisecondsSinceEpoch(capturedAtMilliseconds),
+        capturedAt: DateTime.fromMillisecondsSinceEpoch(
+          capturedAtMilliseconds,
+        ),
         isLastKnown: true,
       );
     } catch (_) {
@@ -229,7 +242,10 @@ class LocationService {
     }
   }
 
-  Future<void> _saveLocation(ResidentLocation location, int generation) async {
+  Future<void> _saveLocation(
+    ResidentLocation location,
+    int generation,
+  ) async {
     try {
       await SessionWork.write(generation, () async {
         final preferences = await SharedPreferences.getInstance();
@@ -237,7 +253,10 @@ class LocationService {
         final saved = await Future.wait([
           preferences.setDouble(_latitudeKey, location.latitude),
           preferences.setDouble(_longitudeKey, location.longitude),
-          preferences.setDouble(_accuracyKey, location.accuracyMeters),
+          preferences.setDouble(
+            _accuracyKey,
+            location.accuracyMeters,
+          ),
           preferences.setInt(
             _capturedAtKey,
             location.capturedAt.millisecondsSinceEpoch,

@@ -127,7 +127,7 @@ class _OtpVerifyScreenState extends State<OtpVerifyScreen> {
       if (data.isSignUp && data.role == 'resident') {
         Navigator.of(context).pushNamedAndRemoveUntil(
           AppRoutes.householdProfile,
-          (route) => route.isFirst,
+              (route) => route.isFirst,
         );
       } else {
         Navigator.of(context).popUntil((route) => route.isFirst);
@@ -137,8 +137,9 @@ class _OtpVerifyScreenState extends State<OtpVerifyScreen> {
       const msg =
           "Your account was verified, but we couldn't save your details. Please try signing up again.";
       setState(() => _errorMessage = msg);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text(msg)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(msg)),
+      );
     } on PhoneAuthFailure catch (e) {
       if (!mounted) return;
       setState(() => _errorMessage = e.message);
@@ -291,18 +292,18 @@ class _OtpVerifyScreenState extends State<OtpVerifyScreen> {
                   onPressed: _isVerifying ? null : _handleVerify,
                   child: _isVerifying
                       ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
+                    height: 20,
+                    width: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
                       : Text(
-                          isShelterManager
-                              ? 'Verify and Enter Dashboard'
-                              : 'Verify & Continue',
-                        ),
+                    isShelterManager
+                        ? 'Verify and Enter Dashboard'
+                        : 'Verify & Continue',
+                  ),
                 ),
                 const SizedBox(height: 12),
                 TextButton(

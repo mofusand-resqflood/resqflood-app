@@ -50,37 +50,34 @@ void main() {
       return seen.isEmpty ? <LiveAlert>[] : seen.last;
     }
 
-    test(
-      'a hazard saved offline is a hazard alert, not a panic alert',
-      () async {
-        final feed = await firstFeed([
-          OfflineItem(
-            id: 1,
-            clientId: 'c1',
-            type: OfflineItemType.roadReport,
-            payload: {
-              'road_name': 'Jalan Kebun',
-              'note': 'Wire on the road',
-              'latitude': 3.1,
-              'longitude': 101.6,
-              'hazard_type': 'live_wire',
-              'severity': 'critical',
-            },
-            createdAt: DateTime.utc(2026, 12, 24, 7, 55),
-          ),
-        ]);
+    test('a hazard saved offline is a hazard alert, not a panic alert', () async {
+      final feed = await firstFeed([
+        OfflineItem(
+          id: 1,
+          clientId: 'c1',
+          type: OfflineItemType.roadReport,
+          payload: {
+            'road_name': 'Jalan Kebun',
+            'note': 'Wire on the road',
+            'latitude': 3.1,
+            'longitude': 101.6,
+            'hazard_type': 'live_wire',
+            'severity': 'critical',
+          },
+          createdAt: DateTime.utc(2026, 12, 24, 7, 55),
+        ),
+      ]);
 
-        expect(feed, hasLength(1));
-        final alert = feed.single;
-        expect(alert.type, LiveAlertType.roadClosure);
-        expect(alert.panic, isNull);
-        expect(alert.isHazard, isTrue);
-        expect(alert.hazardType, 'live_wire');
-        expect(alert.severity, 'CRITICAL');
-        expect(alert.title, contains('LIVE WIRE'));
-        expect(alert.message, contains('Wire on the road'));
-      },
-    );
+      expect(feed, hasLength(1));
+      final alert = feed.single;
+      expect(alert.type, LiveAlertType.roadClosure);
+      expect(alert.panic, isNull);
+      expect(alert.isHazard, isTrue);
+      expect(alert.hazardType, 'live_wire');
+      expect(alert.severity, 'CRITICAL');
+      expect(alert.title, contains('LIVE WIRE'));
+      expect(alert.message, contains('Wire on the road'));
+    });
 
     test('a plain road report saved offline is not a hazard', () async {
       final feed = await firstFeed([

@@ -114,7 +114,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
 
       setState(() {
         _message =
-            'GPS unavailable. You can still submit using your written '
+        'GPS unavailable. You can still submit using your written '
             'location; the SMS will state GPS is unavailable.';
       });
     } finally {
@@ -158,7 +158,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
       if (mounted) {
         setState(() {
           _message =
-              'Could not attach this photo. Choose another image or '
+          'Could not attach this photo. Choose another image or '
               'continue without a photo.';
         });
       }
@@ -209,7 +209,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
       if (mounted) {
         setState(() {
           _message =
-              'Could not confirm that this request was saved locally. '
+          'Could not confirm that this request was saved locally. '
               'Keep this screen open and retry. Do not assume rescue '
               'services received it.';
         });
@@ -258,8 +258,8 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
       final localStatus = savedLocally
           ? 'Case ${prepared.id} was saved locally for internet sync.'
           : 'Could not confirm a local save for case ${prepared.id}. '
-                'No automatic internet retry is confirmed. Keep this '
-                'screen open and retain the case ID.';
+          'No automatic internet retry is confirmed. Keep this '
+          'screen open and retain the case ID.';
 
       setState(() {
         _message = '$localStatus No SMS has been sent by this app.';
@@ -268,7 +268,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
       if (!_sms.isConfigured) {
         setState(() {
           _message =
-              '$localStatus No approved rescue SMS number is configured, '
+          '$localStatus No approved rescue SMS number is configured, '
               'so no SMS application was opened.';
         });
         return;
@@ -280,9 +280,9 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
           title: const TrText('Open SMS application?'),
           content: Text(
             '$localStatus\n\n'
-            'You must press Send in your SMS app. SMS charges may apply. '
-            'Cellular service is required. This app cannot confirm SMS '
-            'sending or delivery. The SMS will use the same case ID.',
+                'You must press Send in your SMS app. SMS charges may apply. '
+                'Cellular service is required. This app cannot confirm SMS '
+                'sending or delivery. The SMS will use the same case ID.',
           ),
           actions: [
             TextButton(
@@ -311,7 +311,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
         setState(() {
           _smsOpened = true;
           _message =
-              'SMS application opened for case ${prepared.id}. Sending '
+          'SMS application opened for case ${prepared.id}. Sending '
               'and delivery are not confirmed. $localStatus';
         });
       }
@@ -320,7 +320,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
         setState(() {
           final caseId = _prepared?.id;
           _message =
-              'Could not complete the SMS handoff. '
+          'Could not complete the SMS handoff. '
               '${caseId == null ? '' : 'Case ID: $caseId. '}'
               'Keep this screen open and verify the local save status. '
               'Do not assume an SMS was sent.';
@@ -394,7 +394,7 @@ class _SendOptionsBarState extends State<SendOptionsBar> {
               ),
               const Text(
                 'This case is locked to the reviewed contents for safe '
-                'retry. Later form edits will not change this case.',
+                    'retry. Later form edits will not change this case.',
               ),
             ],
             const SizedBox(height: 12),

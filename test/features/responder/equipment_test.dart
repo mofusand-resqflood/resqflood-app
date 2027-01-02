@@ -78,14 +78,10 @@ void main() {
     });
 
     test('is not ready when unavailable or out of stock', () {
-      expect(
-        item('a', 'boat', 't1', available: false).isReadyForDeployment,
-        isFalse,
-      );
-      expect(
-        item('b', 'boat', 't1', quantity: 0).isReadyForDeployment,
-        isFalse,
-      );
+      expect(item('a', 'boat', 't1', available: false).isReadyForDeployment,
+          isFalse);
+      expect(item('b', 'boat', 't1', quantity: 0).isReadyForDeployment,
+          isFalse);
     });
   });
 
@@ -100,19 +96,17 @@ void main() {
 
   group('AI suggestion rules', () {
     test('flood and trapped cases need a boat and life jackets', () {
-      expect(EquipmentService.requiredCategories('Family trapped on roof'), [
-        'boat',
-        'life_jackets',
-      ]);
+      expect(
+        EquipmentService.requiredCategories('Family trapped on roof'),
+        ['boat', 'life_jackets'],
+      );
     });
 
     test('medical cases need a medical kit, others a 4WD truck', () {
-      expect(EquipmentService.requiredCategories('Injured elder'), [
-        'medical_kit',
-      ]);
-      expect(EquipmentService.requiredCategories('Road blocked'), [
-        '4wd_truck',
-      ]);
+      expect(EquipmentService.requiredCategories('Injured elder'),
+          ['medical_kit']);
+      expect(EquipmentService.requiredCategories('Road blocked'),
+          ['4wd_truck']);
     });
 
     test('picks the team with the most ready gear', () {
@@ -231,13 +225,8 @@ void main() {
     final items = [
       item('e1', 'boat', 't1'),
       item('e2', 'life_jackets', 't1', quantity: 10),
-      item(
-        'e3',
-        '4wd_truck',
-        't2',
-        available: false,
-        teamName: 'Beta Land Team',
-      ),
+      item('e3', '4wd_truck', 't2',
+          available: false, teamName: 'Beta Land Team'),
     ];
 
     Future<void> show(
@@ -257,9 +246,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('groups items by unit with quantity and availability', (
-      tester,
-    ) async {
+    testWidgets('groups items by unit with quantity and availability',
+        (tester) async {
       await show(tester, fakeService(items), canEdit: false);
 
       expect(find.text('Alpha Boat Team'), findsOneWidget);
@@ -270,9 +258,8 @@ void main() {
       expect(find.text('UNAVAILABLE'), findsOneWidget);
     });
 
-    testWidgets('shows a message when the inventory cannot load', (
-      tester,
-    ) async {
+    testWidgets('shows a message when the inventory cannot load',
+        (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -315,9 +302,8 @@ void main() {
       expect(find.text('Inventory updated.'), findsOneWidget);
     });
 
-    testWidgets('a refused update shows the message and keeps the dialog', (
-      tester,
-    ) async {
+    testWidgets('a refused update shows the message and keeps the dialog',
+        (tester) async {
       final service = fakeService(
         items,
         writer: (id, values) async => <Map<String, dynamic>>[],
@@ -337,3 +323,4 @@ void main() {
     });
   });
 }
+ 

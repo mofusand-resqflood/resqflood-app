@@ -162,9 +162,8 @@ void main() {
   });
 
   group('RQF-416 NeedsScreen', () {
-    testWidgets('tapping a pin scrolls to and highlights its area card', (
-      tester,
-    ) async {
+    testWidgets('tapping a pin scrolls to and highlights its area card',
+        (tester) async {
       _useSmallScreen(tester);
       await tester.pumpWidget(
         MaterialApp(

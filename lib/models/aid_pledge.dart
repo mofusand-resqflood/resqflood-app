@@ -74,7 +74,6 @@ class AidPledge {
     this.convoyRequirements = const [],
     this.notes = '',
     this.status = statusOffered,
-    this.rejectionReason,
     this.createdAt,
   });
 
@@ -84,8 +83,6 @@ class AidPledge {
   static const String statusAccepted = 'Accepted';
   static const String statusDelivered = 'Delivered';
   static const String statusCancelled = 'Cancelled';
-  // RQF-443: set by a dispatcher / team lead rejecting an Offered pledge.
-  static const String statusRejected = 'Rejected';
 
   static const String convoy4wdHighClearance = '4WD High-Clearance';
   static const String convoyWaterproofWrap = 'Waterproof Wrap';
@@ -146,7 +143,6 @@ class AidPledge {
   final List<String> convoyRequirements;
   final String notes;
   final String status;
-  final String? rejectionReason;
   final DateTime? createdAt;
 
   bool get isOffered =>
@@ -166,7 +162,6 @@ class AidPledge {
     List<String>? convoyRequirements,
     String? notes,
     String? status,
-    String? rejectionReason,
     DateTime? createdAt,
   }) {
     return AidPledge(
@@ -183,17 +178,15 @@ class AidPledge {
       convoyRequirements: convoyRequirements ?? this.convoyRequirements,
       notes: notes ?? this.notes,
       status: status ?? this.status,
-      rejectionReason: rejectionReason ?? this.rejectionReason,
       createdAt: createdAt ?? this.createdAt,
     );
   }
 
-  /// Maps RQF-427 domain status (`Offered`) to the `aid_pledges` DB check
-  /// constraint (`pledged`, `in_transit`, `delivered`, `cancelled`, `rejected`).
+  /// Maps RQF-427 domain status (`Offered`) to the `011_rqf403` `aid_pledges`
+  /// DB check constraint (`pledged`, `in_transit`, `delivered`, `cancelled`).
   ///
   /// RQF-429: `Accepted` is stored as `in_transit`, so the table, the Home
   /// numbers, the Needs view and the overlap check keep working unchanged.
-  /// RQF-443: `Rejected` is stored as `rejected`.
   static String toDbStatus(String appStatus) {
     final normalized = appStatus.trim().toLowerCase();
     if (normalized == 'offered' || normalized == 'pledged') {
@@ -210,15 +203,11 @@ class AidPledge {
     if (normalized == 'cancelled') {
       return 'cancelled';
     }
-    if (normalized == 'rejected') {
-      return 'rejected';
-    }
     return 'pledged';
   }
 
   /// Maps a DB status back to the display status: `pledged` is Offered,
-  /// `in_transit` is Accepted, `delivered` is Delivered, `rejected` is
-  /// Rejected (RQF-427, RQF-429, RQF-443).
+  /// `in_transit` is Accepted, `delivered` is Delivered (RQF-427, RQF-429).
   static String fromDbStatus(String? dbStatus) {
     final normalized = (dbStatus ?? '').trim().toLowerCase();
     if (normalized.isEmpty ||
@@ -237,18 +226,14 @@ class AidPledge {
     if (normalized == 'cancelled') {
       return statusCancelled;
     }
-    if (normalized == 'rejected') {
-      return statusRejected;
-    }
     return dbStatus!.trim();
   }
 
   /// Builds a rich `item_name` summary for the base `public.aid_pledges` schema
   /// when extended RQF-427 columns are not present on the table.
   String toStructuredItemSummary() {
-    final buffer = StringBuffer(
-      '$aidType [$category] -> $destinationPps ($targetArea)',
-    );
+    final buffer =
+        StringBuffer('$aidType [$category] -> $destinationPps ($targetArea)');
     if (convoyRequirements.isNotEmpty) {
       buffer.write(' | Convoy: ${convoyRequirements.join(', ')}');
     }
@@ -273,7 +258,6 @@ class AidPledge {
       'convoy_requirements': convoyRequirements,
       'notes': notes,
       'status': status,
-      if (rejectionReason != null) 'rejection_reason': rejectionReason,
       if (createdAt != null) 'created_at': createdAt!.toUtc().toIso8601String(),
     };
   }
@@ -325,8 +309,6 @@ class AidPledge {
         ? (json['aid_type'] as String).trim()
         : ((json['item_name'] as String?)?.trim() ?? 'General Aid');
 
-    final rawRejectionReason = (json['rejection_reason'] as String?)?.trim();
-
     return AidPledge(
       id: json['id']?.toString(),
       organisationId: json['organisation_id']?.toString(),
@@ -341,17 +323,12 @@ class AidPledge {
           : defaultUnit,
       targetArea: (json['target_area'] as String?)?.trim() ?? '',
       destinationPps: (json['destination_pps'] as String?)?.trim() ?? '',
-      deliveryTime:
-          DateTime.tryParse(json['delivery_time']?.toString() ?? '')
+      deliveryTime: DateTime.tryParse(json['delivery_time']?.toString() ?? '')
               ?.toLocal() ??
           DateTime.now(),
       convoyRequirements: reqs,
       notes: (json['notes'] as String?) ?? '',
       status: fromDbStatus(json['status']?.toString()),
-      rejectionReason:
-          (rawRejectionReason != null && rawRejectionReason.isNotEmpty)
-          ? rawRejectionReason
-          : null,
       createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '')
           ?.toLocal(),
     );

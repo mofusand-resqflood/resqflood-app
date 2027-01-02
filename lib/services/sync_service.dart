@@ -1,4 +1,5 @@
-import 'dart:async';
+﻿import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -14,6 +15,7 @@ import '../core/responder_roles.dart';
 import 'mission_service.dart';
 import 'offline_queue_service.dart';
 import 'panic_alert_service.dart';
+import 'recovery_report_service.dart';
 import 'sos_submission_transport.dart';
 
 typedef SyncItemHandler = Future<void> Function(OfflineItem item);
@@ -23,10 +25,8 @@ typedef SyncItemHandler = Future<void> Function(OfflineItem item);
 enum SyncAccountRole { resident, responder, shelterManager }
 
 /// RQF-437: calls one database function. Tests pass a fake one.
-typedef SyncRpc = Future<dynamic> Function(
-  String function,
-  Map<String, dynamic> params,
-);
+typedef SyncRpc =
+    Future<dynamic> Function(String function, Map<String, dynamic> params);
 
 class SyncService with WidgetsBindingObserver {
   SyncService._({
@@ -39,8 +39,10 @@ class SyncService with WidgetsBindingObserver {
     Future<bool> Function()? caseCacheRefresher,
     LocalDatabase? localDatabase,
     SyncRpc? shelterRpc,
-  }) : _connectivityService = connectivityService ?? ConnectivityService(),
-       _queueService = queueService ?? OfflineQueueService.instance,
+  }) : _connectivityService =
+           connectivityService ?? ConnectivityService(),
+       _queueService =
+           queueService ?? OfflineQueueService.instance,
        _currentUserId = currentUserId ?? _defaultCurrentUserId,
        _listenToAuthChanges = listenToAuthChanges,
        _panicAlertFlusherOverride = panicAlertFlusher,
@@ -139,9 +141,11 @@ class SyncService with WidgetsBindingObserver {
   Future<void>? _activeSyncFuture;
   bool _syncRequestedWhileRunning = false;
 
-  final _syncingStateController = StreamController<bool>.broadcast();
+  final _syncingStateController =
+      StreamController<bool>.broadcast();
 
-  Stream<bool> get isSyncingStream => _syncingStateController.stream;
+  Stream<bool> get isSyncingStream =>
+      _syncingStateController.stream;
 
   bool get isSyncing => _isSyncing;
   bool get isOnline => _isOnline;
@@ -173,7 +177,9 @@ class SyncService with WidgetsBindingObserver {
   static Duration computeRetryDelay(int retryCount) {
     final exponent = retryCount.clamp(1, 5).toInt() - 1;
 
-    return Duration(seconds: (2 * (1 << exponent)).clamp(2, 30).toInt());
+    return Duration(
+      seconds: (2 * (1 << exponent)).clamp(2, 30).toInt(),
+    );
   }
 
   void authorizeResident(String userId) {
@@ -186,7 +192,9 @@ class SyncService with WidgetsBindingObserver {
     _caseCacheTimer?.cancel();
     unawaited(_loadLastSync(userId));
 
-    unawaited(syncPendingItems().catchError((Object _) {}));
+    unawaited(
+      syncPendingItems().catchError((Object _) {}),
+    );
   }
 
   /// RQF-385: lets an active, approved first responder sync their queued
@@ -203,7 +211,9 @@ class SyncService with WidgetsBindingObserver {
     unawaited(_loadLastSync(userId));
     _startCaseCacheTimer();
 
-    unawaited(syncPendingItems().catchError((Object _) {}));
+    unawaited(
+      syncPendingItems().catchError((Object _) {}),
+    );
   }
 
   /// RQF-437: lets an approved shelter manager sync their queued check-ins,
@@ -226,7 +236,9 @@ class SyncService with WidgetsBindingObserver {
     );
     _startCaseCacheTimer();
 
-    unawaited(syncPendingItems().catchError((Object _) {}));
+    unawaited(
+      syncPendingItems().catchError((Object _) {}),
+    );
   }
 
   Future<void> pauseForLogout() async {
@@ -260,8 +272,7 @@ class SyncService with WidgetsBindingObserver {
     lastSyncAt.value = now;
 
     final userId = _safeUserId();
-    if (userId == null ||
-        (_listenToAuthChanges && userId != _authorizedResident)) {
+    if (userId == null || (_listenToAuthChanges && userId != _authorizedResident)) {
       return;
     }
 
@@ -290,9 +301,8 @@ class SyncService with WidgetsBindingObserver {
         if (userId == null) return;
 
         final generation = _authorizationGeneration;
-        final dynamic account = await Supabase.instance.client.rpc(
-          'my_account_status',
-        );
+        final dynamic account =
+            await Supabase.instance.client.rpc('my_account_status');
 
         if (_pausedForLogout ||
             generation != _authorizationGeneration ||
@@ -306,7 +316,8 @@ class SyncService with WidgetsBindingObserver {
         if (role == 'resident') {
           _authorizedResident = userId;
           _authorizedRole = SyncAccountRole.resident;
-        } else if (isResponderRole(role) && account['is_active'] == true) {
+        } else if (isResponderRole(role) &&
+            account['is_active'] == true) {
           // RQF-385: only active (admin approved) responders may sync.
           _authorizedResident = userId;
           _authorizedRole = SyncAccountRole.responder;
@@ -316,7 +327,8 @@ class SyncService with WidgetsBindingObserver {
           // RQF-437: only active, admin approved managers may sync.
           _authorizedResident = userId;
           _authorizedRole = SyncAccountRole.shelterManager;
-        } else if (role == 'shelter_manager' && account['is_active'] == true) {
+        } else if (role == 'shelter_manager' &&
+            account['is_active'] == true) {
           // Waiting for approval: only their own resident items are sent.
           _authorizedResident = userId;
           _authorizedRole = SyncAccountRole.resident;
@@ -347,17 +359,19 @@ class SyncService with WidgetsBindingObserver {
       await _queueService.recoverStuckItems();
 
       if (_listenToAuthChanges) {
-        _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((
-          state,
-        ) {
-          if (state.session?.user.id != _authorizedResident) {
-            _authorizationGeneration++;
-            _authorizedResident = null;
-            _authorizedRole = null;
-            _retryTimer?.cancel();
-            _caseCacheTimer?.cancel();
-          }
-        }, onError: (Object _, StackTrace _) {});
+        _authSub =
+            Supabase.instance.client.auth.onAuthStateChange.listen(
+          (state) {
+            if (state.session?.user.id != _authorizedResident) {
+              _authorizationGeneration++;
+              _authorizedResident = null;
+              _authorizedRole = null;
+              _retryTimer?.cancel();
+              _caseCacheTimer?.cancel();
+            }
+          },
+          onError: (Object _, StackTrace _) {},
+        );
       }
 
       _queueService.onItemQueued = () async {
@@ -366,9 +380,8 @@ class SyncService with WidgetsBindingObserver {
         }
       };
 
-      _connectionSub = _connectivityService.connectionStream.listen((
-        connected,
-      ) {
+      _connectionSub =
+          _connectivityService.connectionStream.listen((connected) {
         _isOnline = connected;
 
         if (connected) {
@@ -390,7 +403,9 @@ class SyncService with WidgetsBindingObserver {
     }
   }
 
-  Future<void> syncPendingItems({DateTime? nowOverride}) async {
+  Future<void> syncPendingItems({
+    DateTime? nowOverride,
+  }) async {
     if (!_maySync) return;
 
     final active = _activeSyncFuture;
@@ -413,7 +428,9 @@ class SyncService with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _runSyncRequests({DateTime? nowOverride}) async {
+  Future<void> _runSyncRequests({
+    DateTime? nowOverride,
+  }) async {
     _isSyncing = true;
     _emitSyncing(true);
 
@@ -471,8 +488,8 @@ class SyncService with WidgetsBindingObserver {
 
     // Existing handler/FIFO tests can use synthetic unowned entries.
     // Production never assigns an unowned legacy item to the next login.
-    final version2Sos =
-        item.requestType == 'sos' && item.decodedPayload['version'] == 2;
+    final version2Sos = item.requestType == 'sos' &&
+        item.decodedPayload['version'] == 2;
 
     if (!_listenToAuthChanges && !version2Sos) return false;
 
@@ -484,7 +501,9 @@ class SyncService with WidgetsBindingObserver {
 
   /// Returns true when the pass reached the end of the queue with nothing
   /// left unsent for this account (used for Last Sync).
-  Future<bool> _syncPendingItemsOnce({DateTime? nowOverride}) async {
+  Future<bool> _syncPendingItemsOnce({
+    DateTime? nowOverride,
+  }) async {
     final connected = await _connectivityService.checkConnection();
     _isOnline = connected;
 
@@ -546,7 +565,8 @@ class SyncService with WidgetsBindingObserver {
         await _queueService.markSynced(id);
       } catch (error) {
         final attempt = item.retryCount + 1;
-        final retryAt = DateTime.now().add(computeRetryDelay(attempt));
+        final retryAt =
+            DateTime.now().add(computeRetryDelay(attempt));
 
         await _queueService.markFailed(
           id: id,
@@ -577,7 +597,9 @@ class SyncService with WidgetsBindingObserver {
     final delay = retryAt.difference(DateTime.now());
 
     _retryTimer = Timer(
-      delay.isNegative ? const Duration(milliseconds: 50) : delay,
+      delay.isNegative
+          ? const Duration(milliseconds: 50)
+          : delay,
       () => unawaited(_syncIfAuthorized()),
     );
   }
@@ -586,6 +608,30 @@ class SyncService with WidgetsBindingObserver {
     if (!_syncingStateController.isClosed) {
       _syncingStateController.add(value);
     }
+  }
+
+  /// RQF-445: uploads the queued photo and returns its storage path.
+  Future<String?> _uploadRecoveryPhoto(
+    SupabaseClient client,
+    String userId,
+    String clientId,
+    Object? base64Photo,
+  ) async {
+    if (base64Photo is! String || base64Photo.isEmpty) return null;
+
+    final bytes = base64Decode(base64Photo);
+    final type = RecoveryReportService.imageType(bytes);
+    final path = '$userId/$clientId.${type.split('/').last}';
+
+    try {
+      await client.storage
+          .from(RecoveryReportService.photoBucket)
+          .uploadBinary(path, bytes, fileOptions: FileOptions(contentType: type));
+    } on StorageException catch (error) {
+      // 409: an earlier try already uploaded this photo.
+      if (error.statusCode != '409') rethrow;
+    }
+    return path;
   }
 
   Future<void> _defaultSyncItemHandler(OfflineItem item) async {
@@ -599,7 +645,9 @@ class SyncService with WidgetsBindingObserver {
     final user = client.auth.currentUser;
 
     if (user == null) {
-      throw StateError('Cannot sync offline item while signed out.');
+      throw StateError(
+        'Cannot sync offline item while signed out.',
+      );
     }
 
     final data = item.decodedPayload;
@@ -621,8 +669,12 @@ class SyncService with WidgetsBindingObserver {
             );
           }
 
-          if (caseId is! String || caseId.isEmpty || item.clientId != caseId) {
-            throw StateError('SOS queue identity does not match its case ID.');
+          if (caseId is! String ||
+              caseId.isEmpty ||
+              item.clientId != caseId) {
+            throw StateError(
+              'SOS queue identity does not match its case ID.',
+            );
           }
 
           await SosSubmissionTransport.instance.transmit(data);
@@ -638,9 +690,12 @@ class SyncService with WidgetsBindingObserver {
 
         if (existing != null) return;
 
-        final description = (data['description'] as String? ?? '').trim();
-        final location = (data['location'] as String? ?? '').trim();
-        final people = (data['people_affected'] as num?)?.toInt() ?? 1;
+        final description =
+            (data['description'] as String? ?? '').trim();
+        final location =
+            (data['location'] as String? ?? '').trim();
+        final people =
+            (data['people_affected'] as num?)?.toInt() ?? 1;
 
         await client.from('requests').insert({
           'resident_id': user.id,
@@ -650,8 +705,9 @@ class SyncService with WidgetsBindingObserver {
             if (location.isNotEmpty) 'Location: $location',
             ref,
           ].join('\n'),
-          'help_type': (data['emergency_type'] as String? ?? 'Evacuation')
-              .trim(),
+          'help_type':
+              (data['emergency_type'] as String? ?? 'Evacuation')
+                  .trim(),
           'people_count': people < 1 ? 1 : people,
           'victim_categories': data['medical_emergency'] == true
               ? ['medical']
@@ -695,11 +751,16 @@ class SyncService with WidgetsBindingObserver {
 
         await client.from('blocked_roads').insert({
           'reporter_id': user.id,
-          'road_name': (data['road_name'] as String? ?? 'Reported Road').trim(),
+          'road_name':
+              (data['road_name'] as String? ?? 'Reported Road')
+                  .trim(),
           'note': note.isEmpty ? ref : '$note\n$ref',
-          'latitude': (data['latitude'] as num?)?.toDouble() ?? 0.0,
-          'longitude': (data['longitude'] as num?)?.toDouble() ?? 0.0,
-          if (data['photo_path'] is String) 'photo_path': data['photo_path'],
+          'latitude':
+              (data['latitude'] as num?)?.toDouble() ?? 0.0,
+          'longitude':
+              (data['longitude'] as num?)?.toDouble() ?? 0.0,
+          if (data['photo_path'] is String)
+            'photo_path': data['photo_path'],
           // RQF-388: keep the hazard tags of a hazard pin saved offline.
           if (data['hazard_type'] is String) ...{
             'hazard_type': data['hazard_type'],
@@ -740,7 +801,9 @@ class SyncService with WidgetsBindingObserver {
         final updateNote = (data['note'] as String? ?? '').trim();
 
         if (requestId.isEmpty || updateNote.isEmpty) {
-          throw StateError('Queued update is missing its request ID or note.');
+          throw StateError(
+            'Queued update is missing its request ID or note.',
+          );
         }
 
         final existingUpdate = await client
@@ -758,7 +821,9 @@ class SyncService with WidgetsBindingObserver {
           await client.from('case_updates').insert({
             'request_id': requestId,
             'status': null,
-            'note': updateNote.contains(ref) ? updateNote : '$updateNote\n$ref',
+            'note': updateNote.contains(ref)
+                ? updateNote
+                : '$updateNote\n$ref',
           });
         } on PostgrestException catch (error) {
           // 42501 = row-level security refused the insert, which means the
@@ -777,7 +842,46 @@ class SyncService with WidgetsBindingObserver {
         // SMS by itself).
         await EmergencyAlert.deliver(item);
         return;
+      case 'recovery_report':
+      // RQF-445: post-flood status report saved while offline or online.
+        final existingReport = await client
+            .from('post_flood_reports')
+            .select('id')
+            .eq('client_id', item.clientId)
+            .maybeSingle();
 
+        if (existingReport != null) return;
+
+        final photoPath = await _uploadRecoveryPhoto(
+          client,
+          user.id,
+          item.clientId,
+          data['photo_base64'],
+        );
+
+        await client.from('post_flood_reports').insert({
+          'client_id': item.clientId,
+          'user_id': user.id,
+          if (data['request_id'] is String &&
+              (data['request_id'] as String).isNotEmpty)
+            'request_id': data['request_id'],
+          'electricity_ok': data['electricity_ok'] == true,
+          'clean_water_ok': data['clean_water_ok'] == true,
+          'road_access_ok': data['road_access_ok'] == true,
+          'structural_damage': data['structural_damage'] == true,
+          if (data['notes'] is String &&
+              (data['notes'] as String).trim().isNotEmpty)
+            'notes': (data['notes'] as String).trim(),
+          'photo_path': ?photoPath,
+          if (data['latitude'] is num)
+            'latitude': (data['latitude'] as num).toDouble(),
+          if (data['longitude'] is num)
+            'longitude': (data['longitude'] as num).toDouble(),
+          if (data['reported_at'] is String &&
+              (data['reported_at'] as String).isNotEmpty)
+            'reported_at': data['reported_at'],
+        });
+        return;
       default:
         throw UnsupportedError(
           'Unsupported offline request type: ${item.requestType}',
@@ -1183,9 +1287,9 @@ class SyncService with WidgetsBindingObserver {
     if (userId == null) return Future<void>.value();
 
     final run = _conflictWrites.then((_) async {
-      final saved = (await _db.readShelterConflicts(userId))
-          .map(ShelterSyncConflict.fromJson)
-          .toList();
+      final saved = (await _db.readShelterConflicts(
+        userId,
+      )).map(ShelterSyncConflict.fromJson).toList();
       final next = change(saved);
       if (!listEquals(saved, next)) {
         await _db.saveShelterConflicts(
@@ -1301,14 +1405,18 @@ class SyncService with WidgetsBindingObserver {
   }
 
   /// Straight-line distance in km (haversine).
-  static double distanceKm(double lat1, double lng1, double lat2, double lng2) {
+  static double distanceKm(
+    double lat1,
+    double lng1,
+    double lat2,
+    double lng2,
+  ) {
     const earthKm = 6371.0;
     double rad(double deg) => deg * math.pi / 180;
 
     final dLat = rad(lat2 - lat1);
     final dLng = rad(lng2 - lng1);
-    final a =
-        math.sin(dLat / 2) * math.sin(dLat / 2) +
+    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
         math.cos(rad(lat1)) *
             math.cos(rad(lat2)) *
             math.sin(dLng / 2) *

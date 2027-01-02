@@ -79,9 +79,7 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final title = _isEnglish ? widget.topic.titleEn : widget.topic.titleBm;
-    final content = _isEnglish
-        ? widget.topic.contentEn
-        : widget.topic.contentBm;
+    final content = _isEnglish ? widget.topic.contentEn : widget.topic.contentBm;
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
@@ -97,10 +95,8 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
         centerTitle: true,
         actions: [
           Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 16.0,
-              vertical: 10.0,
-            ),
+            padding:
+            const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
             child: ElevatedButton(
               key: const Key('topicLanguageToggleButton'),
               onPressed: () {
@@ -233,13 +229,10 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
       return const SizedBox.shrink();
     }
 
-    final totalItems = _checklist.fold<int>(
-      0,
-      (sum, c) => sum + c.items.length,
-    );
+    final totalItems = _checklist.fold<int>(0, (sum, c) => sum + c.items.length);
     final checkedCount = _checklist.fold<int>(
       0,
-      (sum, c) => sum + c.items.where((i) => _checkedIds.contains(i.id)).length,
+          (sum, c) => sum + c.items.where((i) => _checkedIds.contains(i.id)).length,
     );
     final progress = totalItems == 0 ? 0.0 : checkedCount / totalItems;
 
@@ -299,40 +292,40 @@ class _TopicDetailScreenState extends State<TopicDetailScreen> {
                 side: BorderSide(color: Colors.grey.shade200),
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-                    child: Text(
-                      _isEnglish ? category.titleEn : category.titleBm,
-                      style: textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.blue.shade800,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+                  child: Text(
+                    _isEnglish ? category.titleEn : category.titleBm,
+                    style: textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: Colors.blue.shade800,
+                    ),
+                  ),
+                ),
+                for (final item in category.items)
+                  CheckboxListTile(
+                    key: Key('goBagItem_${item.id}'),
+                    value: _checkedIds.contains(item.id),
+                    onChanged: (val) => _toggleItem(item.id, val ?? false),
+                    controlAffinity: ListTileControlAffinity.leading,
+                    activeColor: Colors.green.shade700,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    dense: true,
+                    title: Text(
+                      _isEnglish ? item.labelEn : item.labelBm,
+                      style: textTheme.bodyMedium?.copyWith(
+                        decoration: _checkedIds.contains(item.id)
+                            ? TextDecoration.lineThrough
+                            : null,
+                        color: _checkedIds.contains(item.id)
+                            ? Colors.grey.shade500
+                            : Colors.grey.shade900,
                       ),
                     ),
                   ),
-                  for (final item in category.items)
-                    CheckboxListTile(
-                      key: Key('goBagItem_${item.id}'),
-                      value: _checkedIds.contains(item.id),
-                      onChanged: (val) => _toggleItem(item.id, val ?? false),
-                      controlAffinity: ListTileControlAffinity.leading,
-                      activeColor: Colors.green.shade700,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                      dense: true,
-                      title: Text(
-                        _isEnglish ? item.labelEn : item.labelBm,
-                        style: textTheme.bodyMedium?.copyWith(
-                          decoration: _checkedIds.contains(item.id)
-                              ? TextDecoration.lineThrough
-                              : null,
-                          color: _checkedIds.contains(item.id)
-                              ? Colors.grey.shade500
-                              : Colors.grey.shade900,
-                        ),
-                      ),
-                    ),
-                ],
+              ],
               ),
             ),
           ),

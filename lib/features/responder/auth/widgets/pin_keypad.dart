@@ -16,7 +16,12 @@ class PinKeypad extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '⌫'];
+    final keys = [
+      '1', '2', '3',
+      '4', '5', '6',
+      '7', '8', '9',
+      'C', '0', '⌫',
+    ];
 
     return GridView.builder(
       shrinkWrap: true,
@@ -53,7 +58,10 @@ class PinKeypad extends StatelessWidget {
           ),
           child: Text(
             key,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         );
       },

@@ -4,7 +4,11 @@ import '../../../../models/sos_request.dart';
 import '../../../../services/safety_guidance_service.dart';
 
 class SafetyGuidanceCard extends StatefulWidget {
-  const SafetyGuidanceCard({super.key, this.request, this.service});
+  const SafetyGuidanceCard({
+    super.key,
+    this.request,
+    this.service,
+  });
 
   final SosRequest? request;
   final SafetyGuidanceService? service;
@@ -52,7 +56,10 @@ class _SafetyGuidanceCardState extends State<SafetyGuidanceCard> {
     } else {
       next.add(type);
     }
-    final updated = await _service.updateSituation(current, victimTypes: next);
+    final updated = await _service.updateSituation(
+      current,
+      victimTypes: next,
+    );
     if (!mounted) return;
     setState(() => _plan = updated);
   }
@@ -105,10 +112,7 @@ class _SafetyGuidanceCardState extends State<SafetyGuidanceCard> {
           children: [
             Row(
               children: [
-                const Icon(
-                  Icons.health_and_safety_outlined,
-                  color: Colors.blue,
-                ),
+                const Icon(Icons.health_and_safety_outlined, color: Colors.blue),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -235,7 +239,7 @@ class _SafetyGuidanceCardState extends State<SafetyGuidanceCard> {
                               value: checked,
                               onChanged: (_) => _toggleChecklistItem(item.id),
                               materialTapTargetSize:
-                                  MaterialTapTargetSize.shrinkWrap,
+                              MaterialTapTargetSize.shrinkWrap,
                             ),
                           ),
                           const SizedBox(width: 10),

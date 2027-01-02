@@ -63,11 +63,7 @@ void main() {
 
     test('refuses empty, text, decimals, negatives and huge numbers', () {
       for (final bad in ['', '  ', 'abc', '12.5', '-1', '-100', '2000000']) {
-        expect(
-          () => StockService.parseQuantity(bad),
-          throwsException,
-          reason: bad,
-        );
+        expect(() => StockService.parseQuantity(bad), throwsException, reason: bad);
       }
     });
   });
@@ -125,10 +121,7 @@ void main() {
         ),
       );
 
-      await tester.enterText(
-        find.byKey(const Key('quantity_adjuster_field')),
-        '75',
-      );
+      await tester.enterText(find.byKey(const Key('quantity_adjuster_field')), '75');
       await tester.tap(find.byKey(const Key('quantity_adjuster_set_button')));
       await tester.pumpAndSettle();
 
@@ -235,10 +228,7 @@ void main() {
 
       await tester.tap(find.text('Rice'));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('quantity_adjuster_field')),
-        '4',
-      );
+      await tester.enterText(find.byKey(const Key('quantity_adjuster_field')), '4');
       await tester.tap(find.byKey(const Key('quantity_adjuster_set_button')));
       await tester.pumpAndSettle();
 
@@ -257,10 +247,7 @@ void main() {
 
       await tester.tap(find.text('Rice'));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('quantity_adjuster_field')),
-        '-3',
-      );
+      await tester.enterText(find.byKey(const Key('quantity_adjuster_field')), '-3');
       await tester.tap(find.byKey(const Key('quantity_adjuster_set_button')));
       await tester.pumpAndSettle();
 

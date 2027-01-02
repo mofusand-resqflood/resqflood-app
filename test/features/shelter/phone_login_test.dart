@@ -101,7 +101,7 @@ void main() {
 
     testWidgets(
       'accepts valid +60 number, sends OTP as shelter_manager, and navigates to OtpVerifyScreen',
-      (tester) async {
+          (tester) async {
         final fakeAuth = _FakePhoneAuthService();
 
         await tester.pumpWidget(
@@ -133,8 +133,8 @@ void main() {
     );
 
     testWidgets('displays network error when sending OTP offline', (
-      tester,
-    ) async {
+        tester,
+        ) async {
       final fakeAuth = _FakePhoneAuthService()
         ..sendError = const PhoneAuthFailure(
           'No internet connection. Check your network and try again.',
@@ -151,7 +151,10 @@ void main() {
       await tester.tap(find.byKey(const Key('send_one_time_code_button')));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('shelter_login_error')), findsOneWidget);
+      expect(
+        find.byKey(const Key('shelter_login_error')),
+        findsOneWidget,
+      );
       expect(
         find.text('No internet connection. Check your network and try again.'),
         findsWidgets,
@@ -159,114 +162,111 @@ void main() {
     });
   });
 
-  group(
-    'OtpVerifyScreen (shelter_manager verification, errors & 60s resend)',
-    () {
-      testWidgets(
-        'shows error on wrong or expired OTP and enforces 60s resend timer',
-        (tester) async {
-          final fakeAuth = _FakePhoneAuthService()
-            ..verifyError = const AuthException(
-              'Token has expired or is invalid',
-              code: 'otp_expired',
-            );
-
-          await tester.pumpWidget(
-            MaterialApp(
-              home: OtpVerifyScreen(
-                args: const OtpVerifyArgs(
-                  phone: '+60123456789',
-                  role: 'shelter_manager',
-                ),
-                authService: fakeAuth,
-                resendCooldown: const Duration(seconds: 60),
-              ),
-            ),
+  group('OtpVerifyScreen (shelter_manager verification, errors & 60s resend)', () {
+    testWidgets(
+      'shows error on wrong or expired OTP and enforces 60s resend timer',
+          (tester) async {
+        final fakeAuth = _FakePhoneAuthService()
+          ..verifyError = const AuthException(
+            'Token has expired or is invalid',
+            code: 'otp_expired',
           );
-
-          // Resend button is disabled during the 60s countdown.
-          final resendButton = tester.widget<TextButton>(
-            find.byKey(const Key('resend_otp_button')),
-          );
-          expect(resendButton.onPressed, isNull);
-          expect(find.text('Resend code in 60s'), findsOneWidget);
-
-          // Enter 6-digit OTP and submit.
-          await tester.enterText(
-            find.byKey(const Key('otp_code_field')),
-            '000000',
-          );
-          await tester.tap(find.byKey(const Key('verify_otp_button')));
-          await tester.pumpAndSettle();
-
-          expect(fakeAuth.lastVerifiedPhone, '+60123456789');
-          expect(fakeAuth.lastVerifiedToken, '000000');
-          expect(fakeAuth.lastVerifiedRole, 'shelter_manager');
-          expect(find.byKey(const Key('otp_error_message')), findsOneWidget);
-          expect(
-            find.text(
-              'This verification code has expired. Tap Resend OTP for a new 6-digit code.',
-            ),
-            findsWidgets,
-          );
-
-          // Advance clock by 60 seconds -> resend becomes enabled.
-          await tester.pump(const Duration(seconds: 60));
-          expect(
-            find.text("Didn't receive a code? Resend OTP"),
-            findsOneWidget,
-          );
-          final enabledResend = tester.widget<TextButton>(
-            find.byKey(const Key('resend_otp_button')),
-          );
-          expect(enabledResend.onPressed, isNotNull);
-        },
-      );
-
-      testWidgets('verifies 6-digit OTP for shelter_manager and pops to root', (
-        tester,
-      ) async {
-        final fakeAuth = _FakePhoneAuthService();
 
         await tester.pumpWidget(
           MaterialApp(
-            home: Builder(
-              builder: (context) => Scaffold(
-                body: ElevatedButton(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => OtpVerifyScreen(
-                          args: const OtpVerifyArgs(
-                            phone: '+60123456789',
-                            role: 'shelter_manager',
-                          ),
-                          authService: fakeAuth,
-                        ),
-                      ),
-                    );
-                  },
-                  child: const Text('Open OTP'),
-                ),
+            home: OtpVerifyScreen(
+              args: const OtpVerifyArgs(
+                phone: '+60123456789',
+                role: 'shelter_manager',
               ),
+              authService: fakeAuth,
+              resendCooldown: const Duration(seconds: 60),
             ),
           ),
         );
 
-        await tester.tap(find.text('Open OTP'));
-        await tester.pumpAndSettle();
+        // Resend button is disabled during the 60s countdown.
+        final resendButton = tester.widget<TextButton>(
+          find.byKey(const Key('resend_otp_button')),
+        );
+        expect(resendButton.onPressed, isNull);
+        expect(find.text('Resend code in 60s'), findsOneWidget);
 
+        // Enter 6-digit OTP and submit.
         await tester.enterText(
           find.byKey(const Key('otp_code_field')),
-          '123456',
+          '000000',
         );
         await tester.tap(find.byKey(const Key('verify_otp_button')));
         await tester.pumpAndSettle();
 
-        expect(fakeAuth.lastVerifiedToken, '123456');
+        expect(fakeAuth.lastVerifiedPhone, '+60123456789');
+        expect(fakeAuth.lastVerifiedToken, '000000');
         expect(fakeAuth.lastVerifiedRole, 'shelter_manager');
-        expect(find.text('Open OTP'), findsOneWidget);
-      });
-    },
-  );
+        expect(find.byKey(const Key('otp_error_message')), findsOneWidget);
+        expect(
+          find.text(
+            'This verification code has expired. Tap Resend OTP for a new 6-digit code.',
+          ),
+          findsWidgets,
+        );
+
+        // Advance clock by 60 seconds -> resend becomes enabled.
+        await tester.pump(const Duration(seconds: 60));
+        expect(
+          find.text("Didn't receive a code? Resend OTP"),
+          findsOneWidget,
+        );
+        final enabledResend = tester.widget<TextButton>(
+          find.byKey(const Key('resend_otp_button')),
+        );
+        expect(enabledResend.onPressed, isNotNull);
+      },
+    );
+
+    testWidgets('verifies 6-digit OTP for shelter_manager and pops to root', (
+        tester,
+        ) async {
+      final fakeAuth = _FakePhoneAuthService();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => OtpVerifyScreen(
+                        args: const OtpVerifyArgs(
+                          phone: '+60123456789',
+                          role: 'shelter_manager',
+                        ),
+                        authService: fakeAuth,
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('Open OTP'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open OTP'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('otp_code_field')),
+        '123456',
+      );
+      await tester.tap(find.byKey(const Key('verify_otp_button')));
+      await tester.pumpAndSettle();
+
+      expect(fakeAuth.lastVerifiedToken, '123456');
+      expect(fakeAuth.lastVerifiedRole, 'shelter_manager');
+      expect(find.text('Open OTP'), findsOneWidget);
+    });
+  });
 }

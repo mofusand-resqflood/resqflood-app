@@ -37,13 +37,13 @@ class LiveAlertsService {
     this.maxAge = const Duration(hours: 24),
     this.maxItems = 30,
   }) : _caseUpdates = caseUpdates ?? _supabaseRows('case_updates'),
-       _roadReports = roadReports ?? _supabaseRows('blocked_roads'),
-       _urgentNeeds = urgentNeeds ?? _supabaseRows('urgent_needs'),
-       _tacticalAlerts = tacticalAlerts ?? _supabaseRows('tactical_alerts'),
-       _panicAlerts =
-           panicAlerts ?? PanicAlertService.instance.watchStationAlerts(),
-       _queuedItems = queuedItems ?? _offlineQueueStream(),
-       _now = now ?? DateTime.now;
+        _roadReports = roadReports ?? _supabaseRows('blocked_roads'),
+        _urgentNeeds = urgentNeeds ?? _supabaseRows('urgent_needs'),
+        _tacticalAlerts = tacticalAlerts ?? _supabaseRows('tactical_alerts'),
+        _panicAlerts =
+            panicAlerts ?? PanicAlertService.instance.watchStationAlerts(),
+        _queuedItems = queuedItems ?? _offlineQueueStream(),
+        _now = now ?? DateTime.now;
 
   final Duration maxAge;
   final int maxItems;
@@ -104,8 +104,11 @@ class LiveAlertsService {
         ...tactical.where((a) => a.timestamp.toUtc().isAfter(cutoff)),
       ]..sort((a, b) => b.timestamp.compareTo(a.timestamp));
       final room = maxItems > panics.length ? maxItems - panics.length : 0;
-      final merged = <LiveAlert>[...panics, ...queued, ...others.take(room)]
-        ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+      final merged = <LiveAlert>[
+        ...panics,
+        ...queued,
+        ...others.take(room),
+      ]..sort((a, b) => b.timestamp.compareTo(a.timestamp));
       controller.add(List<LiveAlert>.unmodifiable(merged));
     }
 
@@ -123,7 +126,7 @@ class LiveAlertsService {
       onListen: () {
         subscriptions.add(
           _caseUpdates.listen(
-            (rows) {
+                (rows) {
               failed.remove(_updates);
               reported.add(_updates);
               updates = rows
@@ -140,7 +143,7 @@ class LiveAlertsService {
         );
         subscriptions.add(
           _roadReports.listen(
-            (rows) {
+                (rows) {
               failed.remove(_roads);
               reported.add(_roads);
               roads = rows
@@ -157,7 +160,7 @@ class LiveAlertsService {
         );
         subscriptions.add(
           _panicAlerts.listen(
-            (alerts) {
+                (alerts) {
               failed.remove(_panics);
               reported.add(_panics);
               panics = alerts.map(LiveAlert.fromPanic).toList();
@@ -173,7 +176,7 @@ class LiveAlertsService {
         // RQF-431: urgent needs from shelters.
         subscriptions.add(
           _urgentNeeds.listen(
-            (rows) {
+                (rows) {
               needs = rows
                   .map(LiveAlert.fromUrgentNeed)
                   .whereType<LiveAlert>()
@@ -190,7 +193,7 @@ class LiveAlertsService {
         // RQF-446: one-tap tactical alerts from my station.
         subscriptions.add(
           _tacticalAlerts.listen(
-            (rows) {
+                (rows) {
               tactical = rows
                   .map(LiveAlert.fromTacticalAlert)
                   .whereType<LiveAlert>()
@@ -207,7 +210,7 @@ class LiveAlertsService {
         // RQF-388: include offline-queued road/hazard reports.
         subscriptions.add(
           _queuedItems.listen(
-            (items) {
+                (items) {
               final local = <LiveAlert>[];
               for (final item in items) {
                 if (!item.requestType.toLowerCase().contains('road')) {
@@ -217,11 +220,10 @@ class LiveAlertsService {
                 final hazardType = payload['hazard_type']?.toString();
                 final isHazard =
                     hazardType != null && hazardType.trim().isNotEmpty;
-                final severity = (payload['severity'] ?? 'medium')
-                    .toString()
-                    .toUpperCase();
-                final roadName = (payload['road_name'] ?? 'Queued report')
-                    .toString();
+                final severity =
+                (payload['severity'] ?? 'medium').toString().toUpperCase();
+                final roadName =
+                (payload['road_name'] ?? 'Queued report').toString();
                 final note = (payload['note'] ?? '').toString().trim();
 
                 local.add(

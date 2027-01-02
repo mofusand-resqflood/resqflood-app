@@ -176,10 +176,12 @@ class _QuickUpdateButtonsState extends State<QuickUpdateButtons> {
   }
 
   Future<void> _sendOnline(String note) {
-    final send =
-        widget.sendUpdate ??
-        (String requestId, String text) => CaseUpdateService.instance
-            .addResidentUpdate(requestId: requestId, note: text);
+    final send = widget.sendUpdate ??
+        (String requestId, String text) =>
+            CaseUpdateService.instance.addResidentUpdate(
+              requestId: requestId,
+              note: text,
+            );
 
     return send(widget.requestId, note).timeout(widget.sendTimeout);
   }
@@ -197,20 +199,24 @@ class _QuickUpdateButtonsState extends State<QuickUpdateButtons> {
       'tapped_at': tappedAt.toUtc().toIso8601String(),
     });
 
-    final queue =
-        widget.queueUpdate ??
+    final queue = widget.queueUpdate ??
         ({
           required String clientId,
           required String payload,
           required DateTime createdAt,
-        }) => OfflineQueueService.instance.addToQueue(
-          requestType: OfflineItemType.update.value,
-          payload: payload,
-          clientId: clientId,
-          createdAt: createdAt,
-        );
+        }) =>
+            OfflineQueueService.instance.addToQueue(
+              requestType: OfflineItemType.update.value,
+              payload: payload,
+              clientId: clientId,
+              createdAt: createdAt,
+            );
 
-    return queue(clientId: clientId, payload: payload, createdAt: tappedAt);
+    return queue(
+      clientId: clientId,
+      payload: payload,
+      createdAt: tappedAt,
+    );
   }
 
   Future<void> _sendUpdate(QuickUpdateType type) async {
@@ -268,8 +274,7 @@ class _QuickUpdateButtonsState extends State<QuickUpdateButtons> {
         clientId: clientId,
       );
     } on PostgrestException {
-      errorMessage =
-          'The rescue team could not accept this update. '
+      errorMessage = 'The rescue team could not accept this update. '
           'Your request may no longer be active.';
     } catch (_) {
       errorMessage = 'Unable to send "${type.label}". Please try again.';
@@ -408,7 +413,10 @@ class _QuickUpdateButtonsState extends State<QuickUpdateButtons> {
                   result.queued
                       ? '${result.type.label}: queued at $time'
                       : '${result.type.label}: sent at $time',
-                  style: TextStyle(color: color, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ],
@@ -425,7 +433,8 @@ class _QuickUpdateButtonsState extends State<QuickUpdateButtons> {
                 key: const ValueKey('quick_update_sms'),
                 onPressed: () => _sendBySms(result),
                 icon: const Icon(Icons.sms_outlined),
-                label: const TrText('Send by SMS now'),
+                label: const TrText(
+'Send by SMS now'),
               ),
             ],
           ],
@@ -450,7 +459,7 @@ class _QuickUpdateButtonsState extends State<QuickUpdateButtons> {
                 SizedBox(width: 10),
                 Expanded(
                   child: TrText(
-                    'QUICK UPDATES',
+'QUICK UPDATES',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 15,
@@ -462,7 +471,7 @@ class _QuickUpdateButtonsState extends State<QuickUpdateButtons> {
             ),
             const SizedBox(height: 8),
             TrText(
-              'Tap once to tell your rescue team what has changed.',
+'Tap once to tell your rescue team what has changed.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 14),

@@ -38,7 +38,8 @@ class _FakeConvoyService extends ConvoyService {
 
   List<ConvoyCargoItem> cargo;
   UnloadingChecklist? checklist;
-  final _cargoController = StreamController<List<ConvoyCargoItem>>.broadcast();
+  final _cargoController =
+      StreamController<List<ConvoyCargoItem>>.broadcast();
   final _checklistController =
       StreamController<UnloadingChecklist?>.broadcast();
   String? confirmedNote;
@@ -91,9 +92,7 @@ class _FakeConvoyService extends ConvoyService {
     String? generalNotes,
   }) async {
     if (!ConvoyCargoItem.allChecked(cargo)) {
-      throw const ConvoyStepException(
-        'Check every cargo item before confirming.',
-      );
+      throw const ConvoyStepException('Check every cargo item before confirming.');
     }
     confirmedNote = generalNotes;
     checklist = UnloadingChecklist(
@@ -247,10 +246,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('cargo_edit_rice')));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('cargo_received_field')),
-        '55',
-      );
+      await tester.enterText(find.byKey(const Key('cargo_received_field')), '55');
       await tester.enterText(find.byKey(const Key('cargo_damaged_field')), '5');
       await tester.enterText(
         find.byKey(const Key('cargo_note_field')),
@@ -274,18 +270,12 @@ void main() {
       await tester.tap(find.byKey(const Key('cargo_edit_rice')));
       await tester.pumpAndSettle();
 
-      await tester.enterText(
-        find.byKey(const Key('cargo_damaged_field')),
-        '-3',
-      );
+      await tester.enterText(find.byKey(const Key('cargo_damaged_field')), '-3');
       await tester.tap(find.byKey(const Key('cargo_save_button')));
       await tester.pumpAndSettle();
       expect(find.text('Enter numbers that are 0 or more.'), findsOneWidget);
 
-      await tester.enterText(
-        find.byKey(const Key('cargo_damaged_field')),
-        '10',
-      );
+      await tester.enterText(find.byKey(const Key('cargo_damaged_field')), '10');
       await tester.tap(find.byKey(const Key('cargo_save_button')));
       await tester.pumpAndSettle();
       expect(
@@ -308,16 +298,11 @@ void main() {
         find.widgetWithText(TextField, 'General discrepancy / handover note'),
         '5 rice bags were wet',
       );
-      await tester.tap(
-        find.byKey(const Key('confirm_unloading_checklist_button')),
-      );
+      await tester.tap(find.byKey(const Key('confirm_unloading_checklist_button')));
       await tester.pumpAndSettle();
 
       expect(service.confirmedNote, '5 rice bags were wet');
-      expect(
-        find.byKey(const Key('checklist_confirmed_badge')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('checklist_confirmed_badge')), findsOneWidget);
       expect(find.text('Checklist confirmed'), findsOneWidget);
       final checkbox = tester.widget<Checkbox>(
         find.byKey(const Key('cargo_check_rice')),
@@ -366,10 +351,7 @@ void main() {
     testWidgets('is blocked until the checklist is confirmed', (tester) async {
       await openForm(tester);
 
-      expect(
-        find.byKey(const Key('pod_checklist_gate_warning')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('pod_checklist_gate_warning')), findsOneWidget);
       expect(find.text('Checklist required'), findsOneWidget);
       expect(submitButton(tester).onPressed, isNull);
       expect(
@@ -422,10 +404,7 @@ void main() {
       pod.failWith = const ConvoyStepException(
         'Proof of delivery was already signed for this convoy.',
       );
-      await tester.enterText(
-        find.byKey(const Key('pod_received_by_field')),
-        'Aini',
-      );
+      await tester.enterText(find.byKey(const Key('pod_received_by_field')), 'Aini');
       await tester.tap(find.byKey(const Key('pod_submit_button')));
       await tester.pumpAndSettle();
       expect(

@@ -207,8 +207,7 @@ class PledgeService {
         organisationId: orgId,
         shelterId: shelterId,
         status: AidPledge.statusOffered,
-        createdAt:
-            DateTime.tryParse(inserted['created_at']?.toString() ?? '')
+        createdAt: DateTime.tryParse(inserted['created_at']?.toString() ?? '')
                 ?.toLocal() ??
             pledge.createdAt,
       );
@@ -221,3 +220,4 @@ class PledgeService {
     }
   }
 }
+ 

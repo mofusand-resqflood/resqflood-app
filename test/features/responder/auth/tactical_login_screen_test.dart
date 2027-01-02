@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resqflood_app/features/responder/auth/tactical_login_screen.dart';
 
@@ -9,7 +9,11 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const MaterialApp(home: TacticalLoginScreen()));
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: TacticalLoginScreen(),
+      ),
+    );
   }
 
   Finder filledPinIndicators() {
@@ -38,16 +42,17 @@ void main() {
       }
     });
 
-    testWidgets('shows validation error when credentials are missing', (
-      tester,
-    ) async {
+    testWidgets('shows validation error when credentials are missing',
+        (tester) async {
       await pumpLoginScreen(tester);
 
       await tester.tap(find.text('SIGN IN'));
       await tester.pump();
 
       expect(
-        find.text('Enter your Station ID, Member ID and six-digit PIN.'),
+        find.text(
+          'Enter your Station ID, Member ID and six-digit PIN.',
+        ),
         findsOneWidget,
       );
     });
@@ -63,7 +68,8 @@ void main() {
       expect(filledPinIndicators(), findsNWidgets(6));
     });
 
-    testWidgets('clear button removes all entered PIN digits', (tester) async {
+    testWidgets('clear button removes all entered PIN digits',
+        (tester) async {
       await pumpLoginScreen(tester);
 
       for (final digit in ['1', '2', '3']) {
@@ -79,7 +85,8 @@ void main() {
       expect(filledPinIndicators(), findsNothing);
     });
 
-    testWidgets('backspace removes only the last PIN digit', (tester) async {
+    testWidgets('backspace removes only the last PIN digit',
+        (tester) async {
       await pumpLoginScreen(tester);
 
       for (final digit in ['1', '2', '3']) {

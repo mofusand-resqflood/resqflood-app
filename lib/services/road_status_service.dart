@@ -41,12 +41,12 @@ class RoadStatusService {
     hazardUpdater,
     Future<void> Function(Map<String, dynamic> payload)? hazardUpdateQueuer,
   }) : _readUserId = userIdReader,
-       _insertRow = rowInserter,
-       _verify = verifier,
-       _uploadPhoto = photoUploader,
-       _queueOffline = offlineQueuer,
-       _updateHazardRow = hazardUpdater,
-       _queueHazardUpdate = hazardUpdateQueuer;
+        _insertRow = rowInserter,
+        _verify = verifier,
+        _uploadPhoto = photoUploader,
+        _queueOffline = offlineQueuer,
+        _updateHazardRow = hazardUpdater,
+        _queueHazardUpdate = hazardUpdateQueuer;
 
   final String? Function()? _readUserId;
   final Future<void> Function(Map<String, dynamic> row)? _insertRow;
@@ -55,7 +55,8 @@ class RoadStatusService {
   final Future<void> Function(Map<String, dynamic> payload)? _queueOffline;
   final Future<void> Function(String roadId, Map<String, dynamic> patch)?
   _updateHazardRow;
-  final Future<void> Function(Map<String, dynamic> payload)? _queueHazardUpdate;
+  final Future<void> Function(Map<String, dynamic> payload)?
+  _queueHazardUpdate;
 
   static const Duration _networkTimeout = Duration(seconds: 12);
 
@@ -65,7 +66,8 @@ class RoadStatusService {
 
   static const List<String> hazardTypes = RoadStatus.hazardTypes;
   static const List<String> severities = RoadStatus.severities;
-  static const List<String> infrastructureTags = RoadStatus.infrastructureTags;
+  static const List<String> infrastructureTags =
+      RoadStatus.infrastructureTags;
 
   /// Pending and verified road reports, newest first.
   Future<List<RoadStatus>> loadRoads() async {
@@ -87,13 +89,13 @@ class RoadStatusService {
         .order('created_at', ascending: false)
         .limit(100)
         .map((rows) {
-          final byId = <String, RoadStatus>{};
-          for (final row in rows) {
-            final road = RoadStatus.fromJson(row);
-            byId[road.id] = road;
-          }
-          return byId.values.toList();
-        });
+      final byId = <String, RoadStatus>{};
+      for (final row in rows) {
+        final road = RoadStatus.fromJson(row);
+        byId[road.id] = road;
+      }
+      return byId.values.toList();
+    });
   }
 
   /// Marks a resident report as verified, so residents see it in Nearby.
@@ -144,10 +146,9 @@ class RoadStatusService {
     if (photo != null) {
       try {
         final bytes = await photo.readAsBytes();
-        photoPath = await (_uploadPhoto ?? _uploadToStorage)(
-          userId,
-          bytes,
-        ).timeout(_networkTimeout);
+        photoPath =
+        await (_uploadPhoto ?? _uploadToStorage)(userId, bytes)
+            .timeout(_networkTimeout);
       } catch (_) {
         photoDropped = true;
       }
@@ -291,10 +292,8 @@ class RoadStatusService {
     };
 
     try {
-      await (_updateHazardRow ?? _updateHazardOnServer)(
-        roadId,
-        patch,
-      ).timeout(_networkTimeout);
+      await (_updateHazardRow ?? _updateHazardOnServer)(roadId, patch)
+          .timeout(_networkTimeout);
     } on PostgrestException catch (e) {
       throw RoadStatusException(
         e.code == '42501'
@@ -336,10 +335,10 @@ class RoadStatusService {
     await Supabase.instance.client.storage
         .from('incident-photos')
         .uploadBinary(
-          path,
-          bytes,
-          fileOptions: const FileOptions(contentType: 'image/jpeg'),
-        );
+      path,
+      bytes,
+      fileOptions: const FileOptions(contentType: 'image/jpeg'),
+    );
     return path;
   }
 
@@ -348,16 +347,18 @@ class RoadStatusService {
   }
 
   Future<void> _updateHazardOnServer(
-    String roadId,
-    Map<String, dynamic> patch,
-  ) async {
+      String roadId,
+      Map<String, dynamic> patch,
+      ) async {
     await Supabase.instance.client
         .from('blocked_roads')
         .update(patch)
         .eq('id', roadId);
   }
 
-  Future<void> _queueHazardUpdateOnDevice(Map<String, dynamic> payload) async {
+  Future<void> _queueHazardUpdateOnDevice(
+      Map<String, dynamic> payload,
+      ) async {
     // A hazard update is saved as a road item, not a case quick update,
     // so the sync of case updates never fails because of it.
     await OfflineQueueService.instance.queueRoadReport(payload);

@@ -1,6 +1,6 @@
-// ResQFlood | First Responder | Requests: Headcount, tags, depth, description (RQF-371)
+﻿// ResQFlood | First Responder | Requests: Headcount, tags, depth, description (RQF-371)
 import 'package:flutter/material.dart';
-
+ 
 class IncidentInfoSection extends StatelessWidget {
   const IncidentInfoSection({
     super.key,
@@ -11,14 +11,14 @@ class IncidentInfoSection extends StatelessWidget {
     this.waterDepthCategory,
     this.description = '',
   });
-
+ 
   final int headcount;
   final List<String> vulnerableTags;
   final double? aiDepthMinMeters;
   final double? aiDepthMaxMeters;
   final String? waterDepthCategory;
   final String description;
-
+ 
   static const List<String> knownVulnerableCategories = [
     'Elderly',
     'Child',
@@ -26,7 +26,7 @@ class IncidentInfoSection extends StatelessWidget {
     'Pregnant',
     'Pets',
   ];
-
+ 
   String get formattedDepthRange {
     final min = aiDepthMinMeters;
     final max = aiDepthMaxMeters;
@@ -45,7 +45,7 @@ class IncidentInfoSection extends StatelessWidget {
     }
     return 'Not estimated';
   }
-
+ 
   static String _formatMeters(double value) {
     if (value == value.roundToDouble()) {
       return value.toStringAsFixed(1);
@@ -53,7 +53,7 @@ class IncidentInfoSection extends StatelessWidget {
     final fixed = value.toStringAsFixed(2);
     return fixed.endsWith('0') ? value.toStringAsFixed(1) : fixed;
   }
-
+ 
   List<String> get normalizedTags {
     final seen = <String>{};
     final result = <String>[];
@@ -65,7 +65,7 @@ class IncidentInfoSection extends StatelessWidget {
     }
     return result;
   }
-
+ 
   static String _normalizeTag(String raw) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) return '';
@@ -87,13 +87,13 @@ class IncidentInfoSection extends StatelessWidget {
         return trimmed[0].toUpperCase() + trimmed.substring(1);
     }
   }
-
+ 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tags = normalizedTags;
     final cleanDescription = description.trim();
-
+ 
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -163,9 +163,7 @@ class IncidentInfoSection extends StatelessWidget {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: tags
-                    .map((tag) => _VulnerableTagChip(tag: tag))
-                    .toList(),
+                children: tags.map((tag) => _VulnerableTagChip(tag: tag)).toList(),
               ),
             const SizedBox(height: 14),
             Text(
@@ -183,9 +181,7 @@ class IncidentInfoSection extends StatelessWidget {
                 color: theme.colorScheme.surfaceContainerLowest,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                  color: theme.colorScheme.outlineVariant.withValues(
-                    alpha: 0.6,
-                  ),
+                  color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
                 ),
               ),
               child: Text(
@@ -206,7 +202,7 @@ class IncidentInfoSection extends StatelessWidget {
     );
   }
 }
-
+ 
 class _MetricTile extends StatelessWidget {
   const _MetricTile({
     required this.icon,
@@ -214,12 +210,12 @@ class _MetricTile extends StatelessWidget {
     required this.value,
     required this.accentColor,
   });
-
+ 
   final IconData icon;
   final String label;
   final String value;
   final Color accentColor;
-
+ 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -262,12 +258,12 @@ class _MetricTile extends StatelessWidget {
     );
   }
 }
-
+ 
 class _VulnerableTagChip extends StatelessWidget {
   const _VulnerableTagChip({required this.tag});
-
+ 
   final String tag;
-
+ 
   @override
   Widget build(BuildContext context) {
     final config = _styleForTag(tag);
@@ -295,7 +291,7 @@ class _VulnerableTagChip extends StatelessWidget {
       ),
     );
   }
-
+ 
   static ({IconData icon, Color color}) _styleForTag(String tag) {
     switch (tag.toLowerCase()) {
       case 'elderly':
@@ -305,17 +301,12 @@ class _VulnerableTagChip extends StatelessWidget {
       case 'disabled':
         return (icon: Icons.accessible_rounded, color: Colors.purple.shade700);
       case 'pregnant':
-        return (
-          icon: Icons.pregnant_woman_rounded,
-          color: Colors.pink.shade700,
-        );
+        return (icon: Icons.pregnant_woman_rounded, color: Colors.pink.shade700);
       case 'pets':
         return (icon: Icons.pets_rounded, color: Colors.teal.shade700);
       default:
-        return (
-          icon: Icons.health_and_safety_rounded,
-          color: Colors.indigo.shade700,
-        );
+        return (icon: Icons.health_and_safety_rounded, color: Colors.indigo.shade700);
     }
   }
 }
+ 

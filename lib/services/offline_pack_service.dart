@@ -77,20 +77,20 @@ class OfflineArea {
   }
 
   Map<String, dynamic> toJson() => {
-    'latitude': center.latitude,
-    'longitude': center.longitude,
-    'radius_km': radiusKm,
-    'label': label,
-  };
+        'latitude': center.latitude,
+        'longitude': center.longitude,
+        'radius_km': radiusKm,
+        'label': label,
+      };
 
   factory OfflineArea.fromJson(Map<String, dynamic> json) => OfflineArea(
-    center: LatLng(
-      (json['latitude'] as num?)?.toDouble() ?? 0,
-      (json['longitude'] as num?)?.toDouble() ?? 0,
-    ),
-    radiusKm: (json['radius_km'] as num?)?.toDouble() ?? 0,
-    label: json['label']?.toString() ?? '',
-  );
+        center: LatLng(
+          (json['latitude'] as num?)?.toDouble() ?? 0,
+          (json['longitude'] as num?)?.toDouble() ?? 0,
+        ),
+        radiusKm: (json['radius_km'] as num?)?.toDouble() ?? 0,
+        label: json['label']?.toString() ?? '',
+      );
 
   static const double _kmPerDegree = 111.32;
 }
@@ -231,22 +231,22 @@ class OfflinePackManifest {
   final int totalBytes;
 
   Map<String, dynamic> toJson() => {
-    'version': OfflinePackService.manifestVersion,
-    'area': area.toJson(),
-    'created_at': createdAt.toUtc().toIso8601String(),
-    'min_zoom': minZoom,
-    'max_zoom': maxZoom,
-    'tile_count': tileCount,
-    'failed_tile_count': failedTileCount,
-    'shelter_count': shelterCount,
-    'blocked_road_count': blockedRoadCount,
-    'safety_tip_count': safetyTipCount,
-    'topic_count': topicCount,
-    'depth_model_source': depthModelSource.name,
-    'depth_model_bytes': depthModelBytes,
-    'depth_model_valid': depthModelValid,
-    'total_bytes': totalBytes,
-  };
+        'version': OfflinePackService.manifestVersion,
+        'area': area.toJson(),
+        'created_at': createdAt.toUtc().toIso8601String(),
+        'min_zoom': minZoom,
+        'max_zoom': maxZoom,
+        'tile_count': tileCount,
+        'failed_tile_count': failedTileCount,
+        'shelter_count': shelterCount,
+        'blocked_road_count': blockedRoadCount,
+        'safety_tip_count': safetyTipCount,
+        'topic_count': topicCount,
+        'depth_model_source': depthModelSource.name,
+        'depth_model_bytes': depthModelBytes,
+        'depth_model_valid': depthModelValid,
+        'total_bytes': totalBytes,
+      };
 
   factory OfflinePackManifest.fromJson(Map<String, dynamic> json) {
     int asInt(Object? value) => (value as num?)?.toInt() ?? 0;
@@ -257,7 +257,7 @@ class OfflinePackManifest {
       ),
       createdAt:
           DateTime.tryParse(json['created_at']?.toString() ?? '')?.toLocal() ??
-          DateTime.fromMillisecondsSinceEpoch(0),
+              DateTime.fromMillisecondsSinceEpoch(0),
       minZoom: asInt(json['min_zoom']),
       maxZoom: asInt(json['max_zoom']),
       tileCount: asInt(json['tile_count']),
@@ -277,21 +277,21 @@ class OfflinePackManifest {
   }
 
   OfflinePackManifest withTotalBytes(int bytes) => OfflinePackManifest(
-    area: area,
-    createdAt: createdAt,
-    minZoom: minZoom,
-    maxZoom: maxZoom,
-    tileCount: tileCount,
-    failedTileCount: failedTileCount,
-    shelterCount: shelterCount,
-    blockedRoadCount: blockedRoadCount,
-    safetyTipCount: safetyTipCount,
-    topicCount: topicCount,
-    depthModelSource: depthModelSource,
-    depthModelBytes: depthModelBytes,
-    depthModelValid: depthModelValid,
-    totalBytes: bytes,
-  );
+        area: area,
+        createdAt: createdAt,
+        minZoom: minZoom,
+        maxZoom: maxZoom,
+        tileCount: tileCount,
+        failedTileCount: failedTileCount,
+        shelterCount: shelterCount,
+        blockedRoadCount: blockedRoadCount,
+        safetyTipCount: safetyTipCount,
+        topicCount: topicCount,
+        depthModelSource: depthModelSource,
+        depthModelBytes: depthModelBytes,
+        depthModelValid: depthModelValid,
+        totalBytes: bytes,
+      );
 }
 
 /// Thrown when the resident presses Cancel.
@@ -327,7 +327,7 @@ abstract class OfflinePackRemote {
 /// Real remote: Supabase tables + storage, and the map tile server.
 class SupabaseOfflinePackRemote implements OfflinePackRemote {
   SupabaseOfflinePackRemote({http.Client? httpClient})
-    : _http = httpClient ?? http.Client();
+      : _http = httpClient ?? http.Client();
 
   final http.Client _http;
 
@@ -356,7 +356,9 @@ class SupabaseOfflinePackRemote implements OfflinePackRemote {
   Future<List<BlockedRoad>> fetchBlockedRoads(OfflineArea area) async {
     final rows = await _client
         .from('blocked_roads')
-        .select('id, road_name, note, latitude, longitude, status, verified_at')
+        .select(
+          'id, road_name, note, latitude, longitude, status, verified_at',
+        )
         .eq('status', 'verified')
         .gte('latitude', area.south)
         .lte('latitude', area.north)
@@ -383,10 +385,8 @@ class SupabaseOfflinePackRemote implements OfflinePackRemote {
         .timeout(const Duration(seconds: 20));
 
     if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
-      throw HttpException(
-        'Tile ${tile.z}/${tile.x}/${tile.y} failed '
-        '(${response.statusCode}).',
-      );
+      throw HttpException('Tile ${tile.z}/${tile.x}/${tile.y} failed '
+          '(${response.statusCode}).');
     }
     return response.bodyBytes;
   }
@@ -415,12 +415,12 @@ class OfflinePackService {
     Future<List<Map<String, dynamic>>> Function()? topicsLoader,
     Future<Uint8List?> Function()? bundledModelLoader,
     DateTime Function()? clock,
-  }) : _remoteOverride = remote,
-       _baseDirectory = baseDirectory ?? getApplicationSupportDirectory,
-       _safetyTipsBuilder = safetyTipsBuilder ?? defaultSafetyTips,
-       _topicsLoader = topicsLoader ?? defaultTopics,
-       _bundledModelLoader = bundledModelLoader ?? defaultBundledModel,
-       _clock = clock ?? DateTime.now;
+  })  : _remoteOverride = remote,
+        _baseDirectory = baseDirectory ?? getApplicationSupportDirectory,
+        _safetyTipsBuilder = safetyTipsBuilder ?? defaultSafetyTips,
+        _topicsLoader = topicsLoader ?? defaultTopics,
+        _bundledModelLoader = bundledModelLoader ?? defaultBundledModel,
+        _clock = clock ?? DateTime.now;
 
   static final OfflinePackService instance = OfflinePackService();
 
@@ -495,11 +495,7 @@ class OfflinePackService {
     );
   }
 
-  static List<OfflineTile> tilesFor(
-    OfflineArea area,
-    int minZoom,
-    int maxZoom,
-  ) {
+  static List<OfflineTile> tilesFor(OfflineArea area, int minZoom, int maxZoom) {
     final tiles = <OfflineTile>[];
     for (var z = minZoom; z <= maxZoom; z++) {
       final xMin = _lngToTileX(area.west, z);
@@ -525,9 +521,10 @@ class OfflinePackService {
     final n = 1 << z;
     final clamped = lat.clamp(-85.0511, 85.0511);
     final rad = clamped * math.pi / 180;
-    final y =
-        ((1 - math.log(math.tan(rad) + 1 / math.cos(rad)) / math.pi) / 2 * n)
-            .floor();
+    final y = ((1 - math.log(math.tan(rad) + 1 / math.cos(rad)) / math.pi) /
+            2 *
+            n)
+        .floor();
     return y.clamp(0, n - 1);
   }
 
@@ -568,16 +565,14 @@ class OfflinePackService {
     var tilesDone = 0;
 
     void report(OfflinePackStage stage) {
-      onProgress?.call(
-        OfflinePackProgress(
-          stage: stage,
-          completedSteps: completed,
-          totalSteps: totalSteps,
-          bytesSaved: bytesSaved,
-          tilesDone: tilesDone,
-          tilesTotal: plan.tiles.length,
-        ),
-      );
+      onProgress?.call(OfflinePackProgress(
+        stage: stage,
+        completedSteps: completed,
+        totalSteps: totalSteps,
+        bytesSaved: bytesSaved,
+        tilesDone: tilesDone,
+        tilesTotal: plan.tiles.length,
+      ));
     }
 
     Future<void> writeBytes(String relativePath, List<int> bytes) async {
@@ -627,7 +622,9 @@ class OfflinePackService {
         }
       }
 
-      await Future.wait(List.generate(_parallelTileDownloads, (_) => worker()));
+      await Future.wait(
+        List.generate(_parallelTileDownloads, (_) => worker()),
+      );
 
       if (plan.tiles.isNotEmpty &&
           failedTiles > plan.tiles.length * _maxFailedTileShare) {
@@ -760,10 +757,7 @@ class OfflinePackService {
     }
   }
 
-  Future<T> _guardNetwork<T>(
-    Future<T> Function() action,
-    String message,
-  ) async {
+  Future<T> _guardNetwork<T>(Future<T> Function() action, String message) async {
     try {
       return await action();
     } catch (_) {
@@ -815,9 +809,8 @@ class OfflinePackService {
     if (json is! List) return [];
     return json
         .whereType<Map>()
-        .map(
-          (row) => SafetyChecklistItem.fromJson(Map<String, dynamic>.from(row)),
-        )
+        .map((row) =>
+            SafetyChecklistItem.fromJson(Map<String, dynamic>.from(row)))
         .toList();
   }
 
@@ -895,12 +888,11 @@ class OfflinePackService {
   /// Every topic file in assets/topics/.
   static Future<List<Map<String, dynamic>>> defaultTopics() async {
     final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
-    final paths =
-        manifest
-            .listAssets()
-            .where((p) => p.startsWith('assets/topics/') && p.endsWith('.json'))
-            .toList()
-          ..sort();
+    final paths = manifest
+        .listAssets()
+        .where((p) => p.startsWith('assets/topics/') && p.endsWith('.json'))
+        .toList()
+      ..sort();
 
     final topics = <Map<String, dynamic>>[];
     for (final path in paths) {
@@ -974,15 +966,13 @@ class OfflinePackTileProvider extends TileProvider {
 
   @override
   ImageProvider getImage(TileCoordinates coordinates, TileLayer options) {
-    final file = File(
-      p.join(
-        packPath,
-        'tiles',
-        '${coordinates.z}',
-        '${coordinates.x}',
-        '${coordinates.y}.png',
-      ),
-    );
+    final file = File(p.join(
+      packPath,
+      'tiles',
+      '${coordinates.z}',
+      '${coordinates.x}',
+      '${coordinates.y}.png',
+    ));
     if (file.existsSync()) return FileImage(file);
     return MemoryImage(_transparentPng);
   }

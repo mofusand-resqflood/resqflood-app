@@ -90,8 +90,9 @@ class _CurrentMissionCardState extends State<CurrentMissionCard> {
       try {
         final loader =
             widget.cachedMissionLoader ??
-            (String? id) =>
-                SyncService.instance.cachedMissionRow(requestId: id);
+            (String? id) => SyncService.instance.cachedMissionRow(
+              requestId: id,
+            );
         row = await loader(widget.requestId);
       } catch (_) {
         row = null;
@@ -132,13 +133,8 @@ class _CurrentMissionCardState extends State<CurrentMissionCard> {
     };
   }
 
-  Widget _row(
-    BuildContext context,
-    IconData icon,
-    String title,
-    String value, {
-    Key? valueKey,
-  }) {
+  Widget _row(BuildContext context, IconData icon, String title, String value,
+      {Key? valueKey}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -158,9 +154,9 @@ class _CurrentMissionCardState extends State<CurrentMissionCard> {
 
   // RQF-389: quick ETA delay broadcast option.
   Future<void> _openEtaDelayDialog(
-    BuildContext context,
-    String requestId,
-  ) async {
+      BuildContext context,
+      String requestId,
+      ) async {
     final messenger = ScaffoldMessenger.of(context);
     final reasonController = TextEditingController();
     int delayMinutes = 30;
@@ -190,8 +186,9 @@ class _CurrentMissionCardState extends State<CurrentMissionCard> {
                   max: 180,
                   divisions: 17,
                   label: '$delayMinutes min',
-                  onChanged: (v) =>
-                      setDialogState(() => delayMinutes = v.round()),
+                  onChanged: (v) => setDialogState(
+                        () => delayMinutes = v.round(),
+                  ),
                 ),
                 Wrap(
                   spacing: 6,
@@ -200,7 +197,8 @@ class _CurrentMissionCardState extends State<CurrentMissionCard> {
                     return ChoiceChip(
                       label: Text('$m min'),
                       selected: delayMinutes == m,
-                      onSelected: (_) => setDialogState(() => delayMinutes = m),
+                      onSelected: (_) =>
+                          setDialogState(() => delayMinutes = m),
                     );
                   }).toList(),
                 ),
@@ -291,34 +289,15 @@ class _CurrentMissionCardState extends State<CurrentMissionCard> {
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _row(
-            context,
-            Icons.tag,
-            'Case ID',
-            mission.caseId,
-            valueKey: const Key('current_mission_case_id'),
-          ),
-          _row(
-            context,
-            Icons.place_outlined,
-            'Address',
-            mission.addressLabel,
-            valueKey: const Key('current_mission_address'),
-          ),
-          _row(
-            context,
-            Icons.timer_outlined,
-            'ETA',
-            mission.etaLabel,
-            valueKey: const Key('current_mission_eta'),
-          ),
-          _row(
-            context,
-            Icons.visibility_outlined,
-            'Resident sees',
-            _residentStep(mission.status),
-            valueKey: const Key('current_mission_resident_step'),
-          ),
+          _row(context, Icons.tag, 'Case ID', mission.caseId,
+              valueKey: const Key('current_mission_case_id')),
+          _row(context, Icons.place_outlined, 'Address', mission.addressLabel,
+              valueKey: const Key('current_mission_address')),
+          _row(context, Icons.timer_outlined, 'ETA', mission.etaLabel,
+              valueKey: const Key('current_mission_eta')),
+          _row(context, Icons.visibility_outlined, 'Resident sees',
+              _residentStep(mission.status),
+              valueKey: const Key('current_mission_resident_step')),
           if (_fromCache)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),

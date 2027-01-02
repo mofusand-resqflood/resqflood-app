@@ -27,7 +27,7 @@ class InventoryFilterBar extends StatelessWidget {
       'Medical',
       'Shelter',
       'Hygiene',
-      'Power and Light',
+      'Power and Light'
     ];
 
     return Column(
@@ -38,9 +38,7 @@ class InventoryFilterBar extends StatelessWidget {
             decoration: InputDecoration(
               hintText: 'Search by name...',
               prefixIcon: const Icon(Icons.search),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               contentPadding: const EdgeInsets.symmetric(vertical: 0),
             ),
             onChanged: onSearchChanged,
@@ -68,10 +66,7 @@ class InventoryFilterBar extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Show Low Stock Only',
-                style: TextStyle(fontWeight: FontWeight.w500),
-              ),
+              const Text('Show Low Stock Only', style: TextStyle(fontWeight: FontWeight.w500)),
               Switch(
                 value: showLowStockOnly,
                 onChanged: onLowStockToggled,

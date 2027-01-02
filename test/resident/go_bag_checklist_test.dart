@@ -51,27 +51,24 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('Go-bag checklist data', () {
-    test(
-      'has the five essential groups in English and Bahasa Melayu',
-      () async {
-        final groups = await TopicRepository().getGoBagChecklist();
+    test('has the five essential groups in English and Bahasa Melayu', () async {
+      final groups = await TopicRepository().getGoBagChecklist();
 
-        expect(
-          groups.map((g) => g.id),
-          containsAll(['documents', 'medicine', 'power', 'food', 'hygiene']),
-        );
-        for (final g in groups) {
-          expect(g.titleEn.trim(), isNotEmpty, reason: g.id);
-          expect(g.titleBm.trim(), isNotEmpty, reason: g.id);
-          expect(g.items, isNotEmpty, reason: g.id);
-          for (final item in g.items) {
-            expect(item.labelEn.trim(), isNotEmpty, reason: item.id);
-            expect(item.labelBm.trim(), isNotEmpty, reason: item.id);
-            expect(item.labelBm, isNot(item.labelEn), reason: item.id);
-          }
+      expect(
+        groups.map((g) => g.id),
+        containsAll(['documents', 'medicine', 'power', 'food', 'hygiene']),
+      );
+      for (final g in groups) {
+        expect(g.titleEn.trim(), isNotEmpty, reason: g.id);
+        expect(g.titleBm.trim(), isNotEmpty, reason: g.id);
+        expect(g.items, isNotEmpty, reason: g.id);
+        for (final item in g.items) {
+          expect(item.labelEn.trim(), isNotEmpty, reason: item.id);
+          expect(item.labelBm.trim(), isNotEmpty, reason: item.id);
+          expect(item.labelBm, isNot(item.labelEn), reason: item.id);
         }
-      },
-    );
+      }
+    });
 
     test('every item id is unique, so saved ticks never clash', () async {
       final groups = await TopicRepository().getGoBagChecklist();
@@ -81,22 +78,17 @@ void main() {
       expect(ids.toSet().length, ids.length);
     });
 
-    test(
-      'the evacuation guide text still loads next to the checklist',
-      () async {
-        final topics = await TopicRepository().getSavedTopics();
-        final evacuation = topics.firstWhere((t) => t.id == 'evacuation');
+    test('the evacuation guide text still loads next to the checklist', () async {
+      final topics = await TopicRepository().getSavedTopics();
+      final evacuation = topics.firstWhere((t) => t.id == 'evacuation');
 
-        expect(evacuation.titleEn, isNotEmpty);
-        expect(evacuation.contentBm, isNotEmpty);
-      },
-    );
+      expect(evacuation.titleEn, isNotEmpty);
+      expect(evacuation.contentBm, isNotEmpty);
+    });
   });
 
   group('Go-bag checklist screen', () {
-    testWidgets('shows the checklist on the evacuation guide only', (
-      tester,
-    ) async {
+    testWidgets('shows the checklist on the evacuation guide only', (tester) async {
       await _open(tester);
       expect(find.byKey(const Key('goBagChecklistSection')), findsOneWidget);
       expect(find.text('Go-Bag Checklist'), findsOneWidget);
