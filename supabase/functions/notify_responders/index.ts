@@ -17,7 +17,7 @@ function base64url(data: Uint8Array): string {
   return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
-function pemToBytes(pem: string): Uint8Array {
+function pemToBytes(pem: string) {
   const clean = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
   return Uint8Array.from(atob(clean), (c) => c.charCodeAt(0));
 }
@@ -206,6 +206,16 @@ export async function handleRequest(request: Request): Promise<Response> {
       );
 
       if (!fcmResponse.ok) {
+        const reason = await fcmResponse.text();
+        // The app was removed or signed out: forget this phone.
+        if (fcmResponse.status === 404 || reason.includes("UNREGISTERED")) {
+          await fetch(
+            `${baseUrl}/responder_device_tokens?id=eq.${encodeURIComponent(device.id)}`,
+            { method: "DELETE", headers },
+          );
+          skipped++;
+          continue;
+        }
         failed++;
         continue;
       }

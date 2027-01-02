@@ -7,6 +7,8 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../core/app_routes.dart';
+
 /// Registers this device for responder push notifications and exposes
 /// notification-tap events to the app's navigation layer.
 class PushNotificationService {
@@ -26,6 +28,21 @@ class PushNotificationService {
   bool _notificationsAllowed = false;
 
   Stream<RemoteMessage> get notificationTaps => _notificationTaps.stream;
+
+  /// Where a tapped notification goes. A case ID is the same as its request
+  /// ID. A panic alert goes to the home screen, which shows Live Alerts.
+  static ({String route, String? caseId}) destinationFor(
+    Map<String, dynamic> data,
+  ) {
+    if (data['type'] == 'panic_alert') {
+      return (route: AppRoutes.responder, caseId: null);
+    }
+    final id = data['request_id'];
+    if (id is String && id.isNotEmpty) {
+      return (route: AppRoutes.responderCaseDetails, caseId: id);
+    }
+    return (route: AppRoutes.responderRequests, caseId: null);
+  }
 
   /// Initializes Firebase on Android/iOS. Desktop builds remain unaffected.
   Future<void> initialize() async {
@@ -64,6 +81,11 @@ class PushNotificationService {
       // A user may sign in after app startup. Register their token then.
       _authSubscription = Supabase.instance.client.auth.onAuthStateChange
           .listen((state) {
+            if (state.event == AuthChangeEvent.signedOut) {
+              // The next person on this phone must not get these alerts.
+              unawaited(_forgetToken());
+              return;
+            }
             if (state.session != null && _notificationsAllowed) {
               unawaited(_registerCurrentToken());
             }
@@ -100,39 +122,32 @@ class PushNotificationService {
     }
   }
 
+  /// The database saves the token only for an approved responder, and takes
+  /// it away from whoever used this phone before.
   Future<void> _saveToken(String token) async {
     final client = Supabase.instance.client;
-    final user = client.auth.currentUser;
-    if (user == null) return;
+    if (client.auth.currentUser == null) return;
 
     try {
-      final profile = await client
-          .from('profiles')
-          .select('role')
-          .eq('id', user.id)
-          .maybeSingle();
-
-      const responderRoles = {
-        'first_responder',
-        'field_responder',
-        'dispatcher',
-        'team_lead',
-      };
-
-      if (!responderRoles.contains(profile?['role'])) return;
-
-      final platform = defaultTargetPlatform == TargetPlatform.iOS
-          ? 'ios'
-          : 'android';
-
-      await client.from('responder_device_tokens').upsert({
-        'user_id': user.id,
-        'device_token': token,
-        'platform': platform,
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      }, onConflict: 'user_id,device_token');
+      await client.rpc(
+        'register_device_token',
+        params: {
+          'p_token': token,
+          'p_platform': defaultTargetPlatform == TargetPlatform.iOS
+              ? 'ios'
+              : 'android',
+        },
+      );
     } catch (error) {
       debugPrint('Could not save FCM device token: $error');
+    }
+  }
+
+  Future<void> _forgetToken() async {
+    try {
+      await FirebaseMessaging.instance.deleteToken();
+    } catch (error) {
+      debugPrint('Could not delete FCM device token: $error');
     }
   }
 
