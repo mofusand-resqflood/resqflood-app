@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../../models/household.dart';
 import '../../../services/occupancy_service.dart';
+import 'widgets/intake_forecast_card.dart';
 
 class OccupancySheet extends StatefulWidget {
   const OccupancySheet({super.key, this.service});
@@ -241,6 +242,10 @@ class _OccupancyContent extends StatelessWidget {
               ],
             ),
           ),
+
+          // RQF-434: intake forecast and arrival diversion
+          const SizedBox(height: 16),
+          IntakeForecastCard(shelterId: data.shelterId),
 
           // RQF-439: Vulnerable occupants & needs
           const SizedBox(height: 16),

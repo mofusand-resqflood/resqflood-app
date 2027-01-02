@@ -15,6 +15,7 @@ class HourlyArrival {
 
 class OccupancySnapshot {
   const OccupancySnapshot({
+    required this.shelterId,
     required this.shelterName,
     required this.capacity,
     required this.currentOccupancy,
@@ -22,6 +23,7 @@ class OccupancySnapshot {
     required this.hourlyArrivals,
   });
 
+  final String shelterId;
   final String shelterName;
   final int capacity;
   final int currentOccupancy;
@@ -198,6 +200,7 @@ class OccupancyService {
     });
 
     return OccupancySnapshot(
+      shelterId: shelterId,
       shelterName: shelter['name'] as String? ?? 'My Shelter',
       capacity: (shelter['capacity'] as num?)?.toInt() ?? 0,
       currentOccupancy: (shelter['current_occupancy'] as num?)?.toInt() ?? 0,
