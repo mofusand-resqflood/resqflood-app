@@ -1,192 +1,214 @@
-// ResQFlood | RQF-434: AI Intake Forecast & Overflow Suggestion
-import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+// ResQFlood | RQF-434: intake forecast and overflow suggestion.
+//
+// Runs with the signed-in manager's own token, so Row Level Security applies.
+// Gemini only refines the estimate. The trend rule is used when it fails.
+// Secret (optional): GEMINI_API_KEY.
 
-const corsHeaders = {
+const MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+const MODEL_TIMEOUT_MS = 8000;
+
+const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type",
 };
 
-interface ForecastRequest {
-  shelter_id: string;
-  window_hours?: number;
+export interface Shelter {
+  id: string;
+  name: string;
+  capacity: number;
+  current_occupancy: number;
+  status: string;
+  redirect_to: string | null;
+  latitude: number;
+  longitude: number;
 }
 
-serve(async (req) => {
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
+/** The nearest other open shelter with places that is not diverting. */
+export function pickOverflow(own: Shelter, all: Shelter[]) {
+  const distance = (s: Shelter) =>
+    (s.latitude - own.latitude) ** 2 +
+    ((s.longitude - own.longitude) *
+        Math.cos(own.latitude * Math.PI / 180)) ** 2;
+  const best = all
+    .filter((s) =>
+      s.id !== own.id &&
+      (s.status === "open" || s.status === "nearly_full") &&
+      !s.redirect_to &&
+      s.capacity - s.current_occupancy > 0
+    )
+    .sort((a, b) => distance(a) - distance(b))[0];
+  return best
+    ? {
+      id: best.id,
+      name: best.name,
+      available: best.capacity - best.current_occupancy,
+    }
+    : null;
+}
+
+/** The rule: arrivals per hour over the window. */
+export function trendForecast(
+  own: Shelter,
+  all: Shelter[],
+  arrivals: number,
+  windowHours: number,
+) {
+  const remaining = Math.max(own.capacity - own.current_occupancy, 0);
+  const rate = Number((arrivals / windowHours).toFixed(2));
+  const hours = remaining === 0
+    ? 0
+    : rate > 0
+    ? Number((remaining / rate).toFixed(1))
+    : null;
+  return {
+    shelter_id: own.id,
+    capacity: own.capacity,
+    current_occupancy: own.current_occupancy,
+    arrivals_per_hour: rate,
+    hours_until_full: hours as number | null,
+    source: "trend_rule",
+    summary: remaining === 0
+      ? "The shelter is full."
+      : hours === null
+      ? `No arrivals in the last ${windowHours} hours.`
+      : `At this rate the shelter is full in about ${hours} hour(s).`,
+    suggested_overflow: pickOverflow(own, all),
+    redirect_to: own.redirect_to,
+    redirect_name: all.find((s) => s.id === own.redirect_to)?.name ?? null,
+  };
+}
+
+/** Applies a valid AI answer. Anything else keeps the rule's result. */
+export function applyAi(
+  rule: ReturnType<typeof trendForecast>,
+  text: string,
+) {
+  try {
+    const ai = JSON.parse(text);
+    const hours = ai.hours_until_full;
+    const summary = typeof ai.summary === "string" ? ai.summary.trim() : "";
+    // A full shelter or no arrivals is a fact, not something to estimate.
+    if (!rule.hours_until_full || !summary) return rule;
+    if (typeof hours !== "number" || !Number.isFinite(hours) || hours <= 0) {
+      return rule;
+    }
+    return {
+      ...rule,
+      hours_until_full: Number(hours.toFixed(1)),
+      summary: summary.slice(0, 200),
+      source: "ai",
+    };
+  } catch (_) {
+    return rule;
   }
+}
+
+async function askAi(rule: ReturnType<typeof trendForecast>, key: string) {
+  const prompt = `A flood shelter has ${rule.current_occupancy} of ` +
+    `${rule.capacity} places taken. Arrivals: ${rule.arrivals_per_hour} ` +
+    `per hour. Trend estimate: ${rule.hours_until_full} hours until full. ` +
+    `Reply in JSON with "hours_until_full" (number) and "summary" (one short ` +
+    `sentence).`;
+  for (const model of MODELS) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": key,
+          },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: "application/json" },
+          }),
+          signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
+        },
+      );
+      if (!res.ok) continue;
+      const data = await res.json();
+      return String(data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "");
+    } catch (_) {
+      // Try the next model.
+    }
+  }
+  return "";
+}
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...cors, "Content-Type": "application/json" },
+  });
+}
+
+export async function handleRequest(req: Request): Promise<Response> {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+  const authorization = req.headers.get("Authorization");
+  if (!authorization) return json({ error: "Sign in first." }, 401);
+
+  const body = await req.json().catch(() => null);
+  const shelterId = body?.shelter_id;
+  if (typeof shelterId !== "string" || !/^[0-9a-f-]{36}$/i.test(shelterId)) {
+    return json({ error: "shelter_id is required." }, 400);
+  }
+  const windowHours = Math.min(
+    Math.max(Math.round(Number(body.window_hours)) || 3, 1),
+    24,
+  );
+
+  // Reads with the caller's token.
+  const rest = async (path: string) => {
+    const res = await fetch(`${Deno.env.get("SUPABASE_URL")}${path}`, {
+      headers: {
+        apikey: Deno.env.get("SUPABASE_ANON_KEY")!,
+        Authorization: authorization,
+      },
+    });
+    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+    return await res.json();
+  };
 
   try {
-    const { shelter_id, window_hours = 3 }: ForecastRequest = await req.json();
-    if (!shelter_id) {
-      return new Response(
-        JSON.stringify({ error: "shelter_id is required" }),
-        {
-          status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        },
-      );
-    }
-
-    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const supabase = createClient(supabaseUrl, serviceKey);
-
-    // 1. Fetch target shelter
-    const { data: shelter, error: shelterErr } = await supabase
-      .from("shelters")
-      .select("id, name, capacity, current_occupancy, status, redirect_to")
-      .eq("id", shelter_id)
-      .single();
-
-    if (shelterErr || !shelter) {
-      return new Response(
-        JSON.stringify({ error: "Shelter not found" }),
-        {
-          status: 404,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        },
-      );
-    }
-
-    const capacity = Number(shelter.capacity ?? 0);
-    const occupancy = Number(shelter.current_occupancy ?? 0);
-    const remaining = Math.max(capacity - occupancy, 0);
-
-    // 2. Fetch recent arrival_logs to compute trend rule (arrivals/hour)
-    const sinceIso = new Date(
-      Date.now() - window_hours * 3600 * 1000,
-    ).toISOString();
-    const { data: logs } = await supabase
-      .from("arrival_logs")
-      .select("people_count, arrived_at")
-      .eq("shelter_id", shelter_id)
-      .gte("arrived_at", sinceIso);
-
-    const totalArrivals = (logs ?? []).reduce(
-      (sum, row: { people_count?: number }) =>
-        sum + Number(row.people_count ?? 1),
-      0,
+    const user = await rest("/auth/v1/user");
+    const managers = await rest(
+      `/rest/v1/shelter_managers?select=shelter_id&id=eq.${user.id}` +
+        `&shelter_id=eq.${shelterId}&is_active=is.true` +
+        `&approval_status=eq.approved`,
     );
-    const arrivalsPerHour =
-      window_hours > 0
-        ? Number((totalArrivals / window_hours).toFixed(2))
-        : 0;
-
-    // 3. Rule-based fallback estimate for hours until full
-    const ruleHoursUntilFull =
-      remaining <= 0
-        ? 0
-        : arrivalsPerHour > 0
-          ? Number((remaining / arrivalsPerHour).toFixed(1))
-          : null;
-
-    // 4. Find best open overflow shelter (most remaining capacity)
-    const { data: candidates } = await supabase
-      .from("shelters")
-      .select("id, name, capacity, current_occupancy, status")
-      .neq("id", shelter_id)
-      .neq("status", "full");
-
-    const overflow =
-      (candidates ?? [])
-        .map((s) => ({
-          ...s,
-          available: Math.max(
-            Number(s.capacity ?? 0) - Number(s.current_occupancy ?? 0),
-            0,
-          ),
-        }))
-        .filter((s) => s.available > 0)
-        .sort((a, b) => b.available - a.available)[0] ?? null;
-
-    // 5. Optional AI refinement via Gemini (falls back cleanly to trend_rule)
-    let hoursUntilFull = ruleHoursUntilFull;
-    let source: "ai" | "trend_rule" = "trend_rule";
-    let summary =
-      remaining <= 0
-        ? `${shelter.name} is at full capacity.`
-        : arrivalsPerHour > 0
-          ? `At ~${arrivalsPerHour} arrivals/hr, estimated full in ${ruleHoursUntilFull} hr(s).`
-          : "Arrival rate is currently 0/hr — shelter has available capacity.";
-
-    const geminiKey = Deno.env.get("GEMINI_API_KEY");
-    if (geminiKey) {
-      try {
-        const prompt =
-          `Shelter "${shelter.name}" has ${occupancy}/${capacity} occupants (${remaining} beds left). ` +
-          `Recent arrival rate: ${arrivalsPerHour}/hour over the last ${window_hours}h. ` +
-          `Trend-rule estimate: ${ruleHoursUntilFull ?? "N/A"} hours until full. ` +
-          `Respond in JSON with keys: "hours_until_full" (number or null), "summary" (1 short sentence).`;
-
-        const aiRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${geminiKey}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { responseMimeType: "application/json" },
-            }),
-          },
-        );
-
-        if (aiRes.ok) {
-          const aiJson = await aiRes.json();
-          const text = aiJson?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (text) {
-            const parsed = JSON.parse(text);
-            if (
-              typeof parsed.hours_until_full === "number" ||
-              parsed.hours_until_full === null
-            ) {
-              hoursUntilFull = parsed.hours_until_full;
-            }
-            if (
-              typeof parsed.summary === "string" &&
-              parsed.summary.trim().length > 0
-            ) {
-              summary = parsed.summary.trim();
-            }
-            source = "ai";
-          }
-        }
-      } catch (_) {
-        // Fall back silently to trend_rule
-      }
+    if (managers.length === 0) {
+      return json({ error: "Not your shelter." }, 403);
     }
 
-    return new Response(
-      JSON.stringify({
-        shelter_id: shelter.id,
-        shelter_name: shelter.name,
-        capacity,
-        current_occupancy: occupancy,
-        remaining_capacity: remaining,
-        arrivals_per_hour: arrivalsPerHour,
-        hours_until_full: hoursUntilFull,
-        source,
-        summary,
-        suggested_overflow: overflow
-          ? {
-              id: overflow.id,
-              name: overflow.name,
-              available: overflow.available,
-            }
-          : null,
-        redirect_to: shelter.redirect_to,
-      }),
-      {
-        status: 200,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      },
+    const shelters: Shelter[] = await rest(
+      "/rest/v1/shelters?select=id,name,capacity,current_occupancy,status," +
+        "redirect_to,latitude,longitude",
     );
-  } catch (err) {
-    return new Response(JSON.stringify({ error: String(err) }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    const own = shelters.find((s) => s.id === shelterId);
+    if (!own) return json({ error: "Shelter not found." }, 404);
+
+    const since = new Date(Date.now() - windowHours * 3600_000).toISOString();
+    const logs: { people_count: number }[] = await rest(
+      `/rest/v1/arrival_logs?select=people_count&shelter_id=eq.${shelterId}` +
+        `&arrived_at=gte.${since}`,
+    );
+    const arrivals = logs.reduce((sum, row) => sum + row.people_count, 0);
+
+    let forecast = trendForecast(own, shelters, arrivals, windowHours);
+    const key = Deno.env.get("GEMINI_API_KEY");
+    if (key && forecast.hours_until_full) {
+      forecast = applyAi(forecast, await askAi(forecast, key));
+    }
+    return json(forecast);
+  } catch (error) {
+    console.log(`intake_forecast failed: ${error}`);
+    return json({ error: "Forecast unavailable." }, 500);
   }
-});
+}
+
+if (import.meta.main) {
+  Deno.serve(handleRequest);
+}

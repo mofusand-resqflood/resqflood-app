@@ -1,16 +1,18 @@
-// ResQFlood | Shelter Manager | RQF-434: Intake forecast service
+// ResQFlood | Shelter Manager | RQF-434: intake forecast and redirect
+import 'dart:math';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class OverflowSuggestion {
-  final String id;
-  final String name;
-  final int available;
-
   const OverflowSuggestion({
     required this.id,
     required this.name,
     required this.available,
   });
+
+  final String id;
+  final String name;
+  final int available;
 
   factory OverflowSuggestion.fromJson(Map<String, dynamic> json) =>
       OverflowSuggestion(
@@ -21,48 +23,49 @@ class OverflowSuggestion {
 }
 
 class IntakeForecast {
-  final String shelterId;
-  final String shelterName;
-  final int capacity;
-  final int currentOccupancy;
-  final int remainingCapacity;
-  final double arrivalsPerHour;
-  final double? hoursUntilFull;
-  final String source; // 'ai' or 'trend_rule'
-  final String summary;
-  final OverflowSuggestion? suggestedOverflow;
-  final String? redirectTo;
-
   const IntakeForecast({
     required this.shelterId,
-    required this.shelterName,
     required this.capacity,
     required this.currentOccupancy,
-    required this.remainingCapacity,
     required this.arrivalsPerHour,
     required this.hoursUntilFull,
     required this.source,
     required this.summary,
     required this.suggestedOverflow,
     this.redirectTo,
+    this.redirectName,
   });
+
+  final String shelterId;
+  final int capacity;
+  final int currentOccupancy;
+  final double arrivalsPerHour;
+  final double? hoursUntilFull;
+
+  /// 'ai' or 'trend_rule'.
+  final String source;
+  final String summary;
+  final OverflowSuggestion? suggestedOverflow;
+
+  /// Shelter that arrivals are being sent to now, or null.
+  final String? redirectTo;
+  final String? redirectName;
 
   factory IntakeForecast.fromJson(Map<String, dynamic> json) => IntakeForecast(
     shelterId: json['shelter_id'] as String,
-    shelterName: json['shelter_name'] as String? ?? 'Shelter',
     capacity: (json['capacity'] as num?)?.toInt() ?? 0,
     currentOccupancy: (json['current_occupancy'] as num?)?.toInt() ?? 0,
-    remainingCapacity: (json['remaining_capacity'] as num?)?.toInt() ?? 0,
     arrivalsPerHour: (json['arrivals_per_hour'] as num?)?.toDouble() ?? 0,
     hoursUntilFull: (json['hours_until_full'] as num?)?.toDouble(),
     source: json['source'] as String? ?? 'trend_rule',
     summary: json['summary'] as String? ?? '',
-    suggestedOverflow: json['suggested_overflow'] != null
-        ? OverflowSuggestion.fromJson(
-      json['suggested_overflow'] as Map<String, dynamic>,
-    )
-        : null,
+    suggestedOverflow: json['suggested_overflow'] == null
+        ? null
+        : OverflowSuggestion.fromJson(
+            Map<String, dynamic>.from(json['suggested_overflow'] as Map),
+          ),
     redirectTo: json['redirect_to'] as String?,
+    redirectName: json['redirect_name'] as String?,
   );
 }
 
@@ -73,128 +76,132 @@ class IntakeForecastService {
 
   SupabaseClient get _client => _override ?? Supabase.instance.client;
 
-  Future<IntakeForecast> fetchForecast({
-    required String shelterId,
-    int windowHours = 3,
-  }) async {
+  static const windowHours = 3;
+
+  /// The Edge Function, or the trend rule on this phone when it fails.
+  Future<IntakeForecast> fetchForecast({required String shelterId}) async {
     try {
       final res = await _client.functions.invoke(
         'intake_forecast',
         body: {'shelter_id': shelterId, 'window_hours': windowHours},
       );
-      if (res.data is Map<String, dynamic>) {
-        return IntakeForecast.fromJson(res.data as Map<String, dynamic>);
-      }
+      return IntakeForecast.fromJson(
+        Map<String, dynamic>.from(res.data as Map),
+      );
     } catch (_) {
-      // Fall back to local trend rule below if Edge Function fails
+      final shelters = await _client
+          .from('shelters')
+          .select(
+            'id, name, capacity, current_occupancy, status, redirect_to, '
+            'latitude, longitude',
+          );
+      final since = DateTime.now().toUtc().subtract(
+        const Duration(hours: windowHours),
+      );
+      final logs = await _client
+          .from('arrival_logs')
+          .select('people_count')
+          .eq('shelter_id', shelterId)
+          .gte('arrived_at', since.toIso8601String());
+      return trendForecast(
+        shelterId: shelterId,
+        shelters: shelters,
+        arrivals: logs.fold<int>(
+          0,
+          (sum, row) => sum + (row['people_count'] as num).toInt(),
+        ),
+      );
     }
-
-    return _fallbackTrendForecast(
-      shelterId: shelterId,
-      windowHours: windowHours,
-    );
   }
 
-  Future<IntakeForecast> _fallbackTrendForecast({
+  /// The rule: arrivals per hour over the last [windowHours] hours.
+  static IntakeForecast trendForecast({
     required String shelterId,
-    required int windowHours,
-  }) async {
-    final shelter = await _client
-        .from('shelters')
-        .select('id, name, capacity, current_occupancy, status, redirect_to')
-        .eq('id', shelterId)
-        .single();
-
-    final capacity = (shelter['capacity'] as num?)?.toInt() ?? 0;
-    final occupancy = (shelter['current_occupancy'] as num?)?.toInt() ?? 0;
-    final remaining = (capacity - occupancy).clamp(0, capacity);
-
-    final since = DateTime.now()
-        .toUtc()
-        .subtract(Duration(hours: windowHours))
-        .toIso8601String();
-    final logs = await _client
-        .from('arrival_logs')
-        .select('people_count')
-        .eq('shelter_id', shelterId)
-        .gte('arrived_at', since);
-
-    final totalArrivals = (logs as List).fold<int>(
-      0,
-          (sum, row) =>
-      sum + (((row as Map)['people_count'] as num?)?.toInt() ?? 1),
-    );
-    final rate = windowHours > 0 ? totalArrivals / windowHours : 0.0;
-    final hours = remaining <= 0
-        ? 0.0
-        : (rate > 0
-        ? double.parse((remaining / rate).toStringAsFixed(1))
-        : null);
-
-    final others = await _client
-        .from('shelters')
-        .select('id, name, capacity, current_occupancy, status')
-        .neq('id', shelterId)
-        .neq('status', 'full');
-
-    OverflowSuggestion? overflow;
-    int bestAvail = 0;
-    for (final s in (others as List)) {
-      final cap = (s['capacity'] as num?)?.toInt() ?? 0;
-      final occ = (s['current_occupancy'] as num?)?.toInt() ?? 0;
-      final avail = cap - occ;
-      if (avail > bestAvail) {
-        bestAvail = avail;
-        overflow = OverflowSuggestion(
-          id: s['id'] as String,
-          name: s['name'] as String,
-          available: avail,
-        );
-      }
-    }
-
-    final name = shelter['name'] as String? ?? 'Shelter';
-    final summary = remaining <= 0
-        ? '$name is at full capacity.'
+    required List<Map<String, dynamic>> shelters,
+    required int arrivals,
+  }) {
+    final shelter = shelters.firstWhere((row) => row['id'] == shelterId);
+    final capacity = (shelter['capacity'] as num).toInt();
+    final occupancy = (shelter['current_occupancy'] as num).toInt();
+    final remaining = max(capacity - occupancy, 0);
+    final rate = double.parse((arrivals / windowHours).toStringAsFixed(2));
+    final double? hours = remaining == 0
+        ? 0
         : rate > 0
-        ? 'At ~${rate.toStringAsFixed(1)} arrivals/hr, estimated full in $hours hr(s).'
-        : 'Arrival rate is currently 0/hr — shelter has available capacity.';
+        ? double.parse((remaining / rate).toStringAsFixed(1))
+        : null;
+    final redirectTo = shelter['redirect_to'] as String?;
 
     return IntakeForecast(
       shelterId: shelterId,
-      shelterName: name,
       capacity: capacity,
       currentOccupancy: occupancy,
-      remainingCapacity: remaining,
-      arrivalsPerHour: double.parse(rate.toStringAsFixed(2)),
+      arrivalsPerHour: rate,
       hoursUntilFull: hours,
       source: 'trend_rule',
-      summary: summary,
-      suggestedOverflow: overflow,
-      redirectTo: shelter['redirect_to'] as String?,
+      summary: remaining == 0
+          ? 'The shelter is full.'
+          : hours == null
+          ? 'No arrivals in the last $windowHours hours.'
+          : 'At this rate the shelter is full in about $hours hour(s).',
+      suggestedOverflow: pickOverflow(shelter, shelters),
+      redirectTo: redirectTo,
+      redirectName:
+          shelters.where((row) => row['id'] == redirectTo).firstOrNull?['name']
+              as String?,
     );
   }
 
-  /// Sets `shelters.redirect_to` and notifies command via `announcements`.
-  Future<void> redirectArrivals({
-    required String fromShelterId,
-    required String fromShelterName,
-    required String toShelterId,
-    required String toShelterName,
-  }) async {
-    await _client
-        .from('shelters')
-        .update({'redirect_to': toShelterId})
-        .eq('id', fromShelterId);
+  /// The nearest other shelter that is open, has places and is not itself
+  /// diverting arrivals.
+  static OverflowSuggestion? pickOverflow(
+    Map<String, dynamic> own,
+    List<Map<String, dynamic>> all,
+  ) {
+    int free(Map<String, dynamic> row) =>
+        (row['capacity'] as num).toInt() -
+        (row['current_occupancy'] as num).toInt();
+    double distance(Map<String, dynamic> row) {
+      final north = (row['latitude'] as num) - (own['latitude'] as num);
+      final east =
+          ((row['longitude'] as num) - (own['longitude'] as num)) *
+          cos((own['latitude'] as num) * pi / 180);
+      return (north * north + east * east).toDouble();
+    }
 
+    final open =
+        all
+            .where(
+              (row) =>
+                  row['id'] != own['id'] &&
+                  (row['status'] == 'open' || row['status'] == 'nearly_full') &&
+                  row['redirect_to'] == null &&
+                  free(row) > 0,
+            )
+            .toList()
+          ..sort((a, b) => distance(a).compareTo(distance(b)));
+    if (open.isEmpty) return null;
+    return OverflowSuggestion(
+      id: open.first['id'] as String,
+      name: open.first['name'] as String,
+      available: free(open.first),
+    );
+  }
+
+  /// Diverts new arrivals of the manager's own shelter and notifies command.
+  /// The database does both in one step. Throws with a short message.
+  Future<void> redirectArrivals({required String toShelterId}) async {
     try {
-      await _client.from('announcements').insert({
-        'title': 'Arrival Diversion Active',
-        'message':
-        'Arrivals for $fromShelterName are being redirected to $toShelterName.',
-      });
-    } catch (_) {
-      // Non-fatal if announcements schema differs; diversion is already saved
+      await _client.rpc(
+        'redirect_arrivals',
+        params: {'p_to_shelter': toShelterId},
+      );
+    } on PostgrestException catch (error) {
+      throw Exception(
+        error.code == 'P0001' || error.code == '42501'
+            ? error.message
+            : 'Could not redirect arrivals. Please try again.',
+      );
     }
   }
 }

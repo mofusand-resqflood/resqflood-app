@@ -1,12 +1,11 @@
 // ResQFlood | Shelter Manager | Occupancy Dashboard
 // RQF-439: adds privacy-safe VulnerabilitySummaryCard under current occupancy.
-// RQF-434: adds AI intake forecast & overflow diversion card.
 
 import 'package:flutter/material.dart';
 
-import 'widgets/intake_forecast_card.dart';
 import '../../../models/household.dart';
 import '../../../services/occupancy_service.dart';
+import 'widgets/intake_forecast_card.dart';
 
 class OccupancySheet extends StatefulWidget {
   const OccupancySheet({super.key, this.service});
@@ -244,7 +243,7 @@ class _OccupancyContent extends StatelessWidget {
             ),
           ),
 
-          // RQF-434: AI intake forecast & overflow diversion
+          // RQF-434: intake forecast and arrival diversion
           const SizedBox(height: 16),
           IntakeForecastCard(shelterId: data.shelterId),
 
@@ -462,7 +461,7 @@ class _VulnerabilitySummaryCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     'Totals and notes only. Phone numbers and the '
-                        'resident\'s own name are removed from notes.',
+                    'resident\'s own name are removed from notes.',
                     style: TextStyle(fontSize: 11.5, color: Color(0xFF147D70)),
                   ),
                 ),
@@ -566,7 +565,7 @@ class _NotesBlock extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         ...notes.map(
-              (note) => Padding(
+          (note) => Padding(
             padding: const EdgeInsets.only(bottom: 4),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -664,8 +663,8 @@ class _HourlyArrivalChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final maximum = arrivals.fold<int>(
       0,
-          (previous, item) =>
-      item.peopleCount > previous ? item.peopleCount : previous,
+      (previous, item) =>
+          item.peopleCount > previous ? item.peopleCount : previous,
     );
 
     return Container(
@@ -691,7 +690,7 @@ class _HourlyArrivalChart extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 1.5),
                     child: Tooltip(
                       message:
-                      '${item.hour.hour.toString().padLeft(2, '0')}:00 — ${item.peopleCount} people',
+                          '${item.hour.hour.toString().padLeft(2, '0')}:00 — ${item.peopleCount} people',
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
