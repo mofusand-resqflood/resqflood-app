@@ -193,6 +193,7 @@ class SessionService extends ChangeNotifier {
       key.startsWith('resident_last_') ||
       key.startsWith('rqf321.resident_shelter_qr.') ||
       key == 'cached_open_shelters' ||
+      key == 'cached_rescue_cases' ||
       key == 'cached_latest_announcement';
 
   static Future<void> clearAccountCaches() async {

@@ -75,6 +75,15 @@ class OpenSheltersList extends StatelessWidget {
             ],
           ],
         ),
+        if (shelters.every((shelter) => shelter.distance == null))
+          const Padding(
+            key: Key('shelters_location_unknown'),
+            padding: EdgeInsets.only(top: 4),
+            child: Text(
+              'Location unknown. Turn on location to see which shelter is '
+              'nearest.',
+            ),
+          ),
         const SizedBox(height: 8),
         ListView.builder(
           shrinkWrap: true,
@@ -123,6 +132,20 @@ class OpenSheltersList extends StatelessWidget {
                         fontSize: 12,
                       ),
                     ),
+
+                    // RQF-434: arrivals are being sent elsewhere.
+                    if (shelter.diversionNote(shelters) case final note?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          note,
+                          key: Key('shelter_diversion_${shelter.id}'),
+                          style: TextStyle(
+                            color: Colors.deepOrange.shade800,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
 
                     const SizedBox(height: 8),
 

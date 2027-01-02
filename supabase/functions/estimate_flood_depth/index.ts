@@ -40,6 +40,8 @@ export interface Dependencies {
   /** True when the caller is a signed-in, non-anonymous resident. */
   authenticate: (request: Request) => Promise<boolean>;
   estimator: Estimator;
+  /** False when the caller has used up this hour's requests. */
+  withinQuota?: (request: Request) => Promise<boolean>;
 }
 
 const MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
@@ -174,6 +176,40 @@ export async function supabaseAuthenticate(request: Request): Promise<boolean> {
     !user.is_anonymous;
 }
 
+// Hourly limit per person, counted in the database. If the count cannot be
+// read, the request is allowed: an emergency must not fail because of it.
+async function withinQuota(
+  req: Request,
+  fetchFn: typeof fetch = fetch,
+): Promise<boolean> {
+  const url = Deno.env.get("SUPABASE_URL");
+  let key = Deno.env.get("SUPABASE_ANON_KEY");
+  if (!key) {
+    try {
+      key = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}")
+        .default;
+    } catch {
+      key = undefined;
+    }
+  }
+  if (!url || !key) return true;
+  try {
+    const res = await fetchFn(`${url}/rest/v1/rpc/consume_ai_quota`, {
+      method: "POST",
+      headers: {
+        apikey: key,
+        Authorization: req.headers.get("Authorization") ?? "",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ p_function: "estimate_flood_depth" }),
+      signal: AbortSignal.timeout(5000),
+    });
+    return !res.ok || (await res.json()) !== false;
+  } catch {
+    return true;
+  }
+}
+
 export function createHandler(deps: Dependencies) {
   return async function handleRequest(request: Request): Promise<Response> {
     if (request.method === "OPTIONS") {
@@ -191,6 +227,9 @@ export function createHandler(deps: Dependencies) {
     }
     if (!signedIn) {
       return json({ error: "unauthorized", message: "Sign in required." }, 401);
+    }
+    if (deps.withinQuota && !(await deps.withinQuota(request))) {
+      return json({ error: "too_many_requests", message: "Too many requests. Please try again later." }, 429);
     }
 
     const body = await request.json().catch(() => ({})) as Record<
@@ -243,6 +282,7 @@ export function createHandler(deps: Dependencies) {
 export const handleRequest = createHandler({
   authenticate: supabaseAuthenticate,
   estimator: geminiEstimate,
+  withinQuota: (request) => withinQuota(request),
 });
 
 if (import.meta.main) {

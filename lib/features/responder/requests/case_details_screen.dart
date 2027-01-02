@@ -667,34 +667,21 @@ class CaseDetailsScreen extends StatelessWidget {
         ledTeamIds: ledTeamIds,
       );
  
-      // One update: it only matches while the case is still free, so two
-      // responders tapping together cannot both win.
-      final taken = await db
-          .from('cases')
-          .update({'assigned_team_id': assignee, 'status': 'assigned'})
-          .eq('id', rescueCase.id)
-          .isFilter('assigned_team_id', null)
-          .eq('status', 'pending')
-          .select('id')
-          .maybeSingle();
- 
-      if (taken == null) {
-        say('ABORT: Another unit has taken this mission.', Colors.red);
-        return;
-      }
- 
-      if (assignee != userId) {
-        try {
-          await db
-              .from('teams')
-              .update({'status': 'deployed'})
-              .eq('id', assignee);
-        } catch (_) {
-          // The mission is accepted; the team badge can be fixed later.
-        }
-      }
- 
+      // One database step: the case and the team change together, and only
+      // while the case is still free.
+      await db.rpc(
+        'assign_case_team',
+        params: {'p_case_id': rescueCase.id, 'p_team_id': assignee},
+      );
+
       say('MISSION ACCEPTED. Proceed to location.', Colors.green);
+    } on PostgrestException catch (e) {
+      say(
+        e.message.contains('already been assigned')
+            ? 'ABORT: Another unit has taken this mission.'
+            : e.message,
+        Colors.red,
+      );
     } catch (e) {
       say('Error: $e', Colors.red);
     }
