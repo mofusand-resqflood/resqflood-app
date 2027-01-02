@@ -57,7 +57,7 @@ class HouseholdService {
   /// The database only answers an approved manager of an active shelter.
   Future<Household> findByCode(String code) async {
     final result = await client.rpc(
-      'lookup_household_by_code',
+      'lookup_household_by_code_v2',
       params: {'p_code': _requireCode(code)},
     );
 
@@ -75,6 +75,38 @@ class HouseholdService {
     return HouseholdShelterStatus.fromJson(
       Map<String, dynamic>.from(result as Map),
     );
+  }
+
+  /// RQF-432: Creates a manual household and checks it into the manager's shelter.
+  Future<Household> createManualHousehold({
+    required int peopleCount,
+    required int elderly,
+    required int children,
+    required int infants,
+    required int disabled,
+    required int foodNeeded,
+    required int waterNeeded,
+    required int medicalNeeded,
+    required String medicalNotes,
+    required String dietaryNotes,
+  }) async {
+    final result = await client.rpc(
+      'create_manual_household_and_checkin',
+      params: {
+        'p_people_count': peopleCount,
+        'p_elderly': elderly,
+        'p_children': children,
+        'p_infants': infants,
+        'p_disabled': disabled,
+        'p_food_needed': foodNeeded,
+        'p_water_needed': waterNeeded,
+        'p_medical_needed': medicalNeeded,
+        'p_medical_notes': medicalNotes,
+        'p_dietary_notes': dietaryNotes,
+      },
+    );
+
+    return Household.fromJson(Map<String, dynamic>.from(result as Map));
   }
 
   /// Keeps a code on this phone when there is no connection.
