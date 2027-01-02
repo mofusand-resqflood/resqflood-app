@@ -5,6 +5,7 @@ import 'widgets/activity_summary_card.dart';
 import 'widgets/operational_quality_card.dart';
 import 'widgets/area_performance_table.dart';
 import 'widgets/team_performance_table.dart';
+import 'recovery_reports_view.dart';
 import 'shift_briefing_screen.dart';
 
 class ReportsScreen extends StatefulWidget {
@@ -122,6 +123,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             segments: const [
               ButtonSegment(value: 0, label: Text('Figures')),
               ButtonSegment(value: 1, label: Text('Shift briefing')),
+              ButtonSegment(value: 2, label: Text('Recovery')),
             ],
             selected: {_section},
             onSelectionChanged: (value) {
@@ -132,7 +134,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
         Expanded(
           child: IndexedStack(
             index: _section,
-            children: [_buildFigures(context), const ShiftBriefingScreen()],
+            children: [
+              _buildFigures(context),
+              const ShiftBriefingScreen(),
+              // RQF-445: loaded only when opened.
+              _section == 2 ? const RecoveryReportsView() : const SizedBox(),
+            ],
           ),
         ),
       ],
