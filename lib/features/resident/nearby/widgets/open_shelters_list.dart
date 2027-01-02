@@ -133,6 +133,20 @@ class OpenSheltersList extends StatelessWidget {
                       ),
                     ),
 
+                    // RQF-434: arrivals are being sent elsewhere.
+                    if (shelter.diversionNote(shelters) case final note?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          note,
+                          key: Key('shelter_diversion_${shelter.id}'),
+                          style: TextStyle(
+                            color: Colors.deepOrange.shade800,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+
                     const SizedBox(height: 8),
 
                     if (shelter.distance != null)

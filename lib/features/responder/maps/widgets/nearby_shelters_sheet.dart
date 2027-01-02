@@ -218,6 +218,17 @@ class _NearbySheltersSheetState extends State<NearbySheltersSheet> {
                               ),
                             ),
                             const SizedBox(height: 4),
+                            // RQF-434: arrivals are being sent elsewhere.
+                            if (shelter.diversionNote(_shelters)
+                                case final note?)
+                              Text(
+                                note,
+                                key: Key('shelter_diversion_${shelter.id}'),
+                                style: TextStyle(
+                                  color: Colors.deepOrange.shade800,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                             Text(
                               isFull ? 'FULL / CLOSED' : '${shelter.freePlaces} spaces available',
                               style: TextStyle(
