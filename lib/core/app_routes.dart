@@ -29,6 +29,7 @@ import '../features/responder/maps/tactical_map_screen.dart';
 import '../features/responder/offline/sector_map_pack_screen.dart';
 import '../features/responder/reports/reports_screen.dart';
 import '../features/responder/reports/shift_briefing_screen.dart';
+import '../features/responder/requests/case_details_screen.dart';
 import '../features/responder/requests/requests_screen.dart';
 import '../features/responder/responder_shell.dart';
 import '../features/responder/teams/teams_screen.dart';
@@ -135,7 +136,13 @@ class AppRoutes {
     responderUnlock: (_) => const BiometricUnlockScreen(),
     responder: (_) => const ResponderShell(),
     responderCommandCenter: (_) => const CommandCenterScreen(),
-    responderRequests: (_) => const RequestsScreen(), responderCaseDetails: _placeholder('Responder Case Details'),
+    responderRequests: (_) => const RequestsScreen(), 
+    responderCaseDetails: (context) {
+      // RQF-387: a notification tap passes the case ID.
+      final caseId = ModalRoute.of(context)?.settings.arguments as String?;
+      if (caseId == null || caseId.isEmpty) return const RequestsScreen();
+      return CaseDetailsScreen(caseId: caseId);
+    },
     responderTacticalMap: (_) => const TacticalMapScreen(),
     responderRoadReport: (_) => const RoadReportScreen(),
     responderTeams: (_) => const TeamsScreen(),
