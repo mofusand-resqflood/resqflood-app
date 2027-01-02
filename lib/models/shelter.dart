@@ -11,6 +11,9 @@ class Shelter {
   final String status;
   final double? distance; // Optional field for UI
 
+  /// RQF-434: shelter that new arrivals are being sent to, or null.
+  final String? redirectTo;
+
   Shelter({
     required this.id,
     required this.name,
@@ -21,6 +24,7 @@ class Shelter {
     required this.currentOccupancy,
     required this.status,
     this.distance,
+    this.redirectTo,
   });
 
   int get freePlaces => capacity - currentOccupancy;
@@ -42,6 +46,14 @@ class Shelter {
     _ => Colors.grey.shade700,
   };
 
+  /// RQF-434: text for the shelter lists while arrivals are diverted.
+  String? diversionNote(Iterable<Shelter> all) {
+    if (redirectTo == null) return null;
+    final target = all.where((s) => s.id == redirectTo).firstOrNull;
+    return 'Arrivals diverted. Please go to '
+        '${target?.name ?? 'another shelter'}.';
+  }
+
   // Notice the {double? distance} here
   factory Shelter.fromJson(Map<String, dynamic> json, {double? distance}) {
     return Shelter(
@@ -54,6 +66,7 @@ class Shelter {
       currentOccupancy: (json['current_occupancy'] ?? 0).toInt(),
       status: json['status'] ?? 'closed',
       distance: distance,
+      redirectTo: json['redirect_to'] as String?,
     );
   }
 
@@ -67,6 +80,7 @@ class Shelter {
       'capacity': capacity,
       'current_occupancy': currentOccupancy,
       'status': status,
+      'redirect_to': redirectTo,
     };
   }
 }

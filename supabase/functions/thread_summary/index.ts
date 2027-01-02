@@ -1,4 +1,4 @@
-﻿ // RQF-425: AI summary of the latest messages in an accessible chat channel.
+// RQF-425: AI summary of the latest messages in an accessible chat channel.
 
 const MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const MODEL_TIMEOUT_MS = 18000;
@@ -33,6 +33,28 @@ function json(body: unknown, status = 200): Response {
 
 function clean(value: unknown): string {
   return String(value ?? "").trim();
+}
+
+/** Hides phone numbers (9 digits or more) before text leaves the chat. */
+export function redact(value: string): string {
+  return value.replace(
+    /\+?\d[\d\s()-]{6,}\d/g,
+    (match) => match.replace(/\D/g, "").length >= 9 ? "[number hidden]" : match,
+  );
+}
+
+/** Rule-based summary, used when the AI cannot give a valid one. */
+export function basicSummary(messages: ThreadMessage[]): string {
+  const senders = new Set(messages.map((m) => m.sender_name)).size;
+  const latest = messages.slice(-3).map((m) => {
+    const body = m.body.replace(/\s+/g, " ");
+    const short = body.length > 90 ? `${body.slice(0, 87)}...` : body;
+    return `${m.sender_name || "Manager"}: ${short}`;
+  });
+  return [
+    `${messages.length} recent message(s) from ${senders} sender(s).`,
+    ...latest,
+  ].join("\n");
 }
 
 export function buildPrompt(messages: ThreadMessage[]): string {
@@ -85,7 +107,7 @@ export async function geminiWrite(
             contents: [{ parts: [{ text: buildPrompt(messages) }] }],
             generationConfig: {
               temperature: 0.2,
-              maxOutputTokens: 500,
+              maxOutputTokens: 4096,
             },
           }),
           signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
@@ -234,17 +256,21 @@ export function createHandler(deps: Dependencies) {
         });
       }
 
-      const latestMessages = messages.slice(-30);
-      const answer = await deps.write(latestMessages);
+      const latestMessages = messages.slice(-30).map((message) => ({
+        ...message,
+        body: redact(message.body),
+      }));
+
+      // Fewer than 3 messages is too little for the AI: it would have to
+      // invent lines.
+      const answer = latestMessages.length < 3
+        ? null
+        : await deps.write(latestMessages);
       const summary = answer === null ? null : validateSummary(answer);
 
-      if (!summary) {
-        return json({ error: "ai_unavailable" }, 503);
-      }
-
       return json({
-        summary_text: summary,
-        used_ai: true,
+        summary_text: summary ?? basicSummary(latestMessages),
+        used_ai: summary !== null,
         message_count: latestMessages.length,
       });
     } catch (error) {

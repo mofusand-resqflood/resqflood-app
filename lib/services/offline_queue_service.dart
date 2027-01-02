@@ -772,3 +772,58 @@ extension ShelterOfflineQueue on OfflineQueueService {
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// RQF-445: Post-flood recovery & utility status report offline queue.
+// ---------------------------------------------------------------------------
+
+extension RecoveryReportOfflineQueue on OfflineQueueService {
+  static const String requestTypeRecoveryReport = 'recovery_report';
+
+  Future<OfflineItem> queueRecoveryReport({
+    required String clientId,
+    String? requestId,
+    required bool electricityOk,
+    required bool cleanWaterOk,
+    required bool roadAccessOk,
+    required bool structuralDamage,
+    String? notes,
+    double? latitude,
+    double? longitude,
+    String? photoBase64,
+    DateTime? reportedAt,
+  }) {
+    final time = (reportedAt ?? DateTime.now()).toUtc();
+    final hasLocation = latitude != null && longitude != null;
+
+    return _queueAndRead(
+      requestType: requestTypeRecoveryReport,
+      clientId: clientId,
+      createdAt: time,
+      payload: {
+        'version': 1,
+        'client_id': clientId,
+        if (requestId != null && requestId.trim().isNotEmpty)
+          'request_id': requestId.trim(),
+        'electricity_ok': electricityOk,
+        'clean_water_ok': cleanWaterOk,
+        'road_access_ok': roadAccessOk,
+        'structural_damage': structuralDamage,
+        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+        if (hasLocation) 'latitude': latitude,
+        if (hasLocation) 'longitude': longitude,
+        if (photoBase64 != null && photoBase64.isNotEmpty)
+          'photo_base64': photoBase64,
+        'reported_at': time.toIso8601String(),
+      },
+    );
+  }
+
+  /// Pending recovery reports waiting to sync, oldest first.
+  Future<List<OfflineItem>> pendingRecoveryReports() async {
+    final items = await getPendingItemsInOrder();
+    return items
+        .where((item) => item.requestType == requestTypeRecoveryReport)
+        .toList();
+  }
+}

@@ -129,10 +129,16 @@ class _ThreadSummaryCardState extends State<ThreadSummaryCard> {
               ),
             ] else if (_summary != null) ...[
               const SizedBox(height: 6),
-              Text(
-                _summary!.summaryText,
-                key: const Key('thread_summary_text'),
-                style: theme.textTheme.bodySmall?.copyWith(height: 1.45),
+              // Scrolls so a long summary cannot push the chat off screen.
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 100),
+                child: SingleChildScrollView(
+                  child: Text(
+                    _summary!.summaryText,
+                    key: const Key('thread_summary_text'),
+                    style: theme.textTheme.bodySmall?.copyWith(height: 1.45),
+                  ),
+                ),
               ),
               const SizedBox(height: 6),
               Row(
@@ -145,7 +151,11 @@ class _ThreadSummaryCardState extends State<ThreadSummaryCard> {
                   const SizedBox(width: 5),
                   Text(
                     '${_summary!.messageCount} messages summarised'
-                    '${_summary!.usedAi ? ' · AI generated' : ''}',
+                    '${_summary!.usedAi
+                        ? ' · AI generated'
+                        : _summary!.messageCount > 0
+                        ? ' · basic summary'
+                        : ''}',
                     key: const Key('thread_summary_count'),
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: colors.onSurfaceVariant,

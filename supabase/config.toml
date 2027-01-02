@@ -12,5 +12,10 @@ verify_jwt = false
 [functions.extract-sos-info]
 verify_jwt = false
 
+# RQF-387: authenticated by PUSH_WEBHOOK_SECRET header.
+[functions.notify_responders]
+verify_jwt = false
+
+# RQF-425: the function checks the caller's own access to the channel.
 [functions.thread_summary]
 verify_jwt = false

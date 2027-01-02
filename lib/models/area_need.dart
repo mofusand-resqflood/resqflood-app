@@ -55,6 +55,8 @@ class AreaNeed {
     this.supply = const [],
     this.stockMatchPct,
     this.shelterStatus = 'open',
+    this.waterNeeded = 0,
+    this.infantCount = 0,
   });
 
   /// The shelter id of the area.
@@ -81,6 +83,10 @@ class AreaNeed {
 
   /// RQF-431: open, nearly_full or full.
   final String shelterStatus;
+
+  /// RQF-415: totals behind the Potable Water and Infant Nutrition chips.
+  final int waterNeeded;
+  final int infantCount;
 
   /// RQF-431: the words for the map pin, or null when there is room.
   String? get fullnessLabel => switch (shelterStatus) {
@@ -122,6 +128,8 @@ class AreaNeed {
       stockMatchPct:
           row['stock_match_pct'] == null ? null : _toInt(row['stock_match_pct']),
       shelterStatus: '${row['shelter_status'] ?? 'open'}',
+      waterNeeded: _toInt(row['need_water']),
+      infantCount: _toInt(row['infant_count']),
     );
   }
 

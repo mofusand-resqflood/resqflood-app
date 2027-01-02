@@ -1,4 +1,9 @@
-﻿import { createHandler, buildPrompt, type ThreadMessage } from "./index.ts";
+import {
+  buildPrompt,
+  createHandler,
+  redact,
+  type ThreadMessage,
+} from "./index.ts";
 
 const channelId = "11111111-1111-4111-8111-111111111111";
 
@@ -137,27 +142,43 @@ Deno.test("rejects invalid channel IDs before loading messages", async () => {
   equal(called, false);
 });
 
-Deno.test("rejects summaries outside the required 3 to 5 lines", async () => {
-  const handler = createHandler({
-    loadMessages: () => Promise.resolve(messages(3)),
-    write: () => Promise.resolve("Only one line."),
-  });
+Deno.test("falls back to a basic summary when the AI answer is unusable", async () => {
+  for (const answer of ["Only one line.", null]) {
+    const handler = createHandler({
+      loadMessages: () => Promise.resolve(messages(5)),
+      write: () => Promise.resolve(answer),
+    });
 
-  equal((await handler(post()).then((r) => r.status)), 503);
+    const response = await handler(post());
+    const body = await response.json();
+
+    equal(response.status, 200);
+    equal(body.used_ai, false);
+    equal(body.message_count, 5);
+    equal(body.summary_text.split("\n").length, 4);
+    assert(body.summary_text.includes("Message 5"), "Latest message missing");
+  }
 });
 
-Deno.test("returns an AI unavailable error instead of raw messages", async () => {
+Deno.test("does not ask the AI about fewer than 3 messages", async () => {
+  let called = false;
   const handler = createHandler({
-    loadMessages: () => Promise.resolve(messages(3)),
-    write: () => Promise.resolve(null),
+    loadMessages: () => Promise.resolve(messages(2)),
+    write: () => {
+      called = true;
+      return Promise.resolve(goodSummary);
+    },
   });
 
-  const response = await handler(post());
-  const body = await response.json();
+  const body = await (await handler(post())).json();
 
-  equal(response.status, 503);
-  equal(body.error, "ai_unavailable");
-  assert(!JSON.stringify(body).includes("Message 1"), "Raw messages leaked");
+  equal(body.used_ai, false);
+  equal(called, false);
+});
+
+Deno.test("hides phone numbers but keeps dates", () => {
+  equal(redact("Call +60 12-345 6789 now"), "Call [number hidden] now");
+  equal(redact("Due 2027-01-02, 40 packs"), "Due 2027-01-02, 40 packs");
 });
 
 Deno.test("prompt treats message content as untrusted data", () => {

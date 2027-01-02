@@ -121,6 +121,7 @@ class DemandInundationMap extends StatefulWidget {
     this.loadZones = FloodZoneData.loadSample,
     this.height = 260,
     this.showTiles = true,
+    this.filterToAreas = false,
   });
 
   /// The areas shown as cards under the map.
@@ -137,6 +138,9 @@ class DemandInundationMap extends StatefulWidget {
 
   /// Tests set this to false so no map tiles are downloaded.
   final bool showTiles;
+
+  /// RQF-415: show only the zones of [areas], while a filter chip is on.
+  final bool filterToAreas;
 
   @override
   State<DemandInundationMap> createState() => _DemandInundationMapState();
@@ -192,7 +196,12 @@ class _DemandInundationMapState extends State<DemandInundationMap> {
                       width: double.infinity,
                       child: data == null
                           ? const Center(child: Text('Loading flood zones...'))
-                          : _map(data.sectors),
+                          : _map([
+                              for (final sector in data.sectors)
+                                if (!widget.filterToAreas ||
+                                    _areaFor(sector) != null)
+                                  sector,
+                            ]),
                     ),
                   ),
                   const SizedBox(height: 10),
