@@ -102,21 +102,16 @@ class CaseService {
     final currentCase = await client.from('cases').select('assigned_team_id').eq('id', caseId).maybeSingle();
     ensureNotAssigned(currentCase);
 
-    // C. Update the case. The update only matches while the case is still
-    // free, so two dispatchers tapping together cannot both win.
-    final taken = await client
-        .from('cases')
-        .update({'assigned_team_id': teamId, 'status': 'assigned'})
-        .eq('id', caseId)
-        .isFilter('assigned_team_id', null)
-        .select('id')
-        .maybeSingle();
-    if (taken == null) {
-      throw Exception("This case has already been assigned to a team.");
+    // C. One database step updates the case and the team together. It locks
+    // both, so two dispatchers tapping together cannot both win.
+    try {
+      await client.rpc(
+        'assign_case_team',
+        params: {'p_case_id': caseId, 'p_team_id': teamId},
+      );
+    } on PostgrestException catch (e) {
+      throw Exception(e.message);
     }
-
-    // D. Update the team status
-    await client.from('teams').update({'status': 'deployed'}).eq('id', teamId);
   }
 
   /// RQF-389: the longest ETA delay a responder can broadcast.

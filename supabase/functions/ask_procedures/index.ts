@@ -71,6 +71,40 @@ async function requireSignedInUser(req: Request): Promise<Response | null> {
   }
 }
  
+// Hourly limit per person, counted in the database. If the count cannot be
+// read, the request is allowed: an emergency must not fail because of it.
+async function withinQuota(
+  req: Request,
+  fetchFn: typeof fetch = fetch,
+): Promise<boolean> {
+  const url = Deno.env.get("SUPABASE_URL");
+  let key = Deno.env.get("SUPABASE_ANON_KEY");
+  if (!key) {
+    try {
+      key = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}")
+        .default;
+    } catch {
+      key = undefined;
+    }
+  }
+  if (!url || !key) return true;
+  try {
+    const res = await fetchFn(`${url}/rest/v1/rpc/consume_ai_quota`, {
+      method: "POST",
+      headers: {
+        apikey: key,
+        Authorization: req.headers.get("Authorization") ?? "",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ p_function: "ask_procedures" }),
+      signal: AbortSignal.timeout(5000),
+    });
+    return !res.ok || (await res.json()) !== false;
+  } catch {
+    return true;
+  }
+}
+
 const SYSTEM_INSTRUCTION =
   `You are the ResQFlood flood-safety assistant for residents in Malaysia.
  
@@ -107,6 +141,9 @@ serve(async (req: Request) => {
  
   const authError = await requireSignedInUser(req);
   if (authError) return authError;
+  if (!(await withinQuota(req))) {
+    return json({ error: "Too many requests. Please try again later." }, 429);
+  }
  
   let body: Record<string, unknown>;
   try {
@@ -127,7 +164,7 @@ serve(async (req: Request) => {
   }
  
   const apiKey = Deno.env.get("GEMINI_API_KEY");
-  if (!apiKey) return json({ error: "GEMINI_API_KEY secret is not configured." }, 500);
+  if (!apiKey) return json({ error: "AI is unavailable." }, 500);
  
   const userText = `Language hint: ${language}
  

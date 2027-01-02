@@ -15,20 +15,19 @@ import '../../../models/road_status.dart';
 import '../../../services/road_status_service.dart';
 
 class RoadReportScreen extends StatefulWidget {
-  const RoadReportScreen({super.key, this.service});
+  const RoadReportScreen({super.key, this.service, this.positionReader});
 
   /// Tests pass a fake service. In the app this stays null.
   final RoadStatusService? service;
+
+  /// Tests give a position here. In the app this stays null.
+  final Future<Position> Function()? positionReader;
 
   @override
   State<RoadReportScreen> createState() => _RoadReportScreenState();
 }
 
 class _RoadReportScreenState extends State<RoadReportScreen> {
-  // Used only when the phone cannot give a position (for example in Chrome).
-  static const double _fallbackLatitude = 3.0738;
-  static const double _fallbackLongitude = 101.5183;
-
   final _roadNameController = TextEditingController();
   final _noteController = TextEditingController();
   final _picker = ImagePicker();
@@ -42,7 +41,7 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
   double? _latitude;
   double? _longitude;
   bool _isFetchingGps = true;
-  bool _usingFallbackLocation = false;
+  bool _locationUnknown = false;
 
   @override
   void initState() {
@@ -59,24 +58,24 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
 
   Future<void> _captureLocation() async {
     try {
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          timeLimit: Duration(seconds: 3),
-        ),
-      );
+      final pos = await (widget.positionReader?.call() ??
+          Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              timeLimit: Duration(seconds: 10),
+            ),
+          ));
       if (mounted) {
         setState(() {
           _latitude = pos.latitude;
           _longitude = pos.longitude;
+          _locationUnknown = false;
           _isFetchingGps = false;
         });
       }
     } catch (_) {
       if (mounted) {
         setState(() {
-          _latitude = _fallbackLatitude;
-          _longitude = _fallbackLongitude;
-          _usingFallbackLocation = true;
+          _locationUnknown = true;
           _isFetchingGps = false;
         });
       }
@@ -95,6 +94,16 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
       return;
     }
 
+    final latitude = _latitude;
+    final longitude = _longitude;
+    if (latitude == null || longitude == null) {
+      _say(
+        'Location unknown. Turn on GPS and tap Retry.',
+        Colors.red,
+      );
+      return;
+    }
+
     setState(() => _isLoading = true);
 
     try {
@@ -103,8 +112,8 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
         note: _noteController.text,
         waterLevel: _waterLevel,
         obstacle: _obstacle,
-        latitude: _latitude ?? _fallbackLatitude,
-        longitude: _longitude ?? _fallbackLongitude,
+        latitude: latitude,
+        longitude: longitude,
         photo: _image,
       );
 
@@ -174,8 +183,8 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                     child: Text(
                       _isFetchingGps
                           ? 'Acquiring GPS location...'
-                          : _usingFallbackLocation
-                          ? 'GPS unavailable. Using a default location.'
+                          : _locationUnknown
+                          ? 'Location unknown. Turn on GPS and tap Retry.'
                           : 'GPS Locked: ${_latitude!.toStringAsFixed(4)}, '
                                 '${_longitude!.toStringAsFixed(4)}',
                       style: textTheme.bodySmall?.copyWith(
@@ -184,6 +193,18 @@ class _RoadReportScreenState extends State<RoadReportScreen> {
                       ),
                     ),
                   ),
+                  if (_locationUnknown)
+                    TextButton(
+                      key: const Key('road_report_retry_gps'),
+                      onPressed: () {
+                        setState(() {
+                          _isFetchingGps = true;
+                          _locationUnknown = false;
+                        });
+                        _captureLocation();
+                      },
+                      child: const Text('Retry'),
+                    ),
                 ],
               ),
             ),

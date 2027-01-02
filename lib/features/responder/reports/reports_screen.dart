@@ -1,10 +1,12 @@
-// ResQFlood | First Responder | Reports: Reports tab (RQF-381)
 import 'package:flutter/material.dart';
 
 import '../../../services/analytics_service.dart';
 import 'widgets/activity_summary_card.dart';
-import 'shift_briefing_screen.dart';
 import 'widgets/operational_quality_card.dart';
+import 'widgets/area_performance_table.dart';
+import 'widgets/team_performance_table.dart';
+import 'recovery_reports_view.dart';
+import 'shift_briefing_screen.dart';
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key, this.analyticsService});
@@ -20,23 +22,30 @@ class _ReportsScreenState extends State<ReportsScreen> {
       widget.analyticsService ?? AnalyticsService();
 
   StationActivitySummary? _summary;
-  bool _loading = true;
-  String? _error;
+  List<AreaPerformance> _areas = [];
+  List<TeamPerformance> _teams = [];
 
-  /// 0 shows the figures, 1 shows the AI shift briefing (RQF-383).
+  bool _summaryLoading = true;
+  bool _performanceLoading = true;
+  String? _summaryError;
+  String? _performanceError;
+
+  String _range = 'today';
+  int _loadToken = 0;
   int _section = 0;
 
   @override
   void initState() {
     super.initState();
     _loadSummary();
+    _loadPerformance();
   }
 
   Future<void> _loadSummary() async {
     if (mounted) {
       setState(() {
-        _loading = true;
-        _error = null;
+        _summaryLoading = true;
+        _summaryError = null;
       });
     }
 
@@ -46,15 +55,62 @@ class _ReportsScreenState extends State<ReportsScreen> {
       if (!mounted) return;
       setState(() {
         _summary = result;
-        _loading = false;
+        _summaryLoading = false;
       });
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = 'Unable to load station activity figures. Please try again.';
-        _loading = false;
+        _summaryError =
+            'Unable to load station activity figures. Please try again.';
+        _summaryLoading = false;
       });
     }
+  }
+
+  Future<void> _loadPerformance() async {
+    final token = ++_loadToken;
+
+    setState(() {
+      _performanceLoading = true;
+      _performanceError = null;
+    });
+
+    try {
+      final results = await Future.wait<Object>([
+        _analyticsService.getMyStationAreaPerformance(range: _range),
+        _analyticsService.getMyStationTeamPerformance(range: _range),
+      ]);
+
+      if (!mounted || token != _loadToken) return;
+
+      setState(() {
+        _areas = results[0] as List<AreaPerformance>;
+        _teams = results[1] as List<TeamPerformance>;
+        _performanceLoading = false;
+      });
+    } catch (_) {
+      if (!mounted || token != _loadToken) return;
+
+      setState(() {
+        _performanceError =
+            'Unable to load performance reports. Please try again.';
+        _performanceLoading = false;
+      });
+    }
+  }
+
+  Future<void> _refresh() async {
+    await Future.wait([_loadSummary(), _loadPerformance()]);
+  }
+
+  void _changeRange(String range) {
+    if (range == _range) return;
+
+    setState(() {
+      _range = range;
+    });
+
+    _loadPerformance();
   }
 
   @override
@@ -67,17 +123,23 @@ class _ReportsScreenState extends State<ReportsScreen> {
             segments: const [
               ButtonSegment(value: 0, label: Text('Figures')),
               ButtonSegment(value: 1, label: Text('Shift briefing')),
+              ButtonSegment(value: 2, label: Text('Recovery')),
             ],
             selected: {_section},
-            onSelectionChanged: (value) =>
-                setState(() => _section = value.first),
+            onSelectionChanged: (value) {
+              setState(() => _section = value.first);
+            },
           ),
         ),
-        // Both stay alive, so an edited briefing is not lost.
         Expanded(
           child: IndexedStack(
             index: _section,
-            children: [_buildFigures(context), const ShiftBriefingScreen()],
+            children: [
+              _buildFigures(context),
+              const ShiftBriefingScreen(),
+              // RQF-445: loaded only when opened.
+              _section == 2 ? const RecoveryReportsView() : const SizedBox(),
+            ],
           ),
         ),
       ],
@@ -86,10 +148,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   Widget _buildFigures(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final summary = _summary;
 
     return RefreshIndicator(
-      onRefresh: _loadSummary,
+      onRefresh: _refresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(20),
@@ -106,7 +169,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ),
               IconButton(
                 tooltip: 'Refresh reports',
-                onPressed: _loading ? null : _loadSummary,
+                onPressed: _summaryLoading || _performanceLoading
+                    ? null
+                    : _refresh,
                 icon: const Icon(Icons.refresh),
               ),
             ],
@@ -116,13 +181,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
             style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: 20),
-          if (_loading)
+          if (_summaryLoading)
             const Padding(
-              padding: EdgeInsets.symmetric(vertical: 48),
+              padding: EdgeInsets.symmetric(vertical: 24),
               child: Center(child: CircularProgressIndicator()),
             )
-          else if (_error != null)
-            _buildErrorState(theme)
+          else if (_summaryError != null)
+            _buildSummaryErrorState(theme)
           else if (summary == null)
             _buildNoStationState(theme)
           else ...[
@@ -144,16 +209,106 @@ class _ReportsScreenState extends State<ReportsScreen> {
               'rescued. ${summary.unlinkedCount} request(s) have no station '
               'or team yet and are not counted.',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                color: colors.onSurfaceVariant,
               ),
             ),
           ],
+          const SizedBox(height: 28),
+          Text(
+            'Performance Reports',
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text('Reporting Period', style: theme.textTheme.titleSmall),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            key: const ValueKey('reports_range_filter'),
+            segments: const [
+              ButtonSegment<String>(
+                value: 'today',
+                label: Text('Today'),
+                icon: Icon(Icons.today_outlined),
+              ),
+              ButtonSegment<String>(
+                value: 'this_shift',
+                label: Text('This Shift'),
+                icon: Icon(Icons.schedule),
+              ),
+            ],
+            selected: {_range},
+            onSelectionChanged: (selection) {
+              if (selection.isNotEmpty) {
+                _changeRange(selection.first);
+              }
+            },
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _range == 'today'
+                ? 'From midnight Malaysia time until now.'
+                : 'Current 8-hour shift: 06:00 to 14:00, 14:00 to 22:00, '
+                      'or 22:00 to 06:00 (Malaysia time).',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Case totals and median response times use cases received during '
+            'the selected period. Current team load includes all active '
+            'assigned cases.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (_performanceLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 48),
+              child: Center(
+                child: CircularProgressIndicator(
+                  key: ValueKey('reports_loading'),
+                ),
+              ),
+            )
+          else if (_performanceError != null)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.cloud_off_outlined,
+                      size: 36,
+                      color: colors.error,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(_performanceError!, textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      key: const ValueKey('reports_retry_button'),
+                      onPressed: _loadPerformance,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else ...[
+            AreaPerformanceTable(areas: _areas),
+            const SizedBox(height: 16),
+            TeamPerformanceTable(teams: _teams),
+          ],
+          const SizedBox(height: 24),
         ],
       ),
     );
   }
 
-  Widget _buildErrorState(ThemeData theme) {
+  Widget _buildSummaryErrorState(ThemeData theme) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 32),
       child: Column(
@@ -165,7 +320,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            _error!,
+            _summaryError!,
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium,
           ),
@@ -173,7 +328,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           OutlinedButton.icon(
             onPressed: _loadSummary,
             icon: const Icon(Icons.refresh),
-            label: const Text('Retry'),
+            label: const Text('Retry station activity'),
           ),
         ],
       ),

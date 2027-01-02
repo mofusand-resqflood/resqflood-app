@@ -228,7 +228,15 @@ void main() {
                 broadcastService: broadcast,
                 requestId: FakeMissionBackend.requestId,
                 requestStatus: status,
-                missionService: MissionService(backend: backend),
+                missionService: MissionService(
+                  backend: backend,
+                  // RQF-447: Completed now saves the PPS drop-off.
+                  recordDropoff: (_, dropoff) async => PpsDropoffResult(
+                    shelterName: dropoff.shelterName,
+                    result: 'not_scanned',
+                    managerNotified: true,
+                  ),
+                ),
               ),
             ),
           ),

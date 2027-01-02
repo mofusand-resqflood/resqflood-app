@@ -10,7 +10,16 @@ import 'session_work.dart';
 class NearbyService {
   static const _cacheKey = 'cached_open_shelters';
 
+  /// Tests give a position here. In the app the phone's GPS is read.
+  NearbyService({Future<Position?> Function()? positionReader})
+      : _positionReader = positionReader;
+
+  final Future<Position?> Function()? _positionReader;
+
   Future<Position?> _getCurrentLocation() async {
+    final reader = _positionReader;
+    if (reader != null) return reader();
+
     try {
       if (!await Geolocator.isLocationServiceEnabled()) return null;
 
@@ -35,18 +44,18 @@ class NearbyService {
     List<dynamic> rows,
     Position? position,
   ) {
-    final latitude = position?.latitude ?? 3.0738;
-    final longitude = position?.longitude ?? 101.5183;
-
     final shelters = rows.map((raw) {
       final json = Map<String, dynamic>.from(raw as Map);
       final base = Shelter.fromJson(json);
 
+      // No position means no distance. A made-up one would mislead.
+      if (position == null) return base;
+
       return Shelter.fromJson(
         json,
         distance: Geolocator.distanceBetween(
-          latitude,
-          longitude,
+          position.latitude,
+          position.longitude,
           base.latitude,
           base.longitude,
         ),
@@ -54,7 +63,9 @@ class NearbyService {
     }).toList();
 
     shelters.sort(
-      (a, b) => (a.distance ?? 0).compareTo(b.distance ?? 0),
+      (a, b) => position == null
+          ? a.name.compareTo(b.name)
+          : a.distance!.compareTo(b.distance!),
     );
 
     return shelters;
