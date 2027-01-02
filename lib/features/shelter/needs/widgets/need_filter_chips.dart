@@ -47,19 +47,16 @@ class NeedFilterChips extends StatelessWidget {
             label: 'Potable Water',
             filter: NeedFilter.potableWater,
             keyName: 'need_filter_potable_water',
-            enabled: false,
           ),
           _chip(
             label: 'Infant Nutrition',
             filter: NeedFilter.infantNutrition,
             keyName: 'need_filter_infant_nutrition',
-            enabled: false,
           ),
           _chip(
             label: 'Medical Triage',
             filter: NeedFilter.medicalTriage,
             keyName: 'need_filter_medical_triage',
-            enabled: false,
           ),
         ],
       ),
@@ -70,13 +67,12 @@ class NeedFilterChips extends StatelessWidget {
     required String label,
     required NeedFilter filter,
     required String keyName,
-    bool enabled = true,
   }) {
     return ChoiceChip(
       key: Key(keyName),
       label: Text(label),
       selected: selected == filter,
-      onSelected: enabled ? (_) => onSelected(filter) : null,
+      onSelected: (_) => onSelected(filter),
     );
   }
 }

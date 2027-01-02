@@ -37,6 +37,8 @@ class NeedsService {
     'supplied_bedding',
     'stock_match_pct',
     'shelter_status',
+    'need_water',
+    'infant_count',
   ];
 
   /// Words that must never appear in a column the app reads.

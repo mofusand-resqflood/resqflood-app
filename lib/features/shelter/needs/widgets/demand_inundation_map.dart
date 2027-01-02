@@ -77,8 +77,10 @@ class FloodSector {
   }
 
   /// GeoJSON order is longitude first, then latitude.
-  static LatLng _toLatLng(List<dynamic> position) =>
-      LatLng((position[1] as num).toDouble(), (position[0] as num).toDouble());
+  static LatLng _toLatLng(List<dynamic> position) => LatLng(
+        (position[1] as num).toDouble(),
+        (position[0] as num).toDouble(),
+      );
 }
 
 /// All sectors of one GeoJSON file.
@@ -104,9 +106,10 @@ class FloodZoneData {
     );
   }
 
-  static Future<FloodZoneData> loadSample() async => FloodZoneData.fromGeoJson(
-    await rootBundle.loadString(sampleAsset, cache: false),
-  );
+  static Future<FloodZoneData> loadSample() async =>
+      FloodZoneData.fromGeoJson(
+        await rootBundle.loadString(sampleAsset, cache: false),
+      );
 }
 
 class DemandInundationMap extends StatefulWidget {
@@ -136,7 +139,7 @@ class DemandInundationMap extends StatefulWidget {
   /// Tests set this to false so no map tiles are downloaded.
   final bool showTiles;
 
-  /// When true, only zones linked to the displayed areas are shown.
+  /// RQF-415: show only the zones of [areas], while a filter chip is on.
   final bool filterToAreas;
 
   @override
@@ -193,18 +196,12 @@ class _DemandInundationMapState extends State<DemandInundationMap> {
                       width: double.infinity,
                       child: data == null
                           ? const Center(child: Text('Loading flood zones...'))
-                          : _map(
-                              widget.filterToAreas
-                                  ? data.sectors
-                                        .where(
-                                          (sector) => widget.areas.any(
-                                            (area) =>
-                                                area.id == sector.shelterId,
-                                          ),
-                                        )
-                                        .toList()
-                                  : data.sectors,
-                            ),
+                          : _map([
+                              for (final sector in data.sectors)
+                                if (!widget.filterToAreas ||
+                                    _areaFor(sector) != null)
+                                  sector,
+                            ]),
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -295,7 +292,7 @@ class _DemandInundationMapState extends State<DemandInundationMap> {
         if (widget.showTiles)
           const RichAttributionWidget(
             attributions: [
-              TextSourceAttribution('\u00A9 OpenStreetMap contributors'),
+              TextSourceAttribution('© OpenStreetMap contributors'),
             ],
           ),
       ],
@@ -358,8 +355,7 @@ class _SectorPin extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final match = stockMatchPct == null ? 'N/A' : '$stockMatchPct%';
-    final label =
-        '${sector.name}, ${sector.severity.label} flood zone, '
+    final label = '${sector.name}, ${sector.severity.label} flood zone, '
         'stock match $match'
         '${fullnessLabel == null ? '' : ', shelter $fullnessLabel'}';
     final background = isSelected ? Colors.black87 : Colors.white;
