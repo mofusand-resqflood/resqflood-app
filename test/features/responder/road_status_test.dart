@@ -1,4 +1,5 @@
 // RQF-378: road details, verify and report (with the offline queue).
+import 'package:geolocator/geolocator.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -416,7 +417,21 @@ void main() {
                 onPressed: () => Navigator.push<void>(
                   context,
                   MaterialPageRoute<void>(
-                    builder: (_) => RoadReportScreen(service: service),
+                    builder: (_) => RoadReportScreen(
+                      service: service,
+                      positionReader: () async => Position(
+                        latitude: 3.05,
+                        longitude: 101.45,
+                        timestamp: DateTime(2027),
+                        accuracy: 5,
+                        altitude: 0,
+                        altitudeAccuracy: 0,
+                        heading: 0,
+                        headingAccuracy: 0,
+                        speed: 0,
+                        speedAccuracy: 0,
+                      ),
+                    ),
                   ),
                 ),
                 child: const Text('open report'),

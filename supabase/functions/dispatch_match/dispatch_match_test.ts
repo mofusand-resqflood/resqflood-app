@@ -29,6 +29,8 @@ function post(body: unknown): Request {
   });
 }
  
+const allow = async () => null;
+
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
 }
@@ -50,7 +52,10 @@ Deno.test("Rule fallback picks the largest unmet need, not the highest score", (
 });
  
 Deno.test("AI works: returns the scored sector with the AI sentence", async () => {
-  const handler = createDispatchMatchHandler(async () => "Sector 4 lacks drinking water for many families.");
+  const handler = createDispatchMatchHandler(
+    async () => "Sector 4 lacks drinking water for many families.",
+    allow,
+  );
   const res = await handler(post({ sectors: SAMPLE_SECTORS }));
   const json = await res.json();
   assert(res.status === 200, `status ${res.status}`);
@@ -59,30 +64,40 @@ Deno.test("AI works: returns the scored sector with the AI sentence", async () =
 });
  
 Deno.test("AI returns nothing: the rule-based fallback is used", async () => {
-  const handler = createDispatchMatchHandler(async () => null);
+  const handler = createDispatchMatchHandler(
+    async () => null,
+    allow,
+  );
   const json = await (await handler(post({ sectors: SAMPLE_SECTORS }))).json();
   assert(json.usedFallback === true && json.area === "Sector 4", JSON.stringify(json));
   assert(json.reason.startsWith("Rule-based fallback"), json.reason);
 });
  
 Deno.test("AI throws: the rule-based fallback is used", async () => {
-  const handler = createDispatchMatchHandler(async () => {
+  const handler = createDispatchMatchHandler(
+    async () => {
     throw new Error("Gemini down");
-  });
+  }, allow);
   const res = await handler(post({ sectors: SAMPLE_SECTORS }));
   const json = await res.json();
   assert(res.status === 200 && json.usedFallback === true, JSON.stringify(json));
 });
  
 Deno.test("No sectors gives 400, GET gives 405, bad sectors are ignored", async () => {
-  const handler = createDispatchMatchHandler(async () => null);
+  const handler = createDispatchMatchHandler(
+    async () => null,
+    allow,
+  );
   assert((await handler(post({ sectors: [] }))).status === 400, "empty must be 400");
   assert((await handler(post({ sectors: [{ nope: true }] }))).status === 400, "bad sector must be 400");
   assert((await handler(new Request("https://example.invalid/x"))).status === 405, "GET must be 405");
 });
  
 Deno.test("CORS: the browser preflight is allowed and answers carry CORS headers", async () => {
-  const handler = createDispatchMatchHandler(async () => null);
+  const handler = createDispatchMatchHandler(
+    async () => null,
+    allow,
+  );
   const preflight = await handler(
     new Request("https://example.invalid/dispatch_match", { method: "OPTIONS" }),
   );
@@ -96,3 +111,8 @@ Deno.test("CORS: the browser preflight is allowed and answers carry CORS headers
   assert(res.headers.get("Access-Control-Allow-Origin") === "*", "answer missing allow-origin");
 });
  
+Deno.test("Only an allowed caller reaches the ranking", async () => {
+  const handler = createDispatchMatchHandler(async () => null, async () => 403);
+  const res = await handler(post({ sectors: SAMPLE_SECTORS }));
+  assert(res.status === 403, `status ${res.status}`);
+});

@@ -75,6 +75,15 @@ class OpenSheltersList extends StatelessWidget {
             ],
           ],
         ),
+        if (shelters.every((shelter) => shelter.distance == null))
+          const Padding(
+            key: Key('shelters_location_unknown'),
+            padding: EdgeInsets.only(top: 4),
+            child: Text(
+              'Location unknown. Turn on location to see which shelter is '
+              'nearest.',
+            ),
+          ),
         const SizedBox(height: 8),
         ListView.builder(
           shrinkWrap: true,
