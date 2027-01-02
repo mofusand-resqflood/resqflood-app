@@ -6,6 +6,7 @@ import '../../../models/chat_message.dart';
 import '../../../services/chat_service.dart';
 import 'widgets/channel_selector.dart';
 import 'widgets/message_list.dart';
+import 'widgets/thread_summary_card.dart';
 
 /// Warning text shown above the chat (RQF-424 acceptance criteria).
 const String chatPrivacyWarning =
@@ -281,6 +282,14 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
 
         const Divider(height: 1),
+
+        // RQF-425: AI summary. The key gives each channel its own card, so a
+        // late answer cannot appear under another channel.
+        if (_selectedChannelId != null)
+          ThreadSummaryCard(
+            key: ValueKey('thread_summary_$_selectedChannelId'),
+            channelId: _selectedChannelId!,
+          ),
 
         // Realtime messages for selected channel
         Expanded(
