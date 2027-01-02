@@ -6,28 +6,26 @@ import 'package:intl/intl.dart';
 import 'package:resqflood_app/models/stock_item.dart';
 import 'package:resqflood_app/services/aid_distribution_service.dart';
 import 'package:resqflood_app/services/stock_service.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 class AidDistributionSheet extends StatefulWidget {
   const AidDistributionSheet({
     super.key,
     required this.householdCode,
-    this.shelterId,
     this.distributionService,
     this.stockService,
   });
 
   final String householdCode;
-  final String? shelterId;
   final AidDistributionService? distributionService;
   final StockService? stockService;
 
   static Future<void> show(
-      BuildContext context, {
-        required String householdCode,
-        String? shelterId,
-        AidDistributionService? distributionService,
-        StockService? stockService,
-      }) {
+    BuildContext context, {
+    required String householdCode,
+    AidDistributionService? distributionService,
+    StockService? stockService,
+  }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -37,7 +35,6 @@ class AidDistributionSheet extends StatefulWidget {
       ),
       builder: (_) => AidDistributionSheet(
         householdCode: householdCode,
-        shelterId: shelterId,
         distributionService: distributionService,
         stockService: stockService,
       ),
@@ -67,6 +64,7 @@ class _AidDistributionSheetState extends State<AidDistributionSheet> {
   bool _isSubmitting = false;
   String? _historyError;
   String? _submitError;
+  String? _successMessage;
 
   @override
   void initState() {
@@ -88,7 +86,7 @@ class _AidDistributionSheetState extends State<AidDistributionSheet> {
 
   void _subscribeToStock() {
     _stockSubscription = _stockService.getStockStream().listen(
-          (items) {
+      (items) {
         if (!mounted) return;
         setState(() {
           _stockItems = items;
@@ -166,7 +164,7 @@ class _AidDistributionSheetState extends State<AidDistributionSheet> {
     if (selectedItem != null && quantity > selectedItem.quantity) {
       setState(() {
         _submitError =
-        'Only ${selectedItem.quantity} left in stock for ${selectedItem.name}.';
+            'Only ${selectedItem.quantity} left in stock for ${selectedItem.name}.';
       });
       return;
     }
@@ -174,6 +172,7 @@ class _AidDistributionSheetState extends State<AidDistributionSheet> {
     setState(() {
       _isSubmitting = true;
       _submitError = null;
+      _successMessage = null;
     });
 
     try {
@@ -181,7 +180,6 @@ class _AidDistributionSheetState extends State<AidDistributionSheet> {
         householdCode: widget.householdCode,
         itemName: itemName,
         quantity: quantity,
-        shelterId: widget.shelterId,
         stockItem: selectedItem,
         notes: notes.isEmpty ? null : notes,
       );
@@ -194,18 +192,15 @@ class _AidDistributionSheetState extends State<AidDistributionSheet> {
         _quantityController.text = '1';
         _notesController.clear();
         _isSubmitting = false;
+        _successMessage = 'Logged $quantity × ${created.itemName}.';
       });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content:
-          Text('Logged $quantity × $itemName for ${widget.householdCode}'),
-        ),
-      );
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _submitError = 'Failed to log handout. Please try again.';
+        // The database message says why, for example not enough stock.
+        _submitError = e is PostgrestException
+            ? e.message
+            : 'Failed to log handout. Please try again.';
         _isSubmitting = false;
       });
     }
@@ -217,8 +212,8 @@ class _AidDistributionSheetState extends State<AidDistributionSheet> {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     final safeDropdownValue =
-    (_selectedStockItemId != null &&
-        _stockItems.any((item) => item.id == _selectedStockItemId))
+        (_selectedStockItemId != null &&
+            _stockItems.any((item) => item.id == _selectedStockItemId))
         ? _selectedStockItemId
         : null;
 
@@ -252,6 +247,76 @@ class _AidDistributionSheetState extends State<AidDistributionSheet> {
               ),
               const SizedBox(height: 12),
 
+              // Recent handouts
+              Text(
+                'Recent handouts for ${widget.householdCode}',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+
+              if (_isLoadingHistory)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_historyError != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    _historyError!,
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                )
+              else if (_recentHandouts.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    'No aid items logged for this household yet.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                )
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 180),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: _recentHandouts.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (_, index) {
+                      final handout = _recentHandouts[index];
+                      final formattedDate = DateFormat('dd/MM HH:mm')
+                          .format(handout.distributedAt.toLocal());
+                      return ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(
+                          Icons.check_circle_outline,
+                          size: 20,
+                        ),
+                        title: Text(
+                          '${handout.quantity} × ${handout.itemName}',
+                        ),
+                        subtitle:
+                            (handout.notes != null &&
+                                handout.notes!.trim().isNotEmpty)
+                            ? Text(handout.notes!)
+                            : null,
+                        trailing: Text(
+                          formattedDate,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              const SizedBox(height: 16),
+
               // Stock item dropdown (keyed by String? id)
               DropdownButtonFormField<String?>(
                 initialValue: safeDropdownValue,
@@ -266,7 +331,7 @@ class _AidDistributionSheetState extends State<AidDistributionSheet> {
                     child: Text('Custom item (no stock deduction)'),
                   ),
                   ..._stockItems.map(
-                        (item) => DropdownMenuItem<String?>(
+                    (item) => DropdownMenuItem<String?>(
                       value: item.id,
                       child: Text(
                         '${item.name} (${item.quantity} left)',
@@ -337,6 +402,14 @@ class _AidDistributionSheetState extends State<AidDistributionSheet> {
                 ],
               ),
 
+              if (_successMessage != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  _successMessage!,
+                  style: TextStyle(color: theme.colorScheme.primary),
+                ),
+              ],
+
               if (_submitError != null) ...[
                 const SizedBox(height: 10),
                 Text(
@@ -351,75 +424,13 @@ class _AidDistributionSheetState extends State<AidDistributionSheet> {
                 onPressed: _isSubmitting ? null : _handleSubmit,
                 icon: _isSubmitting
                     ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
                     : const Icon(Icons.playlist_add_check),
                 label: Text(_isSubmitting ? 'Logging...' : 'Log Aid Handout'),
               ),
-              const SizedBox(height: 20),
-
-              // Recent handouts
-              Text(
-                'Recent handouts for ${widget.householdCode}',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-
-              if (_isLoadingHistory)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (_historyError != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    _historyError!,
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
-                )
-              else if (_recentHandouts.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(
-                      'No aid items logged for this household yet.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  )
-                else
-                  ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: _recentHandouts.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
-                    itemBuilder: (_, index) {
-                      final handout = _recentHandouts[index];
-                      final formattedDate = DateFormat('dd/MM HH:mm')
-                          .format(handout.distributedAt.toLocal());
-                      return ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.check_circle_outline, size: 20),
-                        title: Text('${handout.quantity} × ${handout.itemName}'),
-                        subtitle: (handout.notes != null &&
-                            handout.notes!.trim().isNotEmpty)
-                            ? Text(handout.notes!)
-                            : null,
-                        trailing: Text(
-                          formattedDate,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
             ],
           ),
         ),

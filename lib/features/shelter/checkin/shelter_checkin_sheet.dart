@@ -84,7 +84,7 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
     _loadWaiting();
     _refreshPendingCount();
     _shelterSubscription = _occupancy.watchMyShelter().listen(
-          (shelter) {
+      (shelter) {
         if (!mounted) return;
         setState(() {
           _shelter = shelter;
@@ -163,8 +163,8 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
       household = null;
     }
     return (
-    household: household ?? Household(code: code, peopleCount: 0),
-    saved: household != null,
+      household: household ?? Household(code: code, peopleCount: 0),
+      saved: household != null,
     );
   }
 
@@ -199,6 +199,19 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
       // Pending scans are unavailable until the service is initialized.
       if (mounted) setState(() => _pendingScans = []);
     }
+  }
+
+  /// RQF-440: looks up a household ID that the manager typed.
+  void _findTyped() {
+    final typed = _manualCodeController.text.trim();
+    if (typed.isEmpty) return;
+    final code = Household.parseCode(typed);
+    if (code == null) {
+      setState(() => _message = 'Enter the household ID like HH-8402.');
+      return;
+    }
+    _manualCodeController.clear();
+    _onScanned(code);
   }
 
   Future<void> _onScanned(String code) async {
@@ -248,9 +261,9 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
         }
         _message = networkFailure
             ? 'Network unavailable. Scan saved for later verification. '
-            'The household has NOT been checked in or out yet. '
-            'Use the buttons above to save it on this phone. It is sent '
-            'when the signal is back.'
+                  'The household has NOT been checked in or out yet. '
+                  'Use the buttons above to save it on this phone. It is sent '
+                  'when the signal is back.'
             : 'Household lookup failed: ${_errorText(error)}';
       });
     } finally {
@@ -356,10 +369,10 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
       final OccupancyChange change;
       try {
         change =
-        await (checkIn
-            ? _occupancy.checkIn(code)
-            : _occupancy.checkOut(code))
-            .timeout(_requestTimeout);
+            await (checkIn
+                    ? _occupancy.checkIn(code)
+                    : _occupancy.checkOut(code))
+                .timeout(_requestTimeout);
       } catch (error) {
         if (!_isLikelyNetworkError(error)) rethrow;
         // If the server did save it, sending it again changes nothing.
@@ -376,7 +389,7 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
         _completed = true;
         _household = null;
         _message =
-        '$action completed successfully. Household ID: $code\n'
+            '$action completed successfully. Household ID: $code\n'
             'People in the shelter now: ${change.currentOccupancy}';
       });
     } catch (error) {
@@ -417,7 +430,7 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
       _completed = true;
       _household = null;
       _message =
-      '${checkIn ? 'Check-in' : 'Check-out'} of $code is saved on this '
+          '${checkIn ? 'Check-in' : 'Check-out'} of $code is saved on this '
           'phone and waits for the signal.'
           '${checkIn ? ' The capacity is checked again when it is sent.' : ''}';
     });
@@ -551,20 +564,12 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
                         border: OutlineInputBorder(),
                         isDense: true,
                       ),
-                      onSubmitted: (value) {
-                        final code = value.trim();
-                        if (code.isNotEmpty) _onScanned(code);
-                      },
+                      onSubmitted: (_) => _findTyped(),
                     ),
                   ),
                   const SizedBox(width: 8),
                   FilledButton(
-                    onPressed: _loading
-                        ? null
-                        : () {
-                      final code = _manualCodeController.text.trim();
-                      if (code.isNotEmpty) _onScanned(code);
-                    },
+                    onPressed: _loading ? null : _findTyped,
                     child: const Text('Find'),
                   ),
                 ],
@@ -585,10 +590,9 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
                 onPressed: _loading
                     ? null
                     : () => AidDistributionSheet.show(
-                  context,
-                  householdCode: household.code,
-                  shelterId: _shelter?.id,
-                ),
+                        context,
+                        householdCode: household.code,
+                      ),
                 icon: const Icon(Icons.inventory_2_outlined),
                 label: const Text('Log Aid Handout'),
               ),
@@ -697,9 +701,9 @@ class _OfflineQueueCard extends StatelessWidget {
     final data = item.decodedPayload;
     return switch (item.requestType) {
       LocalDatabase.requestTypeShelterCheckIn =>
-      'Check-in ${data['household_code']}',
+        'Check-in ${data['household_code']}',
       LocalDatabase.requestTypeShelterCheckOut =>
-      'Check-out ${data['household_code']}',
+        'Check-out ${data['household_code']}',
       _ => 'Household without QR, ${data['people_count']} people',
     };
   }
@@ -719,7 +723,7 @@ class _OfflineQueueCard extends StatelessWidget {
               title: Text('${items.length} waiting to be sent'),
               subtitle: const Text(
                 'Saved on this phone. Sent in this order when the signal is '
-                    'back.',
+                'back.',
               ),
             ),
             for (final (index, item) in items.indexed)
@@ -749,7 +753,7 @@ class _DetailsMissingCard extends StatelessWidget {
         title: Text(code),
         subtitle: const Text(
           'The details of this household are not on this phone. Ask the '
-              'family for the number of people and any medical needs.',
+          'family for the number of people and any medical needs.',
         ),
       ),
     );
