@@ -2,6 +2,7 @@
 // RQF-431: check in, check out, live occupancy and flag need.
 // RQF-437: works with a weak signal. See _queueMove and _OfflineQueueCard.
 // RQF-440: manual household ID lookup and aid distribution log.
+// RQF-448: privacy-safe household shelter status lookup.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -544,7 +545,10 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
                   ),
                 ),
               ),
+            // RQF-448: privacy-safe cross-shelter lookup by anonymous ID.
+            HouseholdStatusLookupCard(service: _service),
             if (household == null && !_completed) ...[
+              const SizedBox(height: 8),
               const Text(
                 'Scan household QR pass',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
@@ -636,6 +640,198 @@ class _ShelterCheckinSheetState extends State<ShelterCheckinSheet> {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// RQF-448: Privacy-safe lookup returning only shelter name and check-in
+/// status for an anonymous household ID (e.g. HH-8402).
+class HouseholdStatusLookupCard extends StatefulWidget {
+  const HouseholdStatusLookupCard({super.key, this.service});
+
+  final HouseholdService? service;
+
+  @override
+  State<HouseholdStatusLookupCard> createState() =>
+      _HouseholdStatusLookupCardState();
+}
+
+class _HouseholdStatusLookupCardState extends State<HouseholdStatusLookupCard> {
+  final _controller = TextEditingController();
+  late final HouseholdService _service;
+
+  bool _loading = false;
+  String? _error;
+  HouseholdShelterStatus? _result;
+
+  @override
+  void initState() {
+    super.initState();
+    _service = widget.service ?? HouseholdService();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _search() async {
+    final code = _controller.text.trim().toUpperCase();
+    if (code.isEmpty) return;
+
+    setState(() {
+      _loading = true;
+      _error = null;
+      _result = null;
+    });
+
+    try {
+      final status = await _service.lookupShelterStatus(code);
+      if (!mounted) return;
+      setState(() => _result = status);
+    } on FormatException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.message);
+    } on PostgrestException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.message);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Lookup failed. Check your internet connection.';
+      });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      key: const Key('household_status_lookup_card'),
+      margin: const EdgeInsets.only(bottom: 16),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Check Household Shelter Status',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('household_lookup_input'),
+                    controller: _controller,
+                    textCapitalization: TextCapitalization.characters,
+                    decoration: const InputDecoration(
+                      hintText: 'e.g. HH-8402',
+                      prefixIcon: Icon(Icons.search),
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    onSubmitted: (_) => _search(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  key: const Key('household_lookup_button'),
+                  onPressed: _loading ? null : _search,
+                  child: _loading
+                      ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                      : const Text('Lookup'),
+                ),
+              ],
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _error!,
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            ],
+            if (_result != null) ...[
+              const SizedBox(height: 12),
+              _StatusBanner(result: _result!),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusBanner extends StatelessWidget {
+  const _StatusBanner({required this.result});
+
+  final HouseholdShelterStatus result;
+
+  @override
+  Widget build(BuildContext context) {
+    final (Color color, IconData icon, String title, String subtitle) =
+    switch (result.status) {
+      'checked_in' => (
+      Colors.green,
+      Icons.check_circle_outline,
+      '${result.householdCode}: Checked In',
+      'Shelter: ${result.shelterName ?? 'Unknown'}',
+      ),
+      'checked_out' => (
+      Colors.orange,
+      Icons.logout,
+      '${result.householdCode}: Checked Out',
+      'Last shelter: ${result.shelterName ?? 'Unknown'}',
+      ),
+      'not_checked_in' => (
+      Colors.blueGrey,
+      Icons.info_outline,
+      '${result.householdCode}: Not Checked In',
+      'No check-in found in your district.',
+      ),
+      _ => (
+      Colors.red,
+      Icons.help_outline,
+      '${result.householdCode}: Not Found',
+      'No household registered with this code.',
+      ),
+    };
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(fontWeight: FontWeight.bold, color: color),
+                ),
+                Text(subtitle),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
