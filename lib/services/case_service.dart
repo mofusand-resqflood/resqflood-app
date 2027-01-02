@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../models/aid_pledge.dart';
 import '../models/rescue_case.dart';
 import '../models/team.dart';
 
@@ -358,5 +359,123 @@ class CaseService {
       return da.compareTo(db);
     });
     return list;
+  }
+
+  // --- RQF-443: Incoming Aid Pledge Review ---
+
+  /// RQF-443: only dispatchers and team leads may approve or reject pledges.
+  static void ensureCanReviewPledge(Object? role) {
+    if (role != 'dispatcher' && role != 'team_lead') {
+      throw Exception(
+        'Permission denied. Only dispatchers and team leads can review aid pledges.',
+      );
+    }
+  }
+
+  /// RQF-443: rejection requires a non-empty reason.
+  static void ensureValidRejectionReason(String reason) {
+    if (reason.trim().isEmpty) {
+      throw Exception('Please provide a reason for rejecting this pledge.');
+    }
+  }
+
+  /// RQF-443: live stream of all Offered (`pledged`) aid pledges.
+  /// Returns an error stream when Supabase is not started (e.g. widget tests).
+  Stream<List<AidPledge>> watchOfferedPledges() {
+    final SupabaseClient client;
+    try {
+      client = Supabase.instance.client;
+    } catch (_) {
+      return Stream.error(StateError('Supabase is not initialised.'));
+    }
+    return client
+        .from('aid_pledges')
+        .stream(primaryKey: ['id'])
+        .order('created_at', ascending: true)
+        // Filtered here: with a server filter, the screen is never told that
+        // a pledge stopped being Offered.
+        .map(
+          (rows) => rows
+              .map(AidPledge.fromJson)
+              .where((pledge) => pledge.status == AidPledge.statusOffered)
+              .toList(),
+        );
+  }
+
+  /// RQF-443: approve an Offered pledge (DB: `pledged` -> `in_transit`).
+  /// Enforced by both this check and `aid_pledges` RLS.
+  Future<void> approvePledge(String pledgeId) async {
+    final client = Supabase.instance.client;
+    final userId = client.auth.currentUser?.id;
+    if (userId == null) {
+      throw Exception('You must be signed in to approve a pledge.');
+    }
+
+    final profile = await client
+        .from('profiles')
+        .select('role')
+        .eq('id', userId)
+        .maybeSingle();
+    ensureCanReviewPledge(profile?['role']);
+
+    final updated = await client
+        .from('aid_pledges')
+        .update({
+          'status': AidPledge.toDbStatus(AidPledge.statusAccepted),
+          'rejection_reason': null,
+          'reviewed_by': userId,
+          'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+        })
+        .eq('id', pledgeId)
+        .eq('status', AidPledge.toDbStatus(AidPledge.statusOffered))
+        .select('id')
+        .maybeSingle();
+
+    if (updated == null) {
+      throw Exception(
+        'Could not approve pledge. It may have already been reviewed.',
+      );
+    }
+  }
+
+  /// RQF-443: reject an Offered pledge (DB: `pledged` -> `rejected`) with a
+  /// mandatory reason. Enforced by both this check and `aid_pledges` RLS.
+  Future<void> rejectPledge({
+    required String pledgeId,
+    required String reason,
+  }) async {
+    ensureValidRejectionReason(reason);
+
+    final client = Supabase.instance.client;
+    final userId = client.auth.currentUser?.id;
+    if (userId == null) {
+      throw Exception('You must be signed in to reject a pledge.');
+    }
+
+    final profile = await client
+        .from('profiles')
+        .select('role')
+        .eq('id', userId)
+        .maybeSingle();
+    ensureCanReviewPledge(profile?['role']);
+
+    final updated = await client
+        .from('aid_pledges')
+        .update({
+          'status': AidPledge.toDbStatus(AidPledge.statusRejected),
+          'rejection_reason': reason.trim(),
+          'reviewed_by': userId,
+          'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+        })
+        .eq('id', pledgeId)
+        .eq('status', AidPledge.toDbStatus(AidPledge.statusOffered))
+        .select('id')
+        .maybeSingle();
+
+    if (updated == null) {
+      throw Exception(
+        'Could not reject pledge. It may have already been reviewed.',
+      );
+    }
   }
 }

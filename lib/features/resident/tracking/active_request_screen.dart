@@ -88,17 +88,18 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
       isScrollControlled: true,
       useSafeArea: true,
       builder: (_) => IAmSafeSheet(
+        requestId: request.id,
         onSafeAtHome: () => _closeRequest(request, arrivedAtPps: false),
         onArrivedAtPps: () => _closeRequest(request, arrivedAtPps: true),
       ),
     );
   }
 
-  Future<void> _closeRequest(
+  Future<bool> _closeRequest(
     SosRequest request, {
     required bool arrivedAtPps,
   }) async {
-    if (_closingRequest) return;
+    if (_closingRequest) return false;
 
     setState(() => _closingRequest = true);
 
@@ -114,7 +115,7 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
         arrivedAtPps: arrivedAtPps,
       );
 
-      if (!mounted) return;
+      if (!mounted) return true;
 
       if (arrivedAtPps && passToken != null) {
         Navigator.pushNamed(
@@ -132,12 +133,14 @@ class _ActiveRequestScreenState extends State<ActiveRequestScreen> {
           ),
         );
       }
+      return true;
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted) return false;
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Unable to update your request: $error')),
       );
+      return false;
     } finally {
       if (mounted) {
         setState(() => _closingRequest = false);

@@ -1,4 +1,7 @@
 
+import 'dart:async';
+
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -9,6 +12,7 @@ import 'core/app_routes.dart';
 import 'core/auth_gate.dart';
 import 'core/theme.dart';
 import 'l10n/app_localizations.dart';
+import 'services/push_notification_service.dart';
 import 'services/secure_session_storage.dart';
 import 'services/session_service.dart';
 import 'services/settings_service.dart';
@@ -20,6 +24,9 @@ const _supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 // App language. Owned by SettingsService so the profile language selector
 // (RQF-333) can change it and store it on the device.
 final ValueNotifier<Locale> appLocale = SettingsService.instance.locale;
+
+// RQF-387: lets a notification tap open a screen.
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -82,6 +89,7 @@ Future<void> main() async {
 
     debugPrint('STARTUP 8: Launching ResQFlood...');
     runApp(const ResQFloodApp());
+    unawaited(_startPushNotifications());
   } catch (error, stackTrace) {
     debugPrint('');
     debugPrint('========== RESQFLOOD STARTUP FAILURE ==========');
@@ -111,6 +119,24 @@ Future<void> main() async {
   }
 }
 
+Future<void> _startPushNotifications() async {
+  final service = PushNotificationService.instance;
+  service.notificationTaps.listen(_openNotification);
+  await service.initialize();
+
+  // The notification that opened the app while it was closed.
+  final initialMessage = service.takeInitialMessage();
+  if (initialMessage != null) _openNotification(initialMessage);
+}
+
+void _openNotification(RemoteMessage message) {
+  final target = PushNotificationService.destinationFor(message.data);
+  rootNavigatorKey.currentState?.pushNamed(
+    target.route,
+    arguments: target.caseId,
+  );
+}
+
 class ResQFloodApp extends StatelessWidget {
   const ResQFloodApp({super.key});
 
@@ -120,6 +146,7 @@ class ResQFloodApp extends StatelessWidget {
     builder: (context, _) => ValueListenableBuilder<Locale>(
       valueListenable: appLocale,
       builder: (context, locale, _) => MaterialApp(
+        navigatorKey: rootNavigatorKey,
         key: ValueKey(SessionService.instance.navigationEpoch),
         title: 'ResQFlood',
         debugShowCheckedModeBanner: false,
