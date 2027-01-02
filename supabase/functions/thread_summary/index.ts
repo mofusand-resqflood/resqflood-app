@@ -165,6 +165,8 @@ export async function supabaseLoadMessages(
   const headers = {
     apikey: key,
     Authorization: authorization,
+    // Without this the API looks in its first exposed schema, not public.
+    "Accept-Profile": "public",
   };
 
   const channelResponse = await fetch(
