@@ -184,6 +184,11 @@ class _PledgeCard extends StatelessWidget {
                       style: small,
                     ),
                   ],
+                  // RQF-443: why a dispatcher or team lead said no.
+                  if (pledge.rejectionReason != null) ...[
+                    const SizedBox(height: 4),
+                    Text('Reason: ${pledge.rejectionReason}', style: small),
+                  ],
                   if (createdAt != null) ...[
                     const SizedBox(height: 4),
                     Text(
@@ -217,6 +222,7 @@ class _StatusChip extends StatelessWidget {
       AidPledge.statusOffered => (Icons.hourglass_top, Colors.orange.shade900),
       AidPledge.statusAccepted => (Icons.thumb_up, Colors.blue.shade800),
       AidPledge.statusDelivered => (Icons.check_circle, Colors.green.shade800),
+      AidPledge.statusRejected => (Icons.block, Colors.red.shade800),
       _ => (Icons.cancel, Colors.grey.shade700),
     };
     return Chip(
